@@ -2,7 +2,8 @@
 name = "super-agent-party"
 version = "v0.4.1"
 description = "超级智能体派对v0.4.1 | 轻松链接一切!"
-license = "AGPL-3.0"
+license = "LicenseRef-AGPLNC-1.0"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
