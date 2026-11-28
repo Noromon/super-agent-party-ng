@@ -1612,8 +1612,11 @@ async def _stream_drs_loop_round(client, model, extra_params, request, source_pr
 async def _stream_usage_event(request, settings, usage_info, _ctx_peak, tools):
     """context_usage SSE event generation + log line. (M-3 split)"""
     try:
-        from py.context_manager import get_context_settings as _gcs, estimate_tokens as _esttok
+        from py.context_manager import (get_context_settings as _gcs, estimate_tokens as _esttok,
+                                        update_token_calibration as _upd_calib)
         _cm_u = _gcs(settings)
+        _est_raw = _esttok(request.messages, tools)
+        _calib_k = _upd_calib(_est_raw, (usage_info or {}).get("prompt_tokens"))  # S335：实测回灌
         _usage_evt = {
             "type": "context_usage",
             "prompt_tokens": (usage_info or {}).get("prompt_tokens"),
@@ -1621,7 +1624,8 @@ async def _stream_usage_event(request, settings, usage_info, _ctx_peak, tools):
             "peak_prompt_tokens": _ctx_peak or None,
             "window": _cm_u["context_window"],
             "budget": int(_cm_u["context_window"] * _cm_u["compact_ratio"]),
-            "est_total": _esttok(request.messages, tools),
+            "est_total": _est_raw,
+            "calib_factor": _calib_k,
             "breakdown": _breakdown_tokens(request.messages, tools),
             # S191-N2：标注本轮是否另有 reasoner 压缩视图流量（引擎历史读数的
             # 锯齿多来自双通道交错，此字段供前端/排障甄别）
@@ -1629,7 +1633,7 @@ async def _stream_usage_event(request, settings, usage_info, _ctx_peak, tools):
             "reasoner_model": settings.get("reasoner", {}).get("model", "") if settings.get("reasoner", {}).get("enabled") else "",
         }
         yield f"data: {json.dumps(_usage_evt, ensure_ascii=False)}\n\n"
-        logging.getLogger("app").info(f"[Context] usage: prompt={_usage_evt['prompt_tokens']} peak={_usage_evt['peak_prompt_tokens']} est_total={_usage_evt['est_total']} window={_usage_evt['window']}")
+        logging.getLogger("app").info(f"[Context] usage: prompt={_usage_evt['prompt_tokens']} peak={_usage_evt['peak_prompt_tokens']} est_total={_usage_evt['est_total']} calib={_calib_k} window={_usage_evt['window']}")
     except Exception as _ue:
         logging.getLogger("app").info(f"[Context] usage 事件生成异常（跳过）: {_ue}")
 

@@ -6,7 +6,7 @@
 import logging
 import copy
 import json
-
+import threading
 from py import llm_gate
 
 SUMMARY_HEADER = "【对话摘要·已压缩】"
@@ -132,6 +132,52 @@ def estimate_tokens(messages, tools=None) -> int:
         except Exception:
             pass
     return total
+
+
+# ---------------- S335: usage 实测回灌校准 ----------------
+# estimate_tokens 对本地引擎系统性低估 ~12%（ChatML 每消息控制 token、百级
+# tools schema 模板渲染、JSON 密集文本 BPE 碎裂）。预算闸门按原估"假安全"，
+# 物理窗口早已顶满：agent 长任务在轮中把 completion 挤死，静默断任务，
+# 而 L2 自动摘要（est≤budget → return）永远轮不到触发。
+# 引擎 usage 实测一到即校准系数，全部预算判定走 estimate_tokens_calibrated；
+# 无 usage 场景（XMPP 等）用保守兜底因子。
+
+_CALIB_LOCK = threading.Lock()
+_CALIB = {"k": 1.0, "samples": 0}
+_CALIB_FALLBACK = 1.15
+_CALIB_CLAMP = (1.0, 1.6)
+
+
+def update_token_calibration(est, actual) -> float:
+    """引擎回传 prompt_tokens 时校准：k = EWM(clamp(actual/est))。只上修不下修。"""
+    if not est or not actual or est <= 0 or actual <= 0:
+        return effective_token_factor()
+    raw = max(_CALIB_CLAMP[0], min(_CALIB_CLAMP[1], actual / est))
+    with _CALIB_LOCK:
+        prev = _CALIB["k"] if _CALIB["samples"] else 1.0
+        _CALIB["k"] = round(0.6 * prev + 0.4 * raw, 4)
+        _CALIB["samples"] += 1
+        return _CALIB["k"]
+
+
+def effective_token_factor() -> float:
+    with _CALIB_LOCK:
+        return _CALIB["k"] if _CALIB["samples"] else _CALIB_FALLBACK
+
+
+def estimate_tokens_calibrated(messages, tools=None) -> int:
+    return int(estimate_tokens(messages, tools) * effective_token_factor())
+
+
+def token_calibration_state() -> dict:
+    with _CALIB_LOCK:
+        return dict(_CALIB)
+
+
+def _reset_token_calibration() -> None:
+    """测试隔离专用。"""
+    with _CALIB_LOCK:
+        _CALIB["k"], _CALIB["samples"] = 1.0, 0
 
 
 # ---------------------------------------------------------------- L1 prune

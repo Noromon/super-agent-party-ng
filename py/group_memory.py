@@ -157,14 +157,14 @@ def _trim_request_messages(messages: List[Dict], recent_count: int = None,
     # 本函数退居预算超限时的硬保险；显式 recent_count（测试/调用方）仍走定窗。
     dynamic = False
     if recent_count is None:
-        from py.context_manager import estimate_tokens, get_context_settings
+        from py.context_manager import estimate_tokens_calibrated, get_context_settings
         cs = get_context_settings(settings or {})
         recent_count = cs["keep_recent_dialog"]
         if cs["enabled"]:
             budget = max(1024, int(cs["context_window"] * cs["compact_ratio"]))
             hard = max(budget + 1, int(cs["context_window"]))  # 引擎物理窗口
             dyn_cap = max(budget + 1, int(hard * 0.92))  # 高于 L2 触发线，让摘要接管
-            est = estimate_tokens(system_messages + dialog_messages)
+            est = estimate_tokens_calibrated(system_messages + dialog_messages)  # S335：校准后判定
             if est <= budget:
                 if len(dialog_messages) > 50:
                     logger.info("[MsgTrim] S330 预算内全量直通：%d 条 est=%d/budget=%d",
@@ -187,11 +187,11 @@ def _trim_request_messages(messages: List[Dict], recent_count: int = None,
     if dynamic:
         # S332：硬保险触发——按 token 从尾部尽量多保留（非固定条数），
         # 切点随后仍走配对安全+保 user。
-        from py.context_manager import estimate_tokens
+        from py.context_manager import estimate_tokens_calibrated as _est_cal
         cut = len(dialog_messages) - 1
-        acc = estimate_tokens(system_messages) + estimate_tokens([dialog_messages[cut]])
+        acc = _est_cal(system_messages) + _est_cal([dialog_messages[cut]])
         while cut > 0:
-            _nxt = estimate_tokens([dialog_messages[cut - 1]])
+            _nxt = _est_cal([dialog_messages[cut - 1]])
             if acc + _nxt > dyn_cap:
                 break
             cut -= 1

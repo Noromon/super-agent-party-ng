@@ -599,17 +599,17 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
     """上下文管线：L1 工具结果修剪 -> L2 自动摘要（仅 agent 模式）。
     执行了 L2 时返回 context_compact 事件 dict（供前端落账），否则 None。"""
     try:
-        from py.context_manager import (get_context_settings, estimate_tokens, prune_tool_results,
+        from py.context_manager import (get_context_settings, estimate_tokens_calibrated, prune_tool_results,
                                         compact_messages, detect_task_mode)
         cm = get_context_settings(settings)
         if not cm["enabled"]:
             return None
         budget = int(cm["context_window"] * cm["compact_ratio"])
-        est = estimate_tokens(request.messages, tools)
+        est = estimate_tokens_calibrated(request.messages, tools)  # S335：实测校准后的估
         if est <= budget:
             return None
         request.messages, pruned_n = prune_tool_results(request.messages, cm["keep_recent_tools"], cm["tool_output_budget"])
-        est2 = estimate_tokens(request.messages, tools)
+        est2 = estimate_tokens_calibrated(request.messages, tools)
         logging.getLogger("app").info(f"[Context] L1 修剪旧工具结果 {pruned_n} 条: est {est} -> {est2} (budget {budget})")
         if est2 <= budget:
             return None
@@ -639,13 +639,13 @@ def _boundary_l1_recheck(request, settings, tools=None):
     """S192（对齐 opencode compaction 轮边界复查）：工具轮边界复查预算，超限
     仅做 L1 修剪（L2 摘要仍只在 turn 入口，避免打断进行中的工具链）。"""
     try:
-        from py.context_manager import (get_context_settings, estimate_tokens,
+        from py.context_manager import (get_context_settings, estimate_tokens_calibrated,
                                         prune_tool_results)
         cm = get_context_settings(settings)
         if not cm["enabled"]:
             return 0
         budget = int(cm["context_window"] * cm["compact_ratio"])
-        est = estimate_tokens(request.messages, tools)
+        est = estimate_tokens_calibrated(request.messages, tools)  # S335：校准后判定
         if est <= budget:
             return 0
         request.messages, n = prune_tool_results(
@@ -653,7 +653,7 @@ def _boundary_l1_recheck(request, settings, tools=None):
         if n:
             logging.getLogger("app").info(
                 f"[Context] L1 轮边界复查: 修剪 {n} 条 est {est} -> "
-                f"{estimate_tokens(request.messages, tools)} (budget {budget})")
+                f"{estimate_tokens_calibrated(request.messages, tools)} (budget {budget})")
         return n
     except Exception as e:
         logging.getLogger("app").info(f"[Context] 轮边界复查异常（跳过）: {e}")
@@ -688,9 +688,9 @@ async def _bound_tool_output_async(result):
 def _apply_ctx_guardrail(extra, messages, settings):
     """防本地引擎 400：max_tokens 不得超过 window - prompt估算 - 512。"""
     try:
-        from py.context_manager import get_context_settings, estimate_tokens
+        from py.context_manager import get_context_settings, estimate_tokens_calibrated
         window = get_context_settings(settings)["context_window"]
-        est = estimate_tokens(messages)
+        est = estimate_tokens_calibrated(messages)  # S335：按实测校准留余量，防真实窗口挤死 completion
         mt = extra.get('max_completion_tokens') or extra.get('max_tokens')
         if mt:
             guard = window - est - 512
