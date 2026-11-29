@@ -1795,7 +1795,7 @@ def _s336_takeover(request):
     顺带热载引擎并发硬闸值（首轮缺省 1=最保守）。"""
     if not bool(getattr(request, "stream", False)):
         return
-    _engine_gate.set_engine_limit((settings or {}).get("llmGuardSettings", {}).get("engineConcurrency", 1))
+    _engine_gate.set_engine_limit(((settings or {}).get("runtimeSettings") or {}).get("engineConcurrency", 1))
     conv = _engine_gate.conv_key(request)
     _engine_gate.claim_turn(conv, cancel_prev=lambda _s: _engine_gate.cancel_for_takeover(_s, request))
     _engine_gate.bind_tree(conv)

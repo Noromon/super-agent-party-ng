@@ -11,7 +11,7 @@ KV 池互挤至双 500；用户新消息被 S188 收进"半死流"队列永不�
    接管资格，只有自查退场义务——死人复活只会再死一次，不会反埋后继）；
 2) check_alive —— 重试续命/轮边界自查（双保险；entry cancel 仍是主围栏）；
 3) wrap_client + slot —— 回环引擎端点并发硬闸：限制同时活跃的"树"数
-   （llmGuardSettings.engineConcurrency，默认 1）。树=conversation key；
+   （runtimeSettings.engineConcurrency，默认 1）。树=conversation key；
    等工具的轮不持槽（槽只围真实推理请求），故 agent_tool 循环调用的子代理
    不与等待中的父轮互锁；180s 等槽超时强制放行兜底，任何未知路径不死锁。
 """

@@ -26,6 +26,38 @@
               </div>
             </div>
 
+            <!-- S339：运行时守卫——引擎并发上限与后台移交心跳（原角色页 llmGuard 区迁入，键迁 runtimeSettings） -->
+            <div class="tool-item">
+              <div class="tool-header">
+                <span>
+                  <el-icon>
+                    <i class="fa-solid fa-gears"></i>
+                  </el-icon>
+                  {{ t('runtimeGuardTitle') }}
+                </span>
+              </div>
+              <div class="tool-content">
+                <el-form-item :label="t('engineConcurrencyLabel')" class="form-item-align">
+                  <el-input-number
+                    v-model="runtimeSettings.engineConcurrency"
+                    :min="1"
+                    :max="8"
+                    @change="autoSaveSettings"
+                  />
+                  <div class="form-item-hint">{{ t('engineConcurrencyNote') }}</div>
+                </el-form-item>
+                <el-form-item :label="t('bgTaskWakeIntervalLabel')" class="form-item-align">
+                  <el-input-number
+                    v-model="runtimeSettings.bgTaskWakeInterval"
+                    :min="0"
+                    :max="1440"
+                    @change="autoSaveSettings"
+                  />
+                  <div class="form-item-hint">{{ t('bgTaskWakeIntervalNote') }}</div>
+                </el-form-item>
+              </div>
+            </div>
+
             <!-- S166：游戏 HUD（灵动岛观战层）设置，纯 localStorage 承载，与灵动岛页 storage 事件热同步 -->
             <div class="tool-item" id="sap-hud-card">
               <div class="tool-header">

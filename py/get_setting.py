@@ -601,6 +601,22 @@ def _migrate_legacy_keys(target_dict):
         if legacy and not str(sql.get("dbpath", "")).strip():
             sql["dbpath"] = legacy
         changed = True
+    # S339：运行时守卫项（引擎并发上限/后台移交心跳）从 llmGuardSettings 搬至
+    # 独立 runtimeSettings 组（UI 同迁系统设置页）；旧键搬家即删，新键不被覆盖。
+    lg = target_dict.get("llmGuardSettings")
+    if isinstance(lg, dict) and any(
+            k in lg for k in ("engineConcurrency", "bgTaskWakeInterval")):
+        rt = target_dict.get("runtimeSettings")
+        if not isinstance(rt, dict):
+            rt = {}
+        for _k in ("engineConcurrency", "bgTaskWakeInterval"):
+            if _k in lg:
+                _v = lg.pop(_k)
+                if rt.get(_k) is None:
+                    rt[_k] = _v
+        if rt:
+            target_dict["runtimeSettings"] = rt
+        changed = True
     return changed
 
 

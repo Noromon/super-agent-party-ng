@@ -81,6 +81,7 @@
     ['memories', 'memories'],
     ['memorySettings', 'memorySettings'],
     ['llmGuardSettings', 'llmGuardSettings'],
+    ['runtimeSettings', 'runtimeSettings'],
     ['eosGuard', 'eosGuardSettings'],
     ['text2imgSettings', 'text2imgSettings'],
     ['asrSettings', 'asrSettings'],

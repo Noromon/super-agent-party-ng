@@ -237,7 +237,12 @@ Object.assign(vue_data, {
     llmGuardSettings: {
       enabled: true,
       debounceSeconds: 20,
-      bgTaskWakeInterval: 0, // S337：后台移交全局心跳唤醒（分钟，0=关）
+    },
+
+    // S339：运行时守卫（系统设置页）——引擎并发推理上限 / 后台移交心跳唤醒（分钟，0=关）
+    runtimeSettings: {
+      engineConcurrency: 1,
+      bgTaskWakeInterval: 0,
     },
 
     textFiles: [],

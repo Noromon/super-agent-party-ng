@@ -153,7 +153,7 @@ async def _heartbeat_minutes() -> int:
     try:
         from py.get_setting import load_settings
         settings = await load_settings() or {}
-        return max(0, int((settings.get("llmGuardSettings") or {}).get("bgTaskWakeInterval", 0) or 0))
+        return max(0, int((settings.get("runtimeSettings") or {}).get("bgTaskWakeInterval", 0) or 0))
     except Exception:
         return 0
 
