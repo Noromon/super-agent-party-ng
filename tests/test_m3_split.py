@@ -112,13 +112,13 @@ def _pb_funcs():
 FILE_LINE_BUDGETS = {
         "server.py": 3193,  # S337: +台账装载/停监（S336: 防幽灵接管 helper/引擎闸装线） +防幽灵接管 helper/引擎闸装线（import+接线+helper）
     "py/stream_engine.py": 1764,   # S336: +接管自查×2/跨窗压缩自救援（1745→1764）
-    "py/stream_prep.py": 1482,  # S342: +完成闸门在途移交结构放行分支
+    "py/stream_prep.py": 1523,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
     "py/complete_engine.py": 1010,
     "py/prompt_builders.py": 935,
     "py/stream_response.py": 650,
     "py/vision_tools.py": 600,
     # S330：one-shot grant 规则 C3 +6
-    "py/tool_hooks.py": 604,  # S337: +bg 三工具钩子表项
+    "py/tool_hooks.py": 612,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验
     # S332：让位 L1/L2 三级化+动态尾窗（对齐 opencode 完整压缩闭环）
     "py/group_memory.py": 461,
     # S329：record_always_allow 全局层路由 +2

@@ -403,6 +403,8 @@ main();`,
       quietStart: 23,
       quietEnd: 8,
       pauseOnBusy: true,
+      idleDelayMinutes: 10,
+      maxActionRounds: 12,
       actions: {
         think: { enabled: true, weight: 4 },
         webSearch: { enabled: false, weight: 2 },

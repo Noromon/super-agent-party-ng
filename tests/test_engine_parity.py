@@ -102,8 +102,12 @@ class TestEngineParity:
     def test_unknown_tool_parity(self, sap, mock_llm):
         t1, c1 = run_stream(sap, mock_llm, SCRIPT_UNKNOWN_TOOL, "conv-parity-3")
         t2, c2 = run_complete(sap, mock_llm, SCRIPT_UNKNOWN_TOOL, "conv-parity-4")
-        assert any("[Unknown Tool]" in r for r in tool_rows(c1)), "stream chain"
-        assert any("[Unknown Tool]" in r for r in tool_rows(c2)), "complete chain"
+        # S345：两引擎都绑定执行层白名单，幻觉调用统一被拒（Not Enabled）；
+        # 未绑定路径保留 Unknown Tool 兜底——parity 要求两侧同款拒绝
+        j1, j2 = " ".join(tool_rows(c1)), " ".join(tool_rows(c2))
+        for j, tag in ((j1, "stream chain"), (j2, "complete chain")):
+            assert "[Unknown Tool]" in j or "[Tool Not Enabled]" in j, tag
+        assert ("Tool Not Enabled" in j1) == ("Tool Not Enabled" in j2), "reject parity"
         assert t2 == "recovered reply"
 
     def test_bad_args_parity(self, sap, mock_llm):

@@ -1383,8 +1383,13 @@ class XmppClient:
             return
         if chat_jid not in self.memoryList:
             self.memoryList[chat_jid] = await self._restore_conv(chat_jid)
-        instruction = f"[system]: {prompt_content}"
-        messages = self.memoryList[chat_jid].copy() + [{"role": "user", "content": instruction}]
+        instruction = (f"[system]: {prompt_content}\n"
+                       "（框架自主行动轮：只做上面这一件事并纯文本回复，"
+                       "不要延续或恢复此前会话里的任何任务。）")
+        # S345：瘦身上下文——剥离工具链条目、仅留近期纯文本尾部，
+        # 马拉松任务历史挟惯性压倒弱指令是夺舍事故的入口
+        messages = im_chain.autonomy_context_tail(self.memoryList[chat_jid]) \
+            + [{"role": "user", "content": instruction}]
         self.memoryList[chat_jid].append({"role": "user", "content": instruction})
         try:
             client = AsyncOpenAI(api_key="super-secret-key",

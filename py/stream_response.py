@@ -24,7 +24,7 @@ if TYPE_CHECKING:  # S304：注解引用 server 侧模型，仅静态检查期�
     from server import ChatRequest
 
 from py import (engine_gate as _engine_gate, interject as _interject, llm_gate,
-                tool_cap as _tool_cap)
+                tool_allowlist as _tool_allowlist, tool_cap as _tool_cap)
 from py.diary_chat_integration import append_to_chat_buffer, update_buffer_identity
 from py.diary_system import DEFAULT_BOOK_ID as DIARY_DEFAULT_BOOK, get_recent_diary_entries
 from py.routers.island import notify_island_reply_done
@@ -164,7 +164,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             tools.append(finish_task_tool)
         # 如果是子智能体调用，或者指定了工具过滤规则
         tools = _stream_filter_tools(request, tools)
-            
+        _tool_allowlist.bind_from_tools(tools)  # S345：执行层白名单绑定（终态声明=执行边界）
 
         logging.getLogger("app").info(tools)
 
@@ -260,7 +260,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
         while tool_calls or search_not_done or _tcg_reentry:
             _tcg_reentry = False
             _tool_loop_count += 1
-            _max_tool_iterations = _tool_cap.effective_limit()  # S233：轮边界动态上限（调值/破限即时生效）
+            _max_tool_iterations = _tool_cap.effective_limit_for(request)  # S233 动态上限+S345 自主轮独立上限（破限免疫）
             if not _drs_round_cap(_tool_loop_count, _max_tool_iterations, search_not_done, tool_calls, "流式"):
                 search_not_done, tool_calls = False, []
                 break

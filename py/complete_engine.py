@@ -21,7 +21,7 @@ import re
 import uuid
 from typing import TYPE_CHECKING, AsyncIterator
 
-from py import llm_gate, tool_cap as _tool_cap
+from py import llm_gate, tool_allowlist as _tool_allowlist, tool_cap as _tool_cap
 from fastapi.responses import JSONResponse
 
 if TYPE_CHECKING:  # S304：impl 注解引用 server 侧模型，仅静态检查期导入（group_memory 同法）
@@ -35,10 +35,11 @@ from py.srv_ref import srv as _srv
 from py.stream_engine import (_append_loopcap_hint, _drs_round_cap,
                               _maybe_inject_browser_vision)
 from py.stream_prep import (_bound_tool_output, _cm_context_enabled,
-                            _run_context_pipeline, append_resume_nudge,
-                            ensure_thinking_fields, get_drs_stage,
-                            get_drs_stage_system_message, get_role,
-                            parse_tool_arguments, truncate_tool_result)
+                            _run_context_pipeline, _stream_filter_tools,
+                            append_resume_nudge, ensure_thinking_fields,
+                            get_drs_stage, get_drs_stage_system_message,
+                            get_role, parse_tool_arguments,
+                            truncate_tool_result)
 from py.stream_relay import _current_stream_entry
 from py.token_guard import apply_eos_guard, neutralize as _neutralize, neutralize_deep
 from py.tool_dispatch import _is_approval_result, pending_approval_at_tail
@@ -773,8 +774,8 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
     request.messages = await message_without_images(request.messages)
     open_tag = "<think>"
     close_tag = "</think>"
-    tools = await build_llm_tools(request, settings, _srv()._assemble_toolkit())
-    _srv()._inject_tool_discipline(request, tools)  # S204: 纪律随有效声明集（stream/ns 两处）
+    tools = _stream_filter_tools(request, await build_llm_tools(request, settings, _srv()._assemble_toolkit()))  # S345: ns 路径补 enable_tools 过滤（日记 enable_tools=[] 曾在此失守→全量泄漏被夺舍）
+    _tool_allowlist.bind_from_tools(tools); _srv()._inject_tool_discipline(request, tools)  # S204: 纪律随有效声明集（stream/ns 两处）（S345: 终态声明=执行边界绑定）
     extra = {}
     reasoner_extra = {}
     # S160 L0a：本地推理引擎软压制（eosGuard.enabled 且 base_url 为回环时生效）
@@ -928,7 +929,7 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
         _ns_spiral = SpiralWatch(); _ns_bloop = BrowserLoopWatch()  # S296 绕圈熔断 / S319 DOM 循环探测（任务态，与流式 _st 对位；单行并置守 _generate_complete_impl 行量红线）
         while response.choices[0].message and (response.choices[0].message.tool_calls or search_not_done):  # B1: None 守卫
             _ns_loop_count += 1
-            _ns_max_iterations = _tool_cap.effective_limit()  # S233：轮边界动态上限（调值/破限即时生效）
+            _ns_max_iterations = _tool_cap.effective_limit_for(request)  # S233 动态上限+S345 自主轮独立上限（破限免疫）
             # T-8: 取消围栏——后续 LLM 轮次前检查（cancel 端点可停不可停工具链的漏洞封堵）
             _cur_entry = _current_stream_entry.get()
             if _cur_entry and _cur_entry.get("cancelled"):

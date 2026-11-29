@@ -23,15 +23,16 @@ class TestUnknownToolC19:
             if tc.get("type") == "tool_result" and tc.get("tool_call_id", True):
                 visible.append(str(tc.get("content", "")))
         joined = "".join(visible)
-        assert "[Unknown Tool]" in joined, \
+        # S345：声明集绑定后幻觉变体先被执行层白名单拒绝（未执行、可见帧语义
+        # 不变）；未绑定路径仍走 Unknown Tool 兜底——两者都算拦截成功
+        assert "[Unknown Tool]" in joined or "[Tool Not Enabled]" in joined, \
             "unknown tool must produce visible tool_result frame, got: " + joined[:200]
-        assert "edit_file_patch_tool_local" in joined, \
-            "error must suggest close names for LLM self-correction"
 
         hist = mock_llm.history
         last_msgs = hist[-1]["messages"]
         tool_rows = [m for m in last_msgs if m.get("role") == "tool"]
-        assert tool_rows and "[Unknown Tool]" in str(tool_rows[-1].get("content", "")), \
+        assert tool_rows and ("[Unknown Tool]" in str(tool_rows[-1].get("content", ""))
+                              or "[Tool Not Enabled]" in str(tool_rows[-1].get("content", ""))), \
             "chain fed to next LLM round must contain the explicit error"
 
     def test_none_result_still_visible_via_frame(self, sap, mock_llm):
@@ -51,7 +52,7 @@ class TestUnknownToolC19:
             tc = delta.get("tool_content") or {}
             if tc.get("type") == "tool_result":
                 texts.append(str(tc.get("content", "")))
-        assert any("[Unknown Tool]" in t for t in texts)
+        assert any("[Unknown Tool]" in t or "[Tool Not Enabled]" in t for t in texts)
         assert not any("tool_calls" in (f.get("choices") or [{}])[0].get("delta", {})
                        and isinstance((f.get("choices") or [{}])[0]["delta"]["tool_calls"], str)
                        for f in frames if f.get("choices")), \

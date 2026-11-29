@@ -729,7 +729,7 @@ async def _stream_tool_round(_st, request, settings, user_prompt, full_content, 
     for _ti, _tc in enumerate(tool_calls):
         tool_call_id = assistant_tool_calls[_ti]["id"]
         response_content = _tc.function
-        logging.getLogger("app").info(response_content)
+        logging.getLogger("app").debug("[ToolCall] #%d %s", _ti, str(response_content)[:2000])  # S345：无归因帧刷屏降 debug
         args_dict, arg_err = parse_tool_arguments(response_content.arguments)
         if arg_err is not None:
             err_text = arg_error_text(arg_err)

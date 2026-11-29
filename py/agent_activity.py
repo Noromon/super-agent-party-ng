@@ -10,21 +10,31 @@
 日记系统自身的自调用（platform="diary"）不计入，避免触发暂停逻辑自锁。
 """
 
+import time
+
 _inflight = 0
+_last_ts = time.time()  # S345：最后一次用户侧活动时间（启动=初值，日记空闲延迟判定用）
 
 
 def begin() -> None:
-    global _inflight
+    global _inflight, _last_ts
     _inflight += 1
+    _last_ts = time.time()
 
 
 def end() -> None:
-    global _inflight
+    global _inflight, _last_ts
     _inflight = max(0, _inflight - 1)
+    _last_ts = time.time()
 
 
 def in_flight() -> int:
     return _inflight
+
+
+def last_activity_ts() -> float:
+    """S345：日记触发需等待「距最后用户活动足够久」——空闲延迟判定源。"""
+    return _last_ts
 
 
 def is_agent_busy() -> bool:

@@ -99,8 +99,9 @@ def test_round_cap_endless_after_restore(monkeypatch):
 
 def test_dynamic_cap_wired():
     assert "from py import tool_cap as _tool_cap" in SERVER_SRC
-    assert SERVER_SRC.count("_max_tool_iterations = _tool_cap.effective_limit()") == 1
-    assert SERVER_SRC.count("_ns_max_iterations = _tool_cap.effective_limit()") == 1
+    # S345：接线升级为 effective_limit_for(request)（自主轮独立上限，破限免疫）
+    assert SERVER_SRC.count("_max_tool_iterations = _tool_cap.effective_limit_for(request)") == 1
+    assert SERVER_SRC.count("_ns_max_iterations = _tool_cap.effective_limit_for(request)") == 1
     # 旧请求级快照清零
     assert 'int(settings.get("max_tool_iterations"' not in SERVER_SRC
     # 热同步与启动初始化

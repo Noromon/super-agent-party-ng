@@ -89,7 +89,7 @@ async def dispatch_external_tool(tool_name, tool_params, settings):
 
     if "custom_http_" in tool_name:
         tool_name = tool_name.replace("custom_http_", "")
-        logging.getLogger("app").info(tool_name)
+        logging.getLogger("app").info("[ExternalTool] custom_http: %s", tool_name)
         settings_custom_http = settings['custom_http']
         for custom in settings_custom_http:
             if custom['name'] == tool_name:
@@ -107,7 +107,7 @@ async def dispatch_external_tool(tool_name, tool_params, settings):
         text_input_2 = tool_params.get('text_input_2', None)
         image_input = tool_params.get('image_input', None)
         image_input_2 = tool_params.get('image_input_2', None)
-        logging.getLogger("app").info(tool_name)
+        logging.getLogger("app").info("[ExternalTool] comfyui: %s", tool_name)
         result = await comfyui_tool_call(tool_name, text_input, image_input, text_input_2, image_input_2)
         # S151：生成任务落通知中心（长任务完成可见性）
         try:

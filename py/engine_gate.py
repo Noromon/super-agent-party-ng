@@ -188,7 +188,10 @@ async def acquire(engine_key, tree):
         return "forced:" + str(tree)
     finally:
         if t0 and time.monotonic() - t0 > 2.0:
-            logger.info("[S336] 引擎槽排队 %.1fs engine=%s", time.monotonic() - t0, engine_key[:48])
+            # S345：带持有者归因——排长队时直接看出是谁压着槽（夺舍僵尸轮）
+            logger.info("[S336] 引擎槽排队 %.1fs engine=%s held_by=%s",
+                        time.monotonic() - t0, engine_key[:48],
+                        ",".join(sorted(str(t)[:24] for t in st["held"])) or "-")
 
 
 def release_slot(engine_key, token):

@@ -472,12 +472,53 @@ async def _stream_im_approval_hang(request, _st):
         logging.getLogger("app").warning("[Approval] 挂起审批登记失败（降级为仅前端流程）: %r", _ape)
 
 
+def _gate_live_processes():
+    """S345-I：ProcessManager 中仍存活的后台进程清单 [(os_pid, cmd)]。"""
+    out = []
+    try:
+        from py.cli_tool import process_manager
+        for _sid, ent in list(process_manager._processes.items()):
+            proc = ent.get("proc")
+            alive = (proc.poll() is None) if proc is not None \
+                else (ent.get("status") == "running")
+            if alive:
+                out.append((int(ent.get("os_pid") or 0), str(ent.get("cmd") or "")[:80]))
+    except Exception:
+        pass
+    return out
+
+
 async def _stream_gate_check(_st, tools_now):
     """S183(T-C) 完成闸门判定（M3：纯决策，注记/放行由调用方执行）。
     返回 ("pass"|"block"|"exhaust", payload)。放行条件：无声明工具、todo 空、
     无未完成项、或本轮既未用 todo 也无 in_progress 佐证。"""
     if not tools_now or _st_cancelled(_st):
         return "pass", None
+    # S345-I：存活后台进程+无在途移交票据=疑似无声弃程收尾（马拉松事故的进程
+    # 随模型自停被遗弃、无人接手）→ 打回一次提示登记；再坚持则放行并发通知
+    # 卡片让主人知情。进程账无会话归属，取宽松口径（打回一次为限不打扰）。
+    try:
+        _live = _gate_live_processes()
+        if _live:
+            from py import bg_task_ledger, engine_gate
+            _tree = engine_gate.current_tree()
+            _has_ticket = bool(bg_task_ledger.list_tickets(conv=_tree)) if _tree else False
+            if not _has_ticket:
+                _desc = "; ".join(f"pid={p} {c[:60]}" for p, c in _live[:3])
+                if not _st.get("proc_gate_hit"):
+                    _st["proc_gate_hit"] = True
+                    logging.getLogger("app").info("[Gate] 存活后台进程无在途票据，打回一次: %s", _desc)
+                    return "block", ("【完成闸门】检测到仍在运行的后台进程：" + _desc
+                                     + "。若任务需长时间执行，先调用 bg_handoff 登记移交"
+                                       "（框架保证唤醒接手）；若确认已完成或该进程与任务无关，"
+                                       "直接收尾即可（下次收尾将放行）。")
+                from py import notification_center
+                notification_center.emit(
+                    "system", "会话收尾时存在存活后台进程（无后台移交票据）：" + _desc,
+                    level="warn")
+                logging.getLogger("app").info("[Gate] 存活进程无票据但模型坚持收尾，放行并发通知: %s", _desc)
+    except Exception:
+        pass
     from py.cli_tool import read_todo_snapshot
     try:
         open_items = _todo_open_items(await read_todo_snapshot())

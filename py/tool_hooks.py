@@ -525,7 +525,15 @@ async def _invoke_tool_hook(tool_name: str, tool_call, params: dict):
 
 async def dispatch_tool(tool_name: str, tool_params: dict, settings: dict) -> str | List | AsyncIterator[str] | None :
     logging.getLogger("app").debug(f"[dispatch] {tool_name} {str(tool_params)[:500]}")
-    
+
+    # S345：执行层白名单硬校验——声明侧过滤可被路径遗漏（日记夺舍事故），
+    # 本轮可见工具表外的调用一律不执行，拒绝文本回注模型。未绑定=不约束。
+    from py import tool_allowlist
+    if not tool_allowlist.is_allowed(tool_name):
+        logging.getLogger("app").warning(
+            "[Allowlist] 拒绝表外工具调用: %s", str(tool_name)[:64])
+        return tool_allowlist.DENY_TEXT.format(name=str(tool_name)[:64])
+
     # ==================== 1. 工具映射表（首次使用时构建一次，M-3 拆分） ====================
     if not _srv()._TOOL_HOOKS:  # S301：单一事实源仍在 server 模块全局（审计字面量/棘轮所在）
         _build_tool_hooks()

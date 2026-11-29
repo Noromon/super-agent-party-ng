@@ -60,6 +60,8 @@ def _mk_engine(monkeypatch, cfg, busy_streams=False, busy_requests=False):
     eng._last_chat_summary_check = time.time()  # 跳过总结分支，聚焦触发逻辑
     monkeypatch.setattr(de, "has_live_streams", lambda: busy_streams)
     monkeypatch.setattr(de, "is_agent_busy", lambda: busy_requests)
+    # S345：默认 idleDelayMinutes=10 会拦住刚启动进程的测试轮——伪造早已空闲
+    monkeypatch.setattr(de, "last_activity_ts", lambda: time.time() - 3600)
     fires, scheds = [], []
 
     async def _fake_run(action):

@@ -12,7 +12,7 @@ from py.get_setting import get_port, load_settings, save_settings
 from py.diary_system import append_diary_entry, get_recent_diary_entries, DEFAULT_BOOK_ID, cn_clock_time
 from py.diary_chat_integration import summarize_and_save_buffers
 from py.token_guard import neutralize as _neutralize
-from py.agent_activity import is_agent_busy  # S232：非流式长任务繁忙信号（流式用 has_live_streams）
+from py.agent_activity import is_agent_busy, last_activity_ts  # S232：非流式长任务繁忙信号（流式用 has_live_streams）；S345 last_activity_ts 空闲延迟
 
 
 def has_live_streams() -> bool:
@@ -425,6 +425,20 @@ class DiaryEngine:
             self.next_run = now + 60
             logging.info("[DiaryEngine] 对话/长任务进行中，日记计时挂起，60 秒后重试")
             return
+
+        # S345：会话空闲未满延迟 → 继续等待（日记不得紧贴对话收尾触发；
+        # 刚结束的会话若含长任务历史，夺舍风险最高的就是这第一枪）
+        try:
+            _idle_min = int(self.config.get("idleDelayMinutes", 10) or 0)
+        except (TypeError, ValueError):
+            _idle_min = 10
+        if _idle_min > 0:
+            _idle_for = now - last_activity_ts()
+            if _idle_for < _idle_min * 60:
+                self.next_run = now + 60
+                logging.info("[DiaryEngine] 距最后会话活动仅 %.0fs（需≥%d 分钟），"
+                             "日记延后 60 秒重查", _idle_for, _idle_min)
+                return
 
         # 命中触发点：先排下一次，避免阻塞期间重复触发
         self._schedule_next()

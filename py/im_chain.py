@@ -163,3 +163,27 @@ def merge_inflight(memory: List[dict], inflight: List[dict]) -> Optional[Dict[st
     entry = finalize_entry(pairs, "")
     memory.append(entry)
     return entry
+
+
+def autonomy_context_tail(memory: List[dict], tail: int = 30) -> List[dict]:
+    """S345：自主操作轮（行为事件/日记）上下文瘦身——剥离工具链条目，
+    仅保留最近 tail 条纯文本 user/assistant 消息。
+
+    马拉松任务轮的数百条工具历史会挟惯性压倒框架弱指令（夺舍事故入口）；
+    自主轮只需知道「最近在聊什么」，不需要完整执行现场。
+    """
+    out: List[dict] = []
+    for m in memory or []:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
+            continue
+        if m.get("backend_content") or m.get("tool_calls"):
+            continue
+        c = m.get("content")
+        if isinstance(c, list):
+            c = " ".join(str(p.get("text", "")) for p in c
+                         if isinstance(p, dict) and p.get("type") == "text").strip()
+        c = str(c or "").strip()
+        if not c:
+            continue
+        out.append({"role": m.get("role"), "content": c[:2000]})
+    return out[-tail:]
