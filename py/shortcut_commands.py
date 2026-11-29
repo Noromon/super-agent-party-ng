@@ -494,9 +494,49 @@ async def build_skills_text(lang="zh"):
     return "\n".join(lines)
 
 
-async def build_im_todo_text(lang="zh") -> str:
-    """S338：IM /todo 指令回复——工作区 todo 快照进度 + 未完成明细（只读）。"""
+def _bg_ticket_lines_zh(ts):
+    """S340：在途后台移交票据行（监视摘要用中性短词，zh/en 头尾各自分支）。"""
+    import time as _t
+    out = []
+    for t in ts:
+        watch = []
+        if t.get("pids"):
+            watch.append("PID %s" % ",".join(map(str, t["pids"])))
+        if int(t.get("idle_seconds") or 0) > 0:
+            watch.append("空闲%d秒" % int(t["idle_seconds"]))
+        if int(t.get("heartbeat_seconds") or 0) > 0:
+            watch.append("心跳%d分" % (int(t["heartbeat_seconds"]) // 60))
+        if t.get("wake_at"):
+            watch.append("定时+%.0f分" % max(0, (t["wake_at"] - _t.time()) / 60))
+        ref = (" · 待办%s" % t["todo_ref"]) if t.get("todo_ref") else ""
+        out.append("- %s (#%s%s)%s" % (t.get("label", ""), t["id"], ref,
+                                       ("  监视: " + " ".join(watch)) if watch else ""))
+    return out
+
+
+async def build_im_todo_text(lang="zh", platform="", peer="") -> str:
+    """S338：IM /todo 指令回复——工作区 todo 快照进度 + 未完成明细（只读）。
+    S340：追加本会话在途后台移交票据段（todo 清单为空时也输出，不被早退吞）。"""
     zh = str(lang).lower().startswith("zh")
+    bg_lines = []
+    try:
+        if platform and peer:
+            from py import bg_task_ledger
+            ts = bg_task_ledger.list_tickets(conv="im:%s:%s" % (platform, peer))
+            bg_lines = _bg_ticket_lines_zh(ts)
+    except Exception:
+        bg_lines = []
+
+    def _finish(todo_part):
+        parts = [todo_part] if todo_part else []
+        if bg_lines:
+            parts.append(("── 在途后台移交 %d 项 ──" if zh else "-- Active background handoffs: %d --")
+                         % len(bg_lines))
+            parts.extend(bg_lines)
+            parts.append("唤醒继续 /wake；取消（杀进程+销票）/bgstop" if zh
+                         else "Wake: /wake | Cancel (kill + close): /bgstop")
+        return "\n".join(parts)
+
     todos = []
     try:
         from py.cli_tool import read_todo_snapshot
@@ -505,7 +545,8 @@ async def build_im_todo_text(lang="zh") -> str:
         todos = []
     todos = [t for t in todos if isinstance(t, dict)]
     if not todos:
-        return "当前工作区没有待办清单。" if zh else "No todo list in the current workspace."
+        return _finish("" if bg_lines else
+                       ("当前工作区没有待办清单。" if zh else "No todo list in the current workspace."))
     from py.cli_tool import format_todo_snapshot_line
     done = sum(1 for t in todos if t.get("status") == "done")
     lines = [("待办进度：%d/%d 完成" if zh else "Todo progress: %d/%d done") % (done, len(todos))]
@@ -521,7 +562,7 @@ async def build_im_todo_text(lang="zh") -> str:
             lines.append("...(+%d)" % (len(pend) - 10))
     else:
         lines.append("全部完成。" if zh else "All done.")
-    return "\n".join(lines)
+    return _finish("\n".join(lines))
 
 
 async def handle_bg_command(text, platform, peer, lang="zh"):

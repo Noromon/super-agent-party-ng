@@ -18,7 +18,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-CATEGORIES = ("approval", "generation", "bot", "error", "system")
+CATEGORIES = ("approval", "generation", "bot", "error", "system", "bg_task")  # S340: +后台移交
 # S267 审计：FIFO 挤老条目无提示，200 对审批审计链太短；调大一档（json 体量小，代价可忽略）
 MAX_ITEMS = 500
 

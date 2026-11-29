@@ -677,9 +677,7 @@ class XmppClient:
         if text.lower() == "/id":
             await self._send_text(frm, f"当前 JID（用于自主行为目标列表）:\n{frm}")
             return
-        if text.lower() == "/help":
-            await self._send_text(frm, "/new 清空对话  /id 查看目标ID  /help 帮助")
-            return
+        # S340：删 /help 抢先硬编码（老三样劫持），归统一链路 build_help_text 全量表
         # A11 IM 快捷指令（S162：/stop 经 stream_stop 真实停止生成）
         from py import shortcut_commands, stream_stop
         if await shortcut_commands.im_shortcuts_enabled():
@@ -705,7 +703,7 @@ class XmppClient:
                 elif _act == "mode":
                     await self._send_text(frm, await shortcut_commands.build_mode_info_text("zh"))
                 elif _act == "todo":  # S338：待办进度查询
-                    await self._send_text(frm, await shortcut_commands.build_im_todo_text("zh"))
+                    await self._send_text(frm, await shortcut_commands.build_im_todo_text("zh", "xmpp", frm))
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     await self._send_text(frm, await shortcut_commands.handle_bg_command(text, "xmpp", frm, "zh"))
                 return

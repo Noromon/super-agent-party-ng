@@ -21,9 +21,10 @@
     holdMs: 8000,         // 每条气泡保留时长（淡出前）
     stackMax: 3,          // 同屏最大条数，超限撤最老（不等保留到期）
     badge: true,          // S274：数字角标显示与否（关=胶囊纯净，审批脉冲仍在）
-    show: { approval: true, generation: true, bot: true, error: true, system: false }
+    // S340：bg_task（后台移交）为新增类别——旧存值无此键时 DEFAULTS 兜底为开
+    show: { approval: true, generation: true, bot: true, error: true, system: false, bg_task: true }
   };
-  var ICONS = { approval: 'fa-triangle-exclamation', generation: 'fa-wand-magic-sparkles', bot: 'fa-comment-dots', error: 'fa-circle-exclamation', system: 'fa-bell' };
+  var ICONS = { approval: 'fa-triangle-exclamation', generation: 'fa-wand-magic-sparkles', bot: 'fa-comment-dots', error: 'fa-circle-exclamation', system: 'fa-bell', bg_task: 'fa-clock' };
   var POS = ['nw', 'ne', 'sw', 'se', 'n', 's'];
 
   function loadCfg() {

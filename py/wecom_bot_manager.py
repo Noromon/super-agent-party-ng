@@ -182,7 +182,7 @@ class WeComClient:
                     elif _act == "mode":
                         await self.ws_client.reply_stream(frame, generate_req_id('stream'), await shortcut_commands.build_mode_info_text("zh"), True)
                     elif _act == "todo":  # S338：待办进度查询
-                        await self.ws_client.reply_stream(frame, generate_req_id('stream'), await shortcut_commands.build_im_todo_text("zh"), True)
+                        await self.ws_client.reply_stream(frame, generate_req_id('stream'), await shortcut_commands.build_im_todo_text("zh", "wecom", chat_id), True)
                     elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                         await self.ws_client.reply_stream(frame, generate_req_id('stream'), await shortcut_commands.handle_bg_command(user_text, "wecom", chat_id, "zh"), True)
                     return

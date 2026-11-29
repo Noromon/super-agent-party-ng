@@ -302,7 +302,7 @@ class DingtalkClientLogic:
                 elif _act == "mode":
                     handler.reply_text(await shortcut_commands.build_mode_info_text("zh"), incoming_message)
                 elif _act == "todo":  # S338：待办进度查询
-                    handler.reply_text(await shortcut_commands.build_im_todo_text("zh"), incoming_message)
+                    handler.reply_text(await shortcut_commands.build_im_todo_text("zh", "dingtalk", cid), incoming_message)
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     handler.reply_text(await shortcut_commands.handle_bg_command(user_text, "dingtalk", cid, "zh"), incoming_message)
                 return

@@ -167,7 +167,7 @@ class DiscordClient(discord.Client):
                 elif _act == "mode":
                     await msg.reply(await shortcut_commands.build_mode_info_text("en"))
                 elif _act == "todo":  # S338：待办进度查询
-                    await msg.reply(await shortcut_commands.build_im_todo_text("en"))
+                    await msg.reply(await shortcut_commands.build_im_todo_text("en", "discord", cid))
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     await msg.reply(await shortcut_commands.handle_bg_command(content_strip, "discord", cid, "en"))
                 return True
