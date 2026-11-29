@@ -110,7 +110,7 @@ from py.tool_loop import (NONE_TEXT, TOOL_EXC_TMPL,
 from py.tool_spiral import SpiralWatch  # S296：相似调用绕圈熔断
 from py.task_tools import query_task_progress
 from py.ws_manager import ws_manager
-from py import llm_gate
+from py import engine_gate as _engine_gate, llm_gate
 import shortuuid
 os.environ["MEM0_TELEMETRY"] = "False"
 parser = argparse.ArgumentParser(description="Run the ASGI application server.")
@@ -607,11 +607,14 @@ async def lifespan(app: FastAPI):
         p_name = target_cfg.get('selectedProvider', settings.get('selectedProvider'))
         c_cls = get_client_class(settings, p_name)
         
-        return c_cls(
+        # S336：SDK 层禁自动重放（半流断线重放=KV 池同体双副本互挤）；瞬断交轮级 LLMRetry；
+        # 引擎并发硬闸装到 client（仅回环引擎生效，见 engine_gate）
+        return _engine_gate.wrap_client(c_cls(
             api_key=target_cfg.get('api_key') or settings.get('api_key', ''),
             base_url=target_cfg.get('base_url') or settings.get('base_url') or "https://api.openai.com/v1",
-            http_client=app_state.global_http_client  # 强制使用我们定义的带代理控制的客户端
-        )
+            http_client=app_state.global_http_client,  # 强制使用我们定义的带代理控制的客户端
+            max_retries=0
+        ))
 
     if settings:
         client = create_model_client('main')
@@ -623,9 +626,9 @@ async def lifespan(app: FastAPI):
         else:
             fast_client = None
     else:
-        client = AsyncOpenAI(http_client=app_state.global_http_client)
-        reasoner_client = AsyncOpenAI(http_client=app_state.global_http_client)
-        fast_client = AsyncOpenAI(http_client=app_state.global_http_client)
+        client = _engine_gate.wrap_client(AsyncOpenAI(http_client=app_state.global_http_client, max_retries=0))
+        reasoner_client = _engine_gate.wrap_client(AsyncOpenAI(http_client=app_state.global_http_client, max_retries=0))
+        fast_client = _engine_gate.wrap_client(AsyncOpenAI(http_client=app_state.global_http_client, max_retries=0))
 
     # --- [其他初始化：ASR / MCP] ---
     try:
@@ -1775,6 +1778,17 @@ _approval_im.set_executor(execute_approved_tool)
 # 在现有路由后添加以下代码
 
 
+def _s336_takeover(request):
+    """S336：新消息入口唯一接管——终结旧流/半死流并移植其插话；重试/僵尸
+    路径不经此处=无接管资格（只有 loop 顶 check_alive 自查退场义务）。
+    顺带热载引擎并发硬闸值（首轮缺省 1=最保守）。"""
+    if not bool(getattr(request, "stream", False)):
+        return
+    _engine_gate.set_engine_limit((settings or {}).get("llmGuardSettings", {}).get("engineConcurrency", 1))
+    conv = _engine_gate.conv_key(request)
+    _engine_gate.claim_turn(conv, cancel_prev=lambda _s: _engine_gate.cancel_for_takeover(_s, request))
+    _engine_gate.bind_tree(conv)
+
 
 @app.post("/v1/chat/completions", operation_id="chat_with_agent_party")
 async def chat_endpoint(request: ChatRequest, fastapi_request: Request):
@@ -1822,6 +1836,7 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
                     yield "data: [DONE]\n\n"
                 return StreamingResponse(_ij_hold_stream(), media_type="text/event-stream")
             return JSONResponse(content=_ij_rep)
+    _s336_takeover(request)  # S336: 新消息=唯一接管时刻（僵尸路径不经此=无接管资格，只有自查退场义务）
     # S172：尾部=未批复审批 → 静止态直接回执，不进模型（掐灭审批未决期间的自动重放风暴）
     _ap_tail = pending_approval_at_tail(request.messages)
     if _ap_tail is not None:
@@ -1838,7 +1853,6 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
         return JSONResponse(content=_rep)
     # 【注意】引入全局 fast_client
     global client, reasoner_client, fast_client, settings
-    
     raw_model = request.model or 'super-model'
     override_memory_id = None
     

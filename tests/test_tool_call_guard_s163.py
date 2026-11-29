@@ -205,6 +205,8 @@ def _run_second_round(rounds, cancelled=False, tools=None, retries_pre=0):
                 "stream_reset_chunk": lambda keep: "data: {}\n\n",
                 "stream_retry_chunk": lambda a, b, c: "data: {}\n\n",
                 "llm_backoff": lambda *a, **k: asyncio.sleep(0),
+                # S336 新依赖桩：测试内恒为现任（接管退场路径另行单测）
+                "_engine_gate": type("G", (), {"check_alive": staticmethod(lambda c, s: True)}),
                 "GATE_MAX": 2}
     src_node = next(n for n in ast.walk(ast.parse(SRC))
                     if isinstance(n, ast.AsyncFunctionDef) and n.name == "_stream_second_round")

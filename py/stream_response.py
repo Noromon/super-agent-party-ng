@@ -23,7 +23,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 if TYPE_CHECKING:  # S304：注解引用 server 侧模型，仅静态检查期导入（group_memory 同法）
     from server import ChatRequest
 
-from py import interject as _interject, llm_gate, tool_cap as _tool_cap
+from py import (engine_gate as _engine_gate, interject as _interject, llm_gate,
+                tool_cap as _tool_cap)
 from py.diary_chat_integration import append_to_chat_buffer, update_buffer_identity
 from py.diary_system import DEFAULT_BOOK_ID as DIARY_DEFAULT_BOOK, get_recent_diary_entries
 from py.routers.island import notify_island_reply_done
@@ -90,6 +91,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
         _st["_entry"] = stream_entry or _current_stream_entry.get()
         if _st["_entry"] is None and settings.get('enableStreamResume', True):
             logging.getLogger("app").warning("[Cancel-Miss] stream_generator 无法获取流 entry，取消围栏将失效")
+        _st["_sid336"], _st["_conv336"] = [(_st["_entry"] or {}).get(k) for k in ("id", "_conv336")]  # S336: 接管自查坐标
         usage_info = _usage_acc = _hold_abort = None  # S309b：_usage_acc 跨轮累计（RA-11 每轮擦 usage_info，acc 只进不出）；S317：_hold_abort=审批/ask 挂起收尾
         _ctx_peak = 0
         extra = {}
@@ -578,6 +580,9 @@ async def generate_stream_response(client, reasoner_client, request: ChatRequest
                 "task": None,
             }
             _interject.register_stream(request, stream_id, _srv()._active_streams[stream_id])  # S188
+            _g336c = _engine_gate.conv_key(request)  # S336: 会话现任登记+自查坐标入 entry
+            _engine_gate.register(_g336c, stream_id)
+            _srv()._active_streams[stream_id]["_conv336"] = _g336c
             # 启动生产者后台任务
             # 关键：必须将 task 引用保存到字典中，否则会被 Python GC 回收，
             # 导致 stream_generator 中的 httpx 流式请求中途被中断！

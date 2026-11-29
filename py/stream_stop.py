@@ -34,7 +34,9 @@ def sniff_stream_id(delta) -> str:
 
 class StreamStopLedger:
     def __init__(self):
-        self._active = {}  # (platform, peer) -> stream_id
+        # S336: (platform, peer) -> [stream_id...]——同会话多流并存（幽灵副本/
+        # 接管残留）场景下旧实现只记最后一条，/stop 杀一漏余；改为有序账本。
+        self._active = {}
 
     def track(self, platform: str, peer: str, delta) -> None:
         if not peer:
@@ -43,38 +45,44 @@ class StreamStopLedger:
         if not sid:
             return
         key = (platform, peer)
-        if self._active.get(key) != sid:
-            self._active[key] = sid
+        lst = self._active.setdefault(key, [])
+        if sid not in lst:
+            lst.append(sid)
+            del lst[:-12]  # 有界：防异常路径无限增长
 
     def clear(self, platform: str, peer: str) -> None:
         self._active.pop((platform, peer), None)
 
     def get(self, platform: str, peer: str) -> str:
-        return self._active.get((platform, peer), "")
+        lst = self._active.get((platform, peer)) or []
+        return lst[-1] if lst else ""
 
     def pop(self, platform: str, peer: str) -> str:
-        return self._active.pop((platform, peer), "")
+        lst = self._active.pop((platform, peer), []) or []
+        return lst[-1] if lst else ""
+
+    def pop_all(self, platform: str, peer: str) -> list:
+        return self._active.pop((platform, peer), []) or []
 
     async def cancel(self, platform: str, peer: str) -> bool:
-        """经 Web 停止键同一端点取消该 peer 的活跃生成流。无账/流已
-        结束/请求失败均返回 False（已 pop 清账）。"""
-        sid = self.pop(platform, peer)
-        if not sid:
-            return False
+        """经 Web 停止键同一端点取消该 peer 的**全部**活跃生成流（S336：
+        幽灵副本场景 /stop 必须一网打尽）。无账/全部失败返回 False。"""
         from py.get_setting import get_port
-        url = f"http://127.0.0.1:{get_port()}/v1/streams/cancel/{sid}"
-        try:
-            timeout = aiohttp.ClientTimeout(total=3)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.post(url) as resp:
-                    if resp.status == 200:
-                        logger.info("IM /stop cancelled stream %s (%s/%s)", sid, platform, peer)
-                        return True
-                    logger.info("stream cancel %s -> HTTP %s (%s/%s)", sid, resp.status, platform, peer)
-                    return False
-        except Exception as exc:
-            logger.warning("stream cancel failed (%s/%s): %s", platform, peer, exc)
-            return False
+        ok = False
+        for sid in self.pop_all(platform, peer):
+            url = f"http://127.0.0.1:{get_port()}/v1/streams/cancel/{sid}"
+            try:
+                timeout = aiohttp.ClientTimeout(total=3)
+                async with aiohttp.ClientSession(timeout=timeout) as session:
+                    async with session.post(url) as resp:
+                        if resp.status == 200:
+                            logger.info("IM /stop cancelled stream %s (%s/%s)", sid, platform, peer)
+                            ok = True
+                        else:
+                            logger.info("stream cancel %s -> HTTP %s (%s/%s)", sid, resp.status, platform, peer)
+            except Exception as exc:
+                logger.warning("stream cancel failed (%s/%s): %s", platform, peer, exc)
+        return ok
 
 
 registry = StreamStopLedger()

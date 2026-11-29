@@ -1,0 +1,318 @@
+# -*- coding: utf-8 -*-
+"""S336: 会话防幽灵（定向接管）+ 引擎全局并发硬闸。
+
+事故（凌晨 marathon）：~430 条 / ≈175k token 的巨请求在引擎重启窗口被
+openai SDK 自动重放成同体双副本；500 "Context size exceeded" 又被误判瞬断
+继续重试；/stop 账本每 peer 只认一条流——两副本各占 ~175k token 把 262k 的
+KV 池互挤至双 500；用户新消息被 S188 收进"半死流"队列永不自救。
+
+三件事：
+1) claim_turn —— 新消息入口是唯一的接管时刻（方向性：重试/复活的旧轮没有
+   接管资格，只有自查退场义务——死人复活只会再死一次，不会反埋后继）；
+2) check_alive —— 重试续命/轮边界自查（双保险；entry cancel 仍是主围栏）；
+3) wrap_client + slot —— 回环引擎端点并发硬闸：限制同时活跃的"树"数
+   （llmGuardSettings.engineConcurrency，默认 1）。树=conversation key；
+   等工具的轮不持槽（槽只围真实推理请求），故 agent_tool 循环调用的子代理
+   不与等待中的父轮互锁；180s 等槽超时强制放行兜底，任何未知路径不死锁。
+"""
+import asyncio
+import logging
+import threading
+import time
+
+logger = logging.getLogger("app")
+
+_L = threading.Lock()
+_OWNER = {}              # conv_key -> {"sid": str, "ts": float} 现任持有者
+_ENGINE_LIMIT = 1
+_SLOTS = {}              # engine_key -> {"held": set, "waiters": list}
+
+# context-overflow 系错误词表（确定性语义错=非瞬断；也用于触发压缩自救援）
+_OVERFLOW_TOKENS = (
+    "context size has been exceeded",
+    "exceeds the available context",
+    "prompt is too long",
+    "context length exceeded",
+    "maximum context length",
+    "reduce the length",
+)
+
+
+def is_context_overflow(exc) -> bool:
+    text = str(exc or "").lower()
+    return any(tok in text for tok in _OVERFLOW_TOKENS)
+
+
+def conv_key(request):
+    try:
+        from py.task_anchor import req_key
+        return req_key(request) or None
+    except Exception:
+        cid = getattr(request, "conversation_id", None)
+        return str(cid) if cid else None
+
+
+# ---------------- 1) 定向接管 ----------------
+
+def claim_turn(conv, cancel_prev=None):
+    """新消息入口唯一调用：接管并登记。cancel_prev(prev_sid) 负责取消旧流
+    （置 cancelled + task.cancel）并移植其未消费插话——由 server 接线方提供。
+    方向性保证：本函数只被"真新消息"调用；任何重试/僵尸路径无接管资格。"""
+    if not conv:
+        return
+    with _L:
+        prev = _OWNER.pop(conv, None)
+    if prev and prev.get("sid") and cancel_prev is not None:
+        try:
+            cancel_prev(prev.get("sid"))
+        except Exception as e:
+            logger.warning("[S336] 接管旧流清理异常（跳过）: %r", e)
+
+
+def cancel_for_takeover(sid, request=None):
+    """接管式取消：旧流终结（done/cancelled + task.cancel，entry 消失即
+    stream_relay 消费端自然收尾）；未消费插话移植进新请求（插在最新用户
+    消息之前，顺序保真）——幽灵不得吞掉用户的话。"""
+    try:
+        from py.stream_relay import _active_streams
+        entry = _active_streams.get(sid) if sid else None
+    except Exception:
+        entry = None
+    if not entry:
+        return
+    queue = list(entry.get("_interjections") or [])
+    entry["_interjections"] = []
+    entry["cancelled"] = True
+    entry["done"] = True
+    msgs = getattr(request, "messages", None)
+    if queue and msgs is not None:
+        pos = next((i for i in range(len(msgs) - 1, -1, -1)
+                    if (msgs[i].get("role") if isinstance(msgs[i], dict)
+                        else getattr(msgs[i], "role", "")) == "user"), len(msgs))
+        for j, text in enumerate(queue):
+            msgs.insert(pos + j, {"role": "user", "content": text})
+        logger.info("[S336] 接管移植未消费插话 %d 条 -> 新轮", len(queue))
+    task = entry.get("task")
+    if task is not None and not task.done():
+        task.cancel()
+
+
+def register(conv, sid):
+    """流启动登记（stream_response register_stream 同点）。"""
+    if conv and sid:
+        with _L:
+            _OWNER[conv] = {"sid": sid, "ts": time.time()}
+
+
+def release(conv, sid):
+    with _L:
+        o = _OWNER.get(conv)
+        if o and (not sid or o.get("sid") == sid):
+            _OWNER.pop(conv, None)
+
+
+def check_alive(conv, sid) -> bool:
+    """现任自查：True=仍是现任/无账（放行）。被接管后 False → 调用方静默退场。"""
+    if not conv:
+        return True
+    with _L:
+        o = _OWNER.get(conv)
+    return (not o) or (not sid) or o.get("sid") == sid
+
+
+# ---------------- 2) 引擎并发硬闸 ----------------
+
+def set_engine_limit(raw):
+    try:
+        n = int(raw)
+    except (TypeError, ValueError):
+        return
+    if n >= 1:
+        _ENGINE_LIMIT = n
+
+
+def _is_gated_engine(base_url) -> bool:
+    """仅回环自建引擎（llama.cpp/LM Studio 等单机 KV 池）受闸；云端不限。
+    SAP 自身端口（loopback IM 入口/agent_tool）不算引擎——由调用侧排除。"""
+    u = str(base_url or "").lower()
+    return ("127.0.0.1" in u or "localhost" in u or "[::1]" in u)
+
+
+def _sap_base_marks():
+    try:
+        from py.get_setting import get_port
+        p = str(get_port())
+        return ("127.0.0.1:" + p, "localhost:" + p, "[::1]:" + p)
+    except Exception:
+        return ()
+
+
+def _slot_state(engine_key):
+    st = _SLOTS.get(engine_key)
+    if st is None:
+        st = {"held": set(), "waiters": []}
+        _SLOTS[engine_key] = st
+    return st
+
+
+async def acquire(engine_key, tree):
+    """获取引擎槽；返回 release 用 token（None=未限）。同树重入直接放行。
+    活会话树插队首、匿名后台任务（mem0/日记/子代理）排队尾——保障主对话
+    不被长摘要类任务饿死。"""
+    anon = tree in (None, "")
+    if anon:
+        tree = "anon:%d" % id(asyncio.current_task())
+    st = _slot_state(engine_key)
+    if tree in st["held"]:
+        return None  # 同树重入（理论上等工具的轮不持槽，防御性放行）
+    if len(st["held"]) < _ENGINE_LIMIT and not st["waiters"]:
+        st["held"].add(tree)
+        return tree
+    fut = asyncio.get_running_loop().create_future()
+    if anon:
+        st["waiters"].append((fut, tree))
+    else:
+        st["waiters"].insert(0, (fut, tree))
+    t0 = time.monotonic()
+    try:
+        await asyncio.wait_for(fut, timeout=180.0)
+        return tree
+    except asyncio.TimeoutError:
+        try:
+            st["waiters"].remove((fut, tree))
+        except ValueError:
+            # 已被 release 派发了槽但超时同刻：撤销派发
+            st["held"].discard(tree)
+        logger.warning("[S336] 引擎槽等待超时(180s)强制放行 engine=%s held=%d tree=%s",
+                       engine_key[:48], len(st["held"]), str(tree)[:24])
+        return "forced:" + str(tree)
+    finally:
+        if t0 and time.monotonic() - t0 > 2.0:
+            logger.info("[S336] 引擎槽排队 %.1fs engine=%s", time.monotonic() - t0, engine_key[:48])
+
+
+def release_slot(engine_key, token):
+    if not token:
+        return
+    st = _SLOTS.get(engine_key)
+    if st is None:
+        return
+    if token.startswith("forced:"):
+        return
+    st["held"].discard(token)
+    while st["waiters"]:
+        fut, nxt = st["waiters"].pop(0)
+        if fut.done():
+            continue
+        st["held"].add(nxt)
+        fut.set_result(None)
+        return
+
+
+# ---------------- 3) client 包装 ----------------
+
+class _SlottedStream:
+    """透明代理：槽的生命周期=流的实际消费期间（KV 占用真实窗口）。"""
+
+    def __init__(self, stream, engine_key, token):
+        self._s = stream
+        self._ek = engine_key
+        self._token = token
+        self._released = False
+
+    def _rel(self):
+        if not self._released:
+            self._released = True
+            try:
+                release_slot(self._ek, self._token)
+            except Exception:
+                pass
+
+    async def __aiter__(self):
+        try:
+            async for chunk in self._s:
+                yield chunk
+        finally:
+            self._rel()
+
+    async def aclose(self):
+        try:
+            await self._s.aclose()
+        finally:
+            self._rel()
+
+    def close(self):
+        try:
+            r = self._s.close()
+            if asyncio.iscoroutine(r):
+                asyncio.ensure_future(r)
+        finally:
+            self._rel()
+
+    def __getattr__(self, k):
+        return getattr(self._s, k)
+
+
+def wrap_client(client):
+    """给引擎 client 的 chat.completions.create 装并发槽（幂等）。"""
+    try:
+        comp = client.chat.completions
+        orig = comp.create
+    except Exception:
+        return client
+    if getattr(orig, "_s336", False):
+        return client
+
+    async def create(*a, **kw):
+        base = str(getattr(client, "base_url", "") or "")
+        marks = _sap_base_marks()
+        if not _is_gated_engine(base) or any(m in base for m in marks):
+            return await orig(*a, **kw)
+        tree = _CURRENT_TREE.get()
+        ek = base.rstrip("/")
+        token = await acquire(ek, tree)
+        if kw.get("stream"):
+            try:
+                stream = await orig(*a, **kw)
+            except BaseException:
+                release_slot(ek, token)
+                raise
+            return _SlottedStream(stream, ek, token)
+        try:
+            return await orig(*a, **kw)
+        finally:
+            release_slot(ek, token)
+
+    create._s336 = True
+    comp.create = create
+    return client
+
+
+import contextvars  # noqa: E402  (低频，置底部避免噪音)
+_CURRENT_TREE = contextvars.ContextVar("s336_tree", default=None)
+
+
+def bind_tree(conv):
+    _CURRENT_TREE.set(conv or None)
+
+
+# ---------------- 4) 跨窗自救援：强制压缩一次 ----------------
+
+async def force_compact(messages, settings, client, model, extra_params=None):
+    """context-overflow 500 的自救援：无视 L1 预算判定，直接 L2 摘要压缩
+    （保留近期对话+摘要头）。成功返回新 messages（调用方就地替换后重发）。"""
+    try:
+        from py.context_manager import get_context_settings, compact_messages, detect_task_mode
+        cm = get_context_settings(settings)
+        res = await compact_messages(client, model, messages,
+                                     task_mode=detect_task_mode(messages) or "chat",
+                                     keep_recent_dialog=cm["keep_recent_dialog"],
+                                     extra_params=extra_params or {})
+        if not res or not res.get("messages"):
+            return None
+        logger.warning("[S336] 跨窗自救援：已强制摘要压缩 %d 条消息，重发本请求",
+                       res.get("compacted_count", 0))
+        return res["messages"]
+    except Exception as e:
+        logger.warning("[S336] 跨窗自救援压缩失败（放弃救援）: %r", e)
+        return None

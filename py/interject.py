@@ -36,7 +36,11 @@ def register_stream(request, stream_id: str, entry: Dict[str, Any]) -> None:
 
 
 def _alive(entry) -> bool:
-    return bool(entry) and not entry.get("done") and not entry.get("cancelled")
+    # S336：生产者任务已终结而账未清=尸体流——插话入队将永不被消费，判死
+    if not entry or entry.get("done") or entry.get("cancelled"):
+        return False
+    _t = entry.get("task")
+    return not (_t is not None and _t.done())
 
 
 def _clean(content) -> str:

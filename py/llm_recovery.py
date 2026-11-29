@@ -52,6 +52,11 @@ def is_transient_transport_error(exc):
         return False
     if isinstance(exc, httpx.TransportError):
         return True
+    # S336：跨窗是确定性语义错（重试=白白再造一份 KV 挤爆），先于状态码判定；
+    # 事故链：500"Context size exceeded"被当瞬断重试→同体副本连环进场。
+    from py.engine_gate import is_context_overflow
+    if is_context_overflow(exc):
+        return False
     status = getattr(exc, "status_code", None)
     if isinstance(status, int):
         if status in _NOT_TRANSIENT_STATUS:

@@ -30,7 +30,7 @@ from py.llm_recovery import (acreate, attach_retry_note as llm_attach,
                              is_transient_transport_error, llm_retry_cfg,
                              stream_reset_chunk, stream_retry_chunk)
 from py.msg_utils import content_append
-from py import llm_gate
+from py import engine_gate as _engine_gate, llm_gate
 from py.srv_ref import srv as _srv
 from py.stream_prep import (GATE_MAX, _approval_pending_event_chunk,
                             _apply_ctx_guardrail, _ask_channel,
@@ -428,6 +428,9 @@ async def _stream_first_round_with_recovery(_st, client, model, msg, extra, extr
     _lr_max, _lr_delay, _lr_mid = llm_retry_cfg(settings)
     _lr_attempt = 0
     while True:
+        if not _engine_gate.check_alive(_st.get("_conv336"), _st.get("_sid336")):  # S336
+            logging.getLogger("app").info("[S336] 旧轮已被接管，主流重试退场")
+            return
         _lr_delivered = False  # 累加器轮末才写回，以实际下发帧判定半截产出
         try:
             response = await client.chat.completions.create(
@@ -448,6 +451,17 @@ async def _stream_first_round_with_recovery(_st, client, model, msg, extra, extr
                 yield _c
             return
         except Exception as _lr_e:
+            # S336：跨窗 500=确定性语义错，强制 L2 压缩后就地换 msg 重发一次
+            #（链根因②：overflow 被当瞬断重试→同体副本连环挤爆 KV）
+            if (_engine_gate.is_context_overflow(_lr_e) and not _st.get("_ctx336")
+                    and not _st_cancelled(_st)):
+                _st["_ctx336"] = True
+                _new336 = await _engine_gate.force_compact(msg, settings, client, model,
+                                                           extra_params)
+                if _new336:
+                    msg[:] = _new336
+                    yield stream_reset_chunk(0)
+                    continue
             if (_lr_attempt >= _lr_max or _st_cancelled(_st)
                     or not is_transient_transport_error(_lr_e)):
                 raise llm_attach(_lr_e, _lr_attempt) from None
@@ -492,6 +506,11 @@ async def _stream_second_round(_st, client, model, msg, extra, extra_params, set
             logging.getLogger("app").info("[Cancel] 流已被用户取消，工具后续轮次终止")
             yield "data: [DONE]\n\n"
             _st["tc_round"] = []
+            _st["tc_round_done"] = True
+            return
+        if not _engine_gate.check_alive(_st.get("_conv336"), _st.get("_sid336")):  # S336
+            logging.getLogger("app").info("[S336] 旧轮已被接管，工具轮终结")
+            yield "data: [DONE]\n\n"
             _st["tc_round_done"] = True
             return
         tool_calls = []
