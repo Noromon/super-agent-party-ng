@@ -181,6 +181,8 @@ class WeComClient:
                         await self.ws_client.reply_stream(frame, generate_req_id('stream'), shortcut_commands.retry_hint("zh"), True)
                     elif _act == "mode":
                         await self.ws_client.reply_stream(frame, generate_req_id('stream'), await shortcut_commands.build_mode_info_text("zh"), True)
+                    elif _act == "todo":  # S338：待办进度查询
+                        await self.ws_client.reply_stream(frame, generate_req_id('stream'), await shortcut_commands.build_im_todo_text("zh"), True)
                     return
             if self.quickRestart and ("/重启" in user_text or "/restart" in user_text):
                 self.memoryList[chat_id] = []

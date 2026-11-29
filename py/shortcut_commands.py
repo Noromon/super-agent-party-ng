@@ -127,6 +127,17 @@ COMMAND_SPECS = [
         "desc_en": "Show the current session/channel ChatID (for proactive push config).",
     },
     {
+        # S338：IM 待办进度查询（帮助表 build_help_text 按 scope 自动收录）
+        "id": "todo",
+        "syntax": "/todo",
+        "aliases": ["/todo", "/待办"],
+        "scope": "im",
+        "kind": "info",
+        "label_zh": "待办进度", "label_en": "Todo status",
+        "desc_zh": "查看当前工作区待办清单执行情况。",
+        "desc_en": "Show the current workspace todo list progress.",
+    },
+    {
         "id": "sub",
         "syntax": "/sub",
         "aliases": ["/sub", "/订阅"],
@@ -257,6 +268,7 @@ _PERSONALITY_ALIASES = {"/personality", "/角色", "/persona"}
 _RETRY_ALIASES = {"/retry", "/重试"}
 _SUB_ALIASES = {"/sub", "/订阅"}
 _UNSUB_ALIASES = {"/unsub", "/取消订阅"}
+_TODO_ALIASES = {"/todo", "/待办"}  # S338
 
 # 平台 -> 设置中的机器人配置键（用于主动消息列表 behaviorTargetChatIds 的读写）
 # 注意：仅包含支持主动消息推送的平台；QQ 无主动消息能力，故不在其中。
@@ -334,6 +346,8 @@ def parse_im_action(text):
         return "retry"
     if first in _MODE_ALIASES:
         return "mode"
+    if first in _TODO_ALIASES:
+        return "todo"
     return None
 
 
@@ -449,6 +463,36 @@ async def build_skills_text(lang="zh"):
         lines.append(f"/{name}" + (f" - {desc}" if desc else ""))
     lines.append("（发送 /技能名 + 你的需求 即可调用；CLI 关闭时仅全局技能可见）" if zh
                  else "(Send /skill-name + your request to use it. With CLI off, only global skills are visible.)")
+    return "\n".join(lines)
+
+
+async def build_im_todo_text(lang="zh") -> str:
+    """S338：IM /todo 指令回复——工作区 todo 快照进度 + 未完成明细（只读）。"""
+    zh = str(lang).lower().startswith("zh")
+    todos = []
+    try:
+        from py.cli_tool import read_todo_snapshot
+        todos = await read_todo_snapshot() or []
+    except Exception:
+        todos = []
+    todos = [t for t in todos if isinstance(t, dict)]
+    if not todos:
+        return "当前工作区没有待办清单。" if zh else "No todo list in the current workspace."
+    from py.cli_tool import format_todo_snapshot_line
+    done = sum(1 for t in todos if t.get("status") == "done")
+    lines = [("待办进度：%d/%d 完成" if zh else "Todo progress: %d/%d done") % (done, len(todos))]
+    snap = format_todo_snapshot_line(todos)
+    if snap:
+        lines.append(snap)
+    pend = [t for t in todos if t.get("status") != "done"]
+    if pend:
+        lines.append("未完成：" if zh else "Outstanding:")
+        for t in pend[:10]:
+            lines.append("#%s [%s] %s" % (t.get("id"), t.get("status", "?"), str(t.get("content") or "")[:80]))
+        if len(pend) > 10:
+            lines.append("...(+%d)" % (len(pend) - 10))
+    else:
+        lines.append("全部完成。" if zh else "All done.")
     return "\n".join(lines)
 
 

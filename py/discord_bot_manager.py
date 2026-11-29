@@ -166,6 +166,8 @@ class DiscordClient(discord.Client):
                     await msg.reply(shortcut_commands.retry_hint("en"))
                 elif _act == "mode":
                     await msg.reply(await shortcut_commands.build_mode_info_text("en"))
+                elif _act == "todo":  # S338：待办进度查询
+                    await msg.reply(await shortcut_commands.build_im_todo_text("en"))
                 return True
         return False
 

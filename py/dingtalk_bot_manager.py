@@ -301,6 +301,8 @@ class DingtalkClientLogic:
                     handler.reply_text(shortcut_commands.retry_hint("zh"), incoming_message)
                 elif _act == "mode":
                     handler.reply_text(await shortcut_commands.build_mode_info_text("zh"), incoming_message)
+                elif _act == "todo":  # S338：待办进度查询
+                    handler.reply_text(await shortcut_commands.build_im_todo_text("zh"), incoming_message)
                 return
         if self.config.quickRestart and user_text and ("/重启" in user_text or "/restart" in user_text):
             self.memoryList[cid] = []

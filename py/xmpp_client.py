@@ -701,6 +701,8 @@ class XmppClient:
                     await self._send_text(frm, shortcut_commands.retry_hint("zh"))
                 elif _act == "mode":
                     await self._send_text(frm, await shortcut_commands.build_mode_info_text("zh"))
+                elif _act == "todo":  # S338：待办进度查询
+                    await self._send_text(frm, await shortcut_commands.build_im_todo_text("zh"))
                 return
         # S194/S196：提问卡待答——本条文本消息即答案（逐题解析，解不全则追问不销账）。
         # 置于 wakeWord 门禁之前：挂起期间的作答消息天然面向提问者，无需唤醒词。

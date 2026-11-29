@@ -159,6 +159,8 @@ class SlackBotManager(BaseBotManager):
                     await web_client.chat_postMessage(channel=cid, text=shortcut_commands.retry_hint("en"))
                 elif _act == "mode":
                     await web_client.chat_postMessage(channel=cid, text=await shortcut_commands.build_mode_info_text("en"))
+                elif _act == "todo":  # S338：待办进度查询
+                    await web_client.chat_postMessage(channel=cid, text=await shortcut_commands.build_im_todo_text("en"))
                 return
         if self.config.wakeWord and self.config.wakeWord not in text: return
 
