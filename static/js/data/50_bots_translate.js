@@ -237,6 +237,7 @@ Object.assign(vue_data, {
     llmGuardSettings: {
       enabled: true,
       debounceSeconds: 20,
+      bgTaskWakeInterval: 0, // S337：后台移交全局心跳唤醒（分钟，0=关）
     },
 
     textFiles: [],

@@ -1,0 +1,472 @@
+# -*- coding: utf-8 -*-
+"""S337: 后台移交台账（bg_handoff ledger）。
+
+马拉松任务事故面：agent 把长耗时抓取挂到后台进程后，框架对它零记忆——
+用户只能人肉轮询"报一下现在的情况"；框架重启后进程彻底失联。本台账让
+agent 在收尾前主动移交在途后台任务（label/进程/唤醒条件），框架监视并在
+触发时把带状态摘要的 system 唤醒消息注入原会话继续处理：
+  ①输出空闲（进程活着但 N 秒无日志）②进程退出（任意一个死亡，附退出码
+  与末段日志）③agent 指定时刻 ④用户设置的默认心跳间隔（缺省 0=关）。
+一次性触发（退出/定时）fire 即销票；周期告警（idle/心跳）保留票据但带
+最小间隔防轰炸；TTL 72h 自动过期。票据落盘 bg_tasks.json，重启接管监视
+（失联进程按退出唤醒一次——正是失联唤醒场景需要的提示）。
+唤醒通道：平台注册 wake handler（xmpp=原位续流注入 system 轮）；无 handler
+=主动消息通道发文本提示（用户可 /wake 手动触发真唤醒）。
+"""
+import asyncio
+import json
+import logging
+import os
+import subprocess
+import sys
+import time
+import uuid
+
+logger = logging.getLogger("app")
+
+TICK_SECONDS = 15
+TTL_SECONDS = 72 * 3600
+MIN_WAKE_GAP = 60        # 自动唤醒最小间隔（同票）
+MIN_MANUAL_GAP = 15      # 手动唤醒最小间隔（防连点）
+AUTO_BLOCK_SECONDS = 1800  # 自动唤醒后的处理窗口（agent 销票前不叠加再唤）
+MAX_TICKETS_PER_CONV = 8
+
+_TICKETS = {}            # id -> dict
+_MONITOR_TASK = None
+_WAKE_HANDLERS = {}      # platform -> async fn(ticket, wake_text) -> bool(已起推理)
+_NOTIFIED_THIS_LOOP = 0  # 观测计数
+
+# ProcessManager 接线（cli_tool 在退出点调用）
+_pm_exit_queue = set()   # 刚退出的 OS PID（tick 消费）
+
+
+def _path() -> str:
+    base = os.environ.get("SAP_DATA_DIR") or ""
+    if not base:
+        try:
+            from py.get_setting import get_data_dir
+            base = get_data_dir()
+        except Exception:
+            base = os.path.join(os.path.expanduser("~"), ".super-agent-party")
+    return os.path.join(base, "bg_tasks.json")
+
+
+def load():
+    try:
+        with open(_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            for tid, t in data.items():
+                if isinstance(t, dict) and t.get("id") and t.get("state") == "watching":
+                    t["restart_check_done"] = False
+                    _TICKETS[tid] = t
+        if _TICKETS:
+            logger.info("[S337] 台账接管 %d 张在途后台移交票据", len(_TICKETS))
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        logger.warning("[S337] 台账读取失败（按空台账起步）: %r", e)
+
+
+def _save():
+    try:
+        p = _path()
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_TICKETS, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, p)
+    except Exception as e:
+        logger.warning("[S337] 台账落盘失败: %r", e)
+
+
+def register_wake_handler(platform, fn):
+    _WAKE_HANDLERS[platform] = fn
+
+
+# ---------------- ProcessManager 辅助 ----------------
+
+def on_process_exit(os_pid):
+    """cli_tool.ProcessManager 退出点钩子（非阻塞：入队，tick 消费）。"""
+    try:
+        if os_pid:
+            _pm_exit_queue.add(int(os_pid))
+    except Exception:
+        pass
+
+
+def _pm_find(os_pid):
+    """反查 ProcessManager 账：返回 entry dict 或 None（按 OS PID）。"""
+    try:
+        from py.cli_tool import process_manager
+        for _sid, ent in list(process_manager._processes.items()):
+            if ent.get("os_pid") == os_pid:
+                return ent
+    except Exception:
+        pass
+    return None
+
+
+def _pid_alive(pid) -> bool:
+    if sys.platform == "win32":
+        try:
+            out = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"],
+                                 capture_output=True, text=True, timeout=8,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return str(pid) in (out.stdout or "")
+        except Exception:
+            return True  # 探测失败保守当活（下轮再判，不误杀监视）
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except Exception:
+        return True
+
+
+def _kill_tree(pid) -> str:
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                           capture_output=True, text=True, timeout=15,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            os.kill(pid, 15)
+        return "已终止 PID %s" % pid
+    except Exception as e:
+        return "终止 PID %s 失败: %r" % (pid, e)
+
+
+def _tail_log(entry, n=30) -> str:
+    try:
+        logs = list(entry.get("logs") or [])[-n:]
+        return "\n".join(logs)
+    except Exception:
+        return ""
+
+
+# ---------------- 票据生命周期 ----------------
+
+async def _heartbeat_minutes() -> int:
+    """用户设置的默认心跳间隔（分钟，0=关）。每 tick 热读。"""
+    try:
+        from py.get_setting import load_settings
+        settings = await load_settings() or {}
+        return max(0, int((settings.get("llmGuardSettings") or {}).get("bgTaskWakeInterval", 0) or 0))
+    except Exception:
+        return 0
+
+
+async def create_ticket(platform, peer_id, conv, label, todo_ref="", note="",
+                        os_pids=None, idle_seconds=0, wake_after_seconds=0,
+                        repeat_wake_minutes=0, on_exit=True):
+    """agent 移交入口（工具调用）。返回 (ticket|None, 回执文本)。"""
+    now = time.time()
+    if not conv or not label:
+        return None, "移交失败：label 与 conv 必填"
+    same = [t for t in _TICKETS.values() if t.get("conv") == conv]
+    if len(same) >= MAX_TICKETS_PER_CONV:
+        return None, ("移交失败：本会话在途移交已达 %d 张上限"
+                      "（先 bg_task_close_tool 销掉失效票据）" % MAX_TICKETS_PER_CONV)
+    pids = []
+    for p in os_pids or []:
+        try:
+            pids.append(int(p))
+        except (TypeError, ValueError):
+            return None, "移交失败：os_pids 需为整数 PID（list_processes_tool 输出或 echo $!）"
+    idle_seconds = int(idle_seconds or 0)
+    wake_at = None
+    if int(wake_after_seconds or 0) > 0:
+        wake_at = now + int(wake_after_seconds)
+    hb_source = "agent"
+    if int(repeat_wake_minutes or 0) > 0:
+        hb = int(repeat_wake_minutes) * 60
+    else:
+        hb = await _heartbeat_minutes() * 60
+        hb_source = "global"
+    proc_watch = bool(pids) and (bool(on_exit) or idle_seconds > 0)  # 无 PID 时 on_exit 无意义
+    if not proc_watch and not wake_at and hb <= 0:
+        return None, "移交失败：没有注册任何唤醒条件（进程/定时/心跳至少其一）"
+    if pids and idle_seconds > 0:
+        for pid in pids:
+            ent = _pm_find(pid)
+            if ent is None:
+                return None, ("移交失败：idle_seconds 需监视框架内进程日志，"
+                              "PID %s 不在 ProcessManager 账上（去框架外进程请用"
+                              " wake_after_seconds/心跳代替）" % pid)
+    tid = "bg-" + uuid.uuid4().hex[:8]
+    t = {
+        "id": tid, "label": str(label)[:160], "todo_ref": str(todo_ref or "")[:80],
+        "note": str(note or "")[:500],
+        "platform": platform or "", "peer_id": peer_id or "", "conv": conv,
+        "pids": pids, "on_exit": bool(on_exit) if pids else False,
+        "idle_seconds": idle_seconds, "wake_at": wake_at,
+        "heartbeat_seconds": hb, "hb_source": hb_source,
+        "state": "watching",
+        "created_at": now, "expires_at": now + TTL_SECONDS,
+        "last_wake_at": 0.0, "block_until": 0.0,
+        "next_heartbeat_at": (now + hb) if hb > 0 else None,
+        "idle_reset_at": now, "restart_check_done": True,
+    }
+    _TICKETS[tid] = t
+    _save()
+    _emit("registered", t, "已登记后台移交：%s" % t["label"])
+    lines = ["[后台移交已登记 %s] %s" % (tid, t["label"])]
+    if t["todo_ref"]:
+        lines.append("关联待办：%s" % t["todo_ref"])
+    watch = []
+    if t["pids"]:
+        watch.append("进程 %s" % ",".join(map(str, t["pids"])))
+        if t["on_exit"]:
+            watch.append("退出唤醒")
+        if idle_seconds > 0:
+            watch.append("输出空闲 %ds 告警" % idle_seconds)
+    if wake_at:
+        watch.append("定时唤醒 +%.0f 分钟" % (int(wake_after_seconds) / 60))
+    if hb > 0:
+        watch.append("心跳 %d 分钟" % (hb // 60))
+    lines.append(("监视：%s" % "；".join(watch)) if watch else "无监视条件")
+    lines.append("本轮可正常收尾；框架将在触发时唤醒你继续（bg_task_list_tool 查票据）。")
+    return t, "\n".join(lines)
+
+
+def get_ticket(tid):
+    return _TICKETS.get((tid or "").strip())
+
+
+def list_tickets(conv=None):
+    ts = [t for t in _TICKETS.values() if t.get("state") == "watching"]
+    if conv:
+        ts = [t for t in ts if t.get("conv") == conv]
+    return sorted(ts, key=lambda t: t.get("created_at", 0))
+
+
+def close_ticket(tid, by="agent"):
+    t = _TICKETS.pop((tid or "").strip(), None)
+    if not t:
+        return False, "未找到票据 %s（可能已触发/已销）" % tid
+    _save()
+    _emit("closed", t, "后台移交票据已注销（%s）：%s" % (by, t["label"]))
+    return True, "[已注销 %s] %s（进程不受影响，如需终止请显式终止）" % (t["id"], t["label"])
+
+
+async def cancel_ticket(tid, by="user"):
+    """取消=杀进程树+销票（用户拍板语义）。"""
+    t = _TICKETS.get((tid or "").strip())
+    if not t:
+        return False, "未找到票据 %s（可能已触发/已销）" % tid
+    killed = []
+    for pid in t.get("pids") or []:
+        if _pid_alive(pid):
+            killed.append(_kill_tree(pid))
+        else:
+            killed.append("PID %s 已不在运行" % pid)
+    _TICKETS.pop(t["id"], None)
+    _save()
+    _emit("cancelled", t, "后台移交已取消（%s）：%s" % (by, t["label"]))
+    return True, "[已取消 %s] %s\n%s" % (t["id"], t["label"], "\n".join(killed) or "无登记进程")
+
+
+def _format_wake(t, reason, detail="") -> str:
+    hb = int((t.get("heartbeat_seconds") or 0) // 60)
+    lines = ["[后台移交唤醒] 票据 %s｜任务：%s" % (t["id"], t["label"])]
+    if t.get("todo_ref"):
+        lines.append("关联待办：%s" % t["todo_ref"])
+    lines.append("触发：%s" % reason)
+    if detail:
+        lines.append(detail)
+    if t.get("note"):
+        lines.append("移交备注：%s" % t["note"])
+    lines.append("请检查后台输出与断点状态，按实际进展继续或收尾剩余待办；"
+                 "本票处理完毕请用 bg_task_close_tool 注销（默认心跳 %d 分钟，0=关）。" % hb)
+    return "\n".join(lines)
+
+
+async def wake_ticket(tid, manual=False) -> str:
+    """唤醒一张在途票据（手动 /wake 或通知中心按钮=manual=True，绕自动防重发）。"""
+    t = get_ticket(tid)
+    if not t or t.get("state") != "watching":
+        return "未找到在途票据 %s" % tid
+    now = time.time()
+    gap = MIN_MANUAL_GAP if manual else MIN_WAKE_GAP
+    if now - t.get("last_wake_at", 0) < gap:
+        return "票据 %s 刚在 %.0f 秒前唤醒过（%.0fs 冷却）" % (
+            t["id"], now - t.get("last_wake_at", 0), gap)
+    if not manual and now < t.get("block_until", 0):
+        return "票据 %s 上轮唤醒仍在处理窗口（%.0fs 后恢复自动唤醒）" % (
+            t["id"], t.get("block_until", 0) - now)
+    return await _fire_wake(t, "手动唤醒" if manual else "唤醒")
+
+
+async def _fire_wake(t, reason, detail=""):
+    t["last_wake_at"] = time.time()
+    if not reason.startswith("手动"):
+        t["block_until"] = t["last_wake_at"] + AUTO_BLOCK_SECONDS  # 处理窗口内不叠加
+    _save()
+    msg = _format_wake(t, reason, detail)
+    _emit("woken", t, "唤醒后台移交（%s）：%s" % (reason, t["label"]))
+    fn = _WAKE_HANDLERS.get(t.get("platform") or "")
+    if fn is not None:
+        try:
+            ok = await fn(dict(t), msg)
+            if ok:
+                logger.info("[S337] 唤醒已起推理 %s（%s/%s）", t["id"], t.get("platform"), reason)
+                return "已唤醒（%s）" % t["id"]
+        except Exception as e:
+            logger.warning("[S337] 唤醒 handler 异常（回落文本提示）: %r", e)
+    await _fallback_notify(t, msg)
+    return "已发送唤醒提示文本（该平台暂无自动续流 handler）"
+
+
+async def _fallback_notify(t, msg):
+    """无 wake handler：走平台主动消息通道发提示（用户 /wake 触发真唤醒）。"""
+    try:
+        from py import approval_store
+        notify = approval_store._NOTIFY.get(t.get("platform") or "")
+        if notify is None:
+            logger.info("[S337] 无通知通道 %s，唤醒仅记通知中心", t.get("platform"))
+            return
+        r = notify(t.get("peer_id") or "", msg)
+        if asyncio.iscoroutine(r):
+            await r
+    except Exception as e:
+        logger.warning("[S337] 唤醒提示发送失败: %r", e)
+
+
+def _emit(kind, t, msg):
+    try:
+        from py import notification_center
+        extra = {"bg_task_id": t["id"], "label": t.get("label", ""),
+                 "todo_ref": t.get("todo_ref", ""), "conv": t.get("conv", ""),
+                 "platform": t.get("platform", ""), "peer_id": t.get("peer_id", ""),
+                 "kind": kind, "actions": ["wake", "cancel"]}
+        if kind == "woken":
+            extra["wake_text"] = msg  # web 前端自动起轮直接引用这段 system 文本
+        notification_center.emit("bg_task", msg, extra=extra)
+    except Exception:
+        pass
+
+
+# ---------------- 监视循环 ----------------
+
+async def _evaluate(t):
+    """返回 (触发原因, 详情, 触发后动作: keep/close) 或 None。"""
+    now = time.time()
+    # 全局心跳热载：hb_source=global 的票据跟随设置变化（0=关即停）
+    if t.get("hb_source") == "global":
+        hb = await _heartbeat_minutes() * 60
+        if hb != t.get("heartbeat_seconds"):
+            t["heartbeat_seconds"] = hb
+            t["next_heartbeat_at"] = (now + hb) if hb > 0 else None
+    if now > t.get("expires_at", 0):
+        return "TTL 过期", "移交超过 %d 小时自动注销" % (TTL_SECONDS // 3600), "close"
+    # ②进程退出（一次性）
+    if t.get("on_exit") and t.get("pids"):
+        dead = []
+        for pid in t["pids"]:
+            exited_evt = pid in _pm_exit_queue
+            if exited_evt or not _pid_alive(pid):
+                dead.append(pid)
+        if dead:
+            det = []
+            for pid in dead:
+                ent = _pm_find(pid)
+                st = (ent or {}).get("status", "")
+                code = ("（%s）" % st) if st else ""
+                det.append("进程 PID %s 已退出%s" % (pid, code))
+                tl = _tail_log(ent) if ent else ""
+                if tl:
+                    det.append("末段输出：\n" + tl)
+            return "进程退出", "\n".join(det), "close"
+    # ①输出空闲（周期告警，触发后重置观察窗）
+    if t.get("idle_seconds") and t.get("pids"):
+        idle_now = []
+        for pid in t["pids"]:
+            ent = _pm_find(pid)
+            if ent is None:
+                continue
+            last = max(float(ent.get("last_log_ts") or 0), t.get("idle_reset_at", 0))
+            if ent.get("status") == "running" and now - last > t["idle_seconds"]:
+                idle_now.append(pid)
+        if idle_now and now - t.get("last_wake_at", 0) >= max(MIN_WAKE_GAP, t["idle_seconds"]):
+            pid = idle_now[0]
+            ent = _pm_find(pid)
+            quiet = int(now - max(float((ent or {}).get("last_log_ts") or 0),
+                                  t.get("idle_reset_at", 0)))
+            t["idle_reset_at"] = now  # 重置观察窗：静默持续才会再报
+            tl = _tail_log(ent, 15)
+            return ("输出空闲", "PID %s 已 %d 秒无输出（进程仍在运行）——"
+                    "可能卡住或已完成，请判断。%s" % (
+                        pid, quiet, ("\n末段输出：\n" + tl) if tl else ""), "keep")
+    # ③定时（一次性）
+    if t.get("wake_at") and now >= t["wake_at"]:
+        return "定时唤醒（agent 指定时点已到）", "", "close"
+    # ④心跳（周期）
+    if t.get("heartbeat_seconds") and t.get("next_heartbeat_at") and now >= t["next_heartbeat_at"]:
+        t["next_heartbeat_at"] = now + t["heartbeat_seconds"]
+        pstat = []
+        for pid in t.get("pids") or []:
+            ent = _pm_find(pid)
+            pstat.append("PID %s: %s" % (pid, (ent or {}).get("status",
+                         "运行中(框架外)" if _pid_alive(pid) else "已退出")))
+        return "周期心跳", "\n".join(pstat) or "无登记进程", "keep"
+    return None
+
+
+async def _tick():
+    global _NOTIFIED_THIS_LOOP
+    _NOTIFIED_THIS_LOOP = 0
+    for t in list(_TICKETS.values()):
+        if t.get("state") != "watching":
+            continue
+        # 重启接管：先核对进程存活（失联按退出唤醒——唤醒场景）
+        if not t.get("restart_check_done"):
+            t["restart_check_done"] = True
+            if t.get("pids") and all(not _pid_alive(p) for p in t["pids"]):
+                await _fire_wake(t, "框架重启接管：登记进程已失联",
+                                 "PID %s 均已不在运行（框架可能重启过）。" % t["pids"])
+                if t.get("on_exit"):
+                    _TICKETS.pop(t["id"], None)
+                _save()
+                continue
+        try:
+            r = await _evaluate(t)
+        except Exception as e:
+            logger.warning("[S337] 票据 %s 评估异常: %r", t["id"], e)
+            continue
+        if not r:
+            continue
+        reason, detail, act = r
+        if act == "close":
+            _TICKETS.pop(t["id"], None)
+            _save()
+            await _fire_wake(t, reason, detail)
+        elif time.time() >= t.get("block_until", 0):
+            await _fire_wake(t, reason, detail)  # 周期告警：处理窗口内不叠加
+    _pm_exit_queue.clear()
+
+
+async def _monitor_loop():
+    while True:
+        try:
+            await asyncio.sleep(TICK_SECONDS)
+            await _tick()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("[S337] 监视循环异常（继续）: %r", e)
+
+
+def start_monitor():
+    global _MONITOR_TASK
+    if _MONITOR_TASK is None or _MONITOR_TASK.done():
+        _MONITOR_TASK = asyncio.create_task(_monitor_loop())
+        logger.info("[S337] 后台移交监视已启动（tick=%ds）", TICK_SECONDS)
+
+
+def stop_monitor():
+    global _MONITOR_TASK
+    if _MONITOR_TASK is not None and not _MONITOR_TASK.done():
+        _MONITOR_TASK.cancel()
+    _MONITOR_TASK = None

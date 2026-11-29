@@ -296,6 +296,11 @@ def bind_tree(conv):
     _CURRENT_TREE.set(conv or None)
 
 
+def current_tree():
+    """当前请求绑定的会话树 key（S337 工具面读取移交目标会话）。"""
+    return _CURRENT_TREE.get()
+
+
 # ---------------- 4) 跨窗自救援：强制压缩一次 ----------------
 
 async def force_compact(messages, settings, client, model, extra_params=None):

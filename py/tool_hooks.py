@@ -178,6 +178,11 @@ def _build_tool_hooks():
         read_skill_tool_local,
     )
 
+    # S337：后台移交（handoff/清单/注销）
+    from py.bg_task_tools import (
+        bg_handoff_tool_local, bg_task_list_tool_local, bg_task_close_tool_local,
+    )
+
     # S323：扩展可见性/可及性门面
     from py.agent_ext_tools import (
         list_extensions_tool_local,
@@ -324,6 +329,9 @@ def _build_tool_hooks():
         "ask_user_question_tool": ask_user_question_tool,        # S194 提问兜底（主流在工具轮已挂起，不会走到）
         "local_net_tool": local_net_tool,                       # 本地网络工具
         "read_skill_tool_local": read_skill_tool_local,         # 本地技能读取
+        "bg_handoff_tool_local": bg_handoff_tool_local,         # S337 后台移交登记
+        "bg_task_list_tool_local": bg_task_list_tool_local,     # S337 移交清单
+        "bg_task_close_tool_local": bg_task_close_tool_local,   # S337 移交注销
         "list_extensions_tool_local": list_extensions_tool_local,        # S323(B) 只读
         "start_extension_node_tool_local": start_extension_node_tool_local,  # S323(C) SENSITIVE
 

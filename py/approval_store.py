@@ -380,6 +380,11 @@ def set_current_im_ctx(platform, peer_id):
     _CUR_IM_CTX.set((platform or "", peer_id or ""))
 
 
+def get_current_im_ctx():
+    """读当前请求上下文 (platform, peer_id)（S337 后台移交工具定位会话）。"""
+    return _CUR_IM_CTX.get()
+
+
 def grant_oneshot(platform, peer_id, tool_name, ttl: float = _GRANT_TTL):
     """approve 批复后同 (platform, peer, tool) 短期免弹窗（TTL 窗，见
     grant_active）：模型批复后立刻重试同一工具不再二次送审（事故）。"""

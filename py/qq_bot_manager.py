@@ -364,6 +364,8 @@ class MyClient(botpy.Client):
                     await self._send_text_message(message, await shortcut_commands.build_mode_info_text("zh"))
                 elif _act == "todo":  # S338：待办进度查询
                     await self._send_text_message(message, await shortcut_commands.build_im_todo_text("zh"))
+                elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
+                    await self._send_text_message(message, await shortcut_commands.handle_bg_command(message.content.strip(), "qq", c_id, "zh"))
                 return
         if self.quickRestart:
             if "/重启" in message.content:
@@ -661,6 +663,8 @@ class MyClient(botpy.Client):
                     await self._send_group_text(message, await shortcut_commands.build_mode_info_text("zh"), state)
                 elif _act == "todo":  # S338：待办进度查询
                     await self._send_group_text(message, await shortcut_commands.build_im_todo_text("zh"), state)
+                elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
+                    await self._send_group_text(message, await shortcut_commands.handle_bg_command(message.content.strip(), "qq", g_id, "zh"))
                 return
         if self.quickRestart:
             if "/重启" in message.content:

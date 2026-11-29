@@ -58,6 +58,7 @@ _CATEGORIES: Dict[str, tuple] = {
     }),
     "orchestration": ("subtasks & agents", {
         "create_subtask", "query_task_progress", "acpx_agent", "run_sub_agent",
+        "bg_handoff_tool_local", "bg_task_list_tool_local", "bg_task_close_tool_local",  # S337
     }),
     "media_analysis": ("media analysis", {
         "secondhand_describe_image", "secondhand_describe_images",
@@ -72,7 +73,7 @@ _CATEGORIES: Dict[str, tuple] = {
 _RULES: List[tuple] = [
     ("ask_user", ("ask_user",)),
     ("todo_plan", ("todo_write",)),
-    ("orchestration", ("subtask", "sub_agent", "acpx", "task_progress")),
+    ("orchestration", ("subtask", "sub_agent", "acpx", "task_progress", "bg_handoff", "bg_task")),
     ("file_edit", ("edit_file_patch", "patch_file", "apply_diff")),
     ("file_write", ("edit_file", "write_file", "save_file")),
     ("file_read", ("read_file", "list_files", "glob_files", "search_files",

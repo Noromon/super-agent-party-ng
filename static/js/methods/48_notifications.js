@@ -21,6 +21,48 @@ Object.assign(vue_methods, {
       console.error('获取通知失败', e);
     }
     this.notifLoading = false;
+    this.refreshBgTasks();
+  },
+
+  // ===== S337: 后台移交（通知中心按钮 / 待办面板移交条 / web 唤醒自动起轮） =====
+  async refreshBgTasks() {
+    try {
+      const res = await fetch('/api/bg_tasks');
+      const json = await res.json();
+      this.bgTasksList = Array.isArray(json.items) ? json.items : [];
+    } catch { /* 面板下次刷新兜底 */ }
+  },
+
+  // 仅票据最新一条事件行挂操作按钮（票据在途时才显示）
+  notifBgAlive(item) {
+    const ex = item.extra || {};
+    const tid = ex.bg_task_id;
+    if (!tid || (ex.kind || '') === 'closed' || (ex.kind || '') === 'cancelled') return false;
+    if (!(this.bgTasksList || []).some(t => t.id === tid)) return false;
+    const latest = this.notificationItems.find(d => (d.extra || {}).bg_task_id === tid);
+    return !!(latest && latest.id === item.id);
+  },
+
+  async notifBgAction(item, act) {
+    const ex = item.extra || {};
+    try {
+      const res = await fetch('/api/bg_tasks/' + act, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_id: ex.bg_task_id }),
+      });
+      const json = await res.json();
+      showNotification(json.message || (json.success ? 'OK' : 'failed'), json.success ? 'success' : 'error');
+    } catch (e) {
+      showNotification(String((e && e.message) || e), 'error');
+    }
+    await this.refreshBgTasks();
+  },
+
+  // 待办面板移交条：只列当前会话的在途票据
+  bgTasksHere() {
+    const cur = this.stringifyEntityId ? String(this.stringifyEntityId(this.conversationId) || '') : '';
+    return (this.bgTasksList || []).filter(t => String(t.conv || '') === cur);
   },
 
   onWsNotification(rec) {
@@ -35,6 +77,15 @@ Object.assign(vue_methods, {
       try {
         window.electronAPI?.showNotification?.('等待审批 - Super Agent Party', rec.msg || '有审批正等待你的处理');
       } catch (e) {}
+    }
+    // S337：后台移交事件→刷新在途票据；web 会话唤醒=自动起一轮（输出实时可见）
+    if (rec.category === 'bg_task') {
+      this.refreshBgTasks();
+      const curConv = this.stringifyEntityId ? String(this.stringifyEntityId(this.conversationId) || '') : '';
+      if (ex.kind === 'woken' && !(ex.platform || '') && curConv && String(ex.conv || '') === curConv
+          && typeof this.bgWakeTurn === 'function') {
+        this.bgWakeTurn(ex);
+      }
     }
   },
 

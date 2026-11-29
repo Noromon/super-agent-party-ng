@@ -46,3 +46,34 @@ async def notifications_im_decision(req: ImDecisionReq):
     if not ok:
         return JSONResponse(status_code=400, content={"success": False, "message": msg})
     return {"success": True, "message": msg}
+
+
+# ==================== S337: 后台移交（通知中心/待办面板按钮） ====================
+
+class BgTaskReq(BaseModel):
+    task_id: str
+
+
+@router.get("/api/bg_tasks")
+async def bg_tasks_list(conv: str = ""):
+    from py import bg_task_ledger
+    return {"items": bg_task_ledger.list_tickets(conv=conv or None)}
+
+
+@router.post("/api/bg_tasks/wake")
+async def bg_tasks_wake(req: BgTaskReq):
+    """唤醒按钮：立即做一次继续处理（绕自动防重发，带连点冷却）。"""
+    from py import bg_task_ledger
+    msg = await bg_task_ledger.wake_ticket(req.task_id, manual=True)
+    ok = not (msg.startswith("未找到") or "冷却" in msg)
+    return {"success": ok, "message": msg}
+
+
+@router.post("/api/bg_tasks/cancel")
+async def bg_tasks_cancel(req: BgTaskReq):
+    """取消按钮：终止登记的后台进程树并注销票据。"""
+    from py import bg_task_ledger
+    ok, msg = await bg_task_ledger.cancel_ticket(req.task_id, by="web-panel")
+    if not ok:
+        return JSONResponse(status_code=400, content={"success": False, "message": msg})
+    return {"success": True, "message": msg}

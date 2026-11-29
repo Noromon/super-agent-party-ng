@@ -288,7 +288,9 @@ class ProcessManager:
             "type": p_type,
             "task": task,
             "status": "running",
-            "start_time": datetime.now().isoformat()
+            "start_time": datetime.now().isoformat(),
+            "os_pid": getattr(proc, "pid", None),  # S337: 台账按 OS PID 反查/探活
+            "last_log_ts": time.time(),            # S337: 输出空闲检测基线
         }
         return pid
 
@@ -320,6 +322,9 @@ class ProcessManager:
                     for line in lines:
                         if line.strip():
                             logs.append(f"[{timestamp}] {prefix}{line}")
+                    _ent = self._processes.get(pid)  # S337: 空闲检测时间戳
+                    if _ent is not None:
+                        _ent["last_log_ts"] = time.time()
             except Exception as e:
                 logs.append(f"[SYSTEM ERROR] {prefix}Monitoring failed: {str(e)}")
 
@@ -332,6 +337,12 @@ class ProcessManager:
             if pid in self._processes:
                 if "terminated" not in self._processes[pid]["status"]:
                     self._processes[pid]["status"] = f"exited (code {proc.returncode})"
+                _bg_pid = self._processes[pid].get("os_pid")
+                try:  # S337: 退出事件通报后台移交台账
+                    from py import bg_task_ledger
+                    bg_task_ledger.on_process_exit(_bg_pid)
+                except Exception:
+                    pass
         except Exception:
             pass
 
@@ -3050,6 +3061,49 @@ LOCAL_TOOLS_REGISTRY = {
             }
         }
     },
+    # S337：后台移交（连续任务收尾通道：登记在途后台工作→框架监视→条件触发唤醒）
+    "bg_handoff": {
+        "type": "function",
+        "function": {
+            "name": "bg_handoff_tool_local",
+            "description": "Hand off in-flight background work to the framework and END THIS TURN cleanly. Use when long-running work has been delegated to background/automated processes (bash background, crawler scripts, downloads) but your todo list still has pending items: instead of polling in-session, register a handoff, then wrap up with a status summary. The framework watches your declared conditions and later wakes you (a system wake message with status and log tail) to continue. Triggers: watched-process exit (one-shot), output idle for N seconds (stuck/finished detection, periodic), wake_after_seconds (one-shot timer), repeat_wake_minutes (periodic heartbeat; 0 = user's global default, off if unset). One-shot triggers auto-close the ticket after firing; close it via bg_task_close_tool_local once handled.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string", "description": "Short task label (e.g. 'D-line crawl convergence')."},
+                    "process_ids": {"type": "array", "items": {"type": "string"}, "description": "Ids from list_processes_tool (framework-tracked). Optional if os_pids given."},
+                    "os_pids": {"type": "array", "items": {"type": "integer"}, "description": "OS PIDs of detached processes started outside the shell tools (e.g. echo $!)."},
+                    "notify_on_exit": {"type": "boolean", "description": "Wake when any watched process exits (default true). One-shot."},
+                    "idle_seconds": {"type": "integer", "description": "Warn if a framework-tracked watched process outputs nothing for N seconds (0=off). Periodic."},
+                    "wake_after_seconds": {"type": "integer", "description": "One-shot timer: wake after N seconds (0=off)."},
+                    "repeat_wake_minutes": {"type": "integer", "description": "Heartbeat: wake every N minutes (0 = user's global setting, default off)."},
+                    "todo_ref": {"type": "string", "description": "Optional todo reference this handoff serves (e.g. '#5'). Display-only."},
+                    "note": {"type": "string", "description": "Notes for your future self: breakpoints, resume commands, what to verify first."}
+                },
+                "required": ["label"]
+            }
+        }
+    },
+    "bg_task_list_local": {
+        "type": "function",
+        "function": {
+            "name": "bg_task_list_tool_local",
+            "description": "List active background-handoff tickets for this conversation (ids, watched processes, conditions, remaining TTL). Read-only.",
+            "parameters": {"type": "object", "properties": {}, "required": []}
+        }
+    },
+    "bg_task_close_local": {
+        "type": "function",
+        "function": {
+            "name": "bg_task_close_tool_local",
+            "description": "Close a background-handoff ticket once its work is fully handled (verified done / superseded / intentionally abandoned). Closing does NOT kill processes; use kill_process_tool_local for that.",
+            "parameters": {
+                "type": "object",
+                "properties": {"task_id": {"type": "string", "description": "Ticket id, e.g. 'bg-1a2b3c4d'."}},
+                "required": ["task_id"]
+            }
+        }
+    },
     # S194：结构化提问（与审批同构的挂起-续流；任何权限模式都可用，含 plan）
     "ask_user_question": {
         "type": "function",
@@ -3201,7 +3255,11 @@ def get_local_tools_for_mode(mode: str) -> list:
         LOCAL_TOOLS_REGISTRY["search_files_local"], 
         LOCAL_TOOLS_REGISTRY["glob_files_local"],
         LOCAL_TOOLS_REGISTRY["read_skill_local"],
-        LOCAL_TOOLS_REGISTRY["ask_user_question"]  # S194：提问是只读交互，全模式可用
+        LOCAL_TOOLS_REGISTRY["ask_user_question"],  # S194：提问是只读交互，全模式可用
+        # S337：后台移交=控制面登记/查询/注销（无破坏副作用），全模式可用
+        LOCAL_TOOLS_REGISTRY["bg_handoff"],
+        LOCAL_TOOLS_REGISTRY["bg_task_list_local"],
+        LOCAL_TOOLS_REGISTRY["bg_task_close_local"],
     ]
     edit = [LOCAL_TOOLS_REGISTRY["edit_file_local"], LOCAL_TOOLS_REGISTRY["edit_file_patch_local"], LOCAL_TOOLS_REGISTRY["delete_file_local"], LOCAL_TOOLS_REGISTRY["todo_write_local"]]
     infra = [
@@ -3255,7 +3313,11 @@ def get_local_tools_for_permission(permission_mode: str) -> list:
             LOCAL_TOOLS_REGISTRY["search_files_local"],
             LOCAL_TOOLS_REGISTRY["glob_files_local"],
             LOCAL_TOOLS_REGISTRY["read_skill_local"],
-            LOCAL_TOOLS_REGISTRY["ask_user_question"]]  # S194：提问是只读交互，全模式可用
+            LOCAL_TOOLS_REGISTRY["ask_user_question"],  # S194：提问是只读交互，全模式可用
+            # S337：后台移交=控制面登记/查询/注销（无破坏副作用），全模式可用
+            LOCAL_TOOLS_REGISTRY["bg_handoff"],
+            LOCAL_TOOLS_REGISTRY["bg_task_list_local"],
+            LOCAL_TOOLS_REGISTRY["bg_task_close_local"]]
     edit = [LOCAL_TOOLS_REGISTRY["edit_file_local"], LOCAL_TOOLS_REGISTRY["edit_file_patch_local"], LOCAL_TOOLS_REGISTRY["delete_file_local"], LOCAL_TOOLS_REGISTRY["todo_write_local"]]
     infra = [LOCAL_TOOLS_REGISTRY["bash_local"],
              LOCAL_TOOLS_REGISTRY["list_processes"], LOCAL_TOOLS_REGISTRY["get_process_logs"],

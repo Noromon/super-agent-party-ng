@@ -414,6 +414,12 @@ def _boot_background_engines(settings):
         diary_task = asyncio.create_task(global_diary_engine.start())
     except Exception as e:
         logging.getLogger("app").error(f"日记引擎启动异常: {e}")
+    try:  # S337: 后台移交台账装载+监视循环（重启接管在途票据）
+        from py import bg_task_ledger
+        bg_task_ledger.load()
+        bg_task_ledger.start_monitor()
+    except Exception as e:
+        logging.getLogger("app").error(f"后台移交台账启动异常: {e}")
     try:
         from py.screen_watcher import global_screen_watcher
         global_screen_watcher.update_config((settings or {}).get("screenWatchSettings"))
@@ -749,6 +755,11 @@ async def lifespan(app: FastAPI):
     if scheduler_task:
         scheduler_task.cancel()
     _shutdown_background_engines(diary_engine_task, screen_watcher_task)
+    try:  # S337: 停后台移交监视（票据已落盘，重启后 load 接管）
+        from py import bg_task_ledger
+        bg_task_ledger.stop_monitor()
+    except Exception:
+        pass
     ext_ids = list(node_mgr.exts.keys())
     for ext_id in ext_ids:
         try: await node_mgr.stop(ext_id)

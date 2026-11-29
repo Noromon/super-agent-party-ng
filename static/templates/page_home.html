@@ -661,7 +661,7 @@
                       <!-- 任务进度监控 -->
                       <div v-if="todoUsage() && todoUsage().total > 0" class="ctx-monitor-wrap"
                            @mouseenter="showTodoHover($event)" @mouseleave="todoHover = false">
-                        <svg class="ctx-ring" :class="todoColorClass()" viewBox="0 0 36 36" @click="todoPanelPinned = !todoPanelPinned">
+                         <svg class="ctx-ring" :class="todoColorClass()" viewBox="0 0 36 36" @click="todoPanelPinned = !todoPanelPinned; refreshBgTasks()">
                           <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--el-border-color)" stroke-width="3.5"/>
                           <circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" stroke-width="3.5"
                                   stroke-linecap="round" :stroke-dasharray="(todoUsage().total ? (todoUsage().done / todoUsage().total * 97.4) : 0) + ' 97.4'" transform="rotate(-90 18 18)"/>
@@ -690,6 +690,15 @@
                                 <span class="todo-icon">{{ item.status === 'done' ? '✅' : '⏳' }}</span>
                                 <span class="todo-dot" :style="{ background: item.priority === 'high' ? '#f56c6c' : (item.priority === 'low' ? '#67c23a' : '#e6a23c') }"></span>
                                 <span class="todo-text">{{ item.content }}</span>
+                              </div>
+                            </div>
+                            <!-- S337：本会话在途后台移交（唤醒/取消） -->
+                            <div v-if="bgTasksHere().length" style="border-top:1px solid rgba(128,128,128,.25);margin-top:6px;padding-top:6px">
+                              <div style="font-size:12px;opacity:.75;margin-bottom:2px">{{ t('bgTaskBarTitle') }}</div>
+                              <div v-for="bt in bgTasksHere()" :key="bt.id" style="display:flex;align-items:center;gap:4px;font-size:12px">
+                                <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="bt.label">{{ bt.label }}<template v-if="bt.todo_ref"> · {{ bt.todo_ref }}</template></span>
+                                <el-button size="small" text type="primary" @click="notifBgAction({ extra: { bg_task_id: bt.id } }, 'wake')">{{ t('notifBgWake') }}</el-button>
+                                <el-button size="small" text type="danger" @click="notifBgAction({ extra: { bg_task_id: bt.id } }, 'cancel')">{{ t('notifBgCancel') }}</el-button>
                               </div>
                             </div>
                           </div>

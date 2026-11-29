@@ -346,6 +346,14 @@ async def compact_messages(client, model, messages, task_mode=None, focus=None,
     if split is None:
         return None
     sys_msgs, old_dialog, recent_dialog = split
+    # S337 保尾：末条=system 时（后台移交唤醒等本轮指令）不参与头部归并，
+    # 压完仍贴回尾部——唤醒/注入指令与生成点相邻，指令遵从才可靠。
+    tail_sys = None
+    if messages and _role(messages[-1]) == "system":
+        for _i in range(len(sys_msgs) - 1, -1, -1):
+            if sys_msgs[_i] is messages[-1]:
+                tail_sys = sys_msgs.pop(_i)
+                break
 
     task_mode = task_mode or detect_task_mode(messages)
     transcript = _render_transcript(old_dialog)
@@ -381,6 +389,8 @@ async def compact_messages(client, model, messages, task_mode=None, focus=None,
     summary_msg = {"role": "user", "content": f"{SUMMARY_HEADER}\n{summary}\n{SUMMARY_FOOTER}",
                    "reasoning_content": ""}
     new_messages = sys_msgs + [summary_msg] + recent_dialog
+    if tail_sys is not None:
+        new_messages.append(tail_sys)
     new_messages = sanitize_tool_pairs(new_messages)
     return {"messages": new_messages, "summary": summary, "task_mode": task_mode,
             "compacted_count": len(old_dialog)}

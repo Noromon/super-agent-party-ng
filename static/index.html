@@ -517,6 +517,7 @@ function updateElement(el, rawMarkdown, formatFn) {
             <el-radio-button label="approval">{{ t('notifCatApproval') }}</el-radio-button>
             <el-radio-button label="generation">{{ t('notifCatGeneration') }}</el-radio-button>
             <el-radio-button label="bot">{{ t('notifCatBot') }}</el-radio-button>
+            <el-radio-button label="bg_task">{{ t('notifCatBgTask') }}</el-radio-button>
             <el-radio-button label="error">{{ t('notifCatError') }}</el-radio-button>
             <el-radio-button label="system">{{ t('notifCatSystem') }}</el-radio-button>
           </el-radio-group>
@@ -534,6 +535,10 @@ function updateElement(el, rawMarkdown, formatFn) {
               <el-button size="small" type="primary" @click="notifDecision(item, 'approve')">{{ t('notifApprove') }}</el-button>
               <el-button size="small" @click="notifDecision(item, 'always')">{{ t('notifApproveAlways') }}</el-button>
               <el-button size="small" type="danger" @click="notifDecision(item, 'deny')">{{ t('notifDeny') }}</el-button>
+            </div>
+            <div v-else-if="item.category === 'bg_task' && notifBgAlive(item)" class="notif-buttons">
+              <el-button size="small" type="primary" @click="notifBgAction(item, 'wake')">{{ t('notifBgWake') }}</el-button>
+              <el-button size="small" type="danger" @click="notifBgAction(item, 'cancel')">{{ t('notifBgCancel') }}</el-button>
             </div>
             <div v-else-if="notifIsPending(item)" class="notif-buttons">
               <el-button size="small" @click="notifGoChat">{{ t('notifGoChat') }}</el-button>

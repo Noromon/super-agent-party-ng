@@ -18,7 +18,7 @@ GIANT_WHITELIST = {
     # S65-P3：lifespan +19 行（引擎启动/停止钩子）、ws +5 行（save_settings 热更）越过 300 线，冻结现值，后续拆分时下调
     # S146（M5）：lifespan +2 行（外联 API 免 token 开关同步钩子），冻结现值
     # S336：client 创建区装闸（wrap_client/max_retries 注记）+3 越线，重冻结现值
-    "lifespan": 316,  # S280 ???????? +4
+    "lifespan": 321,  # S337: +后台移交台账装载/停监 ???????? +4
     # S71：ws +4 行（get_diary_im_targets 两行分支，重活已抽 _ws_diary_im_targets 模块级 helper），重冻结 302->306
     "websocket_endpoint": 306,
     # S132（WSL 引擎）：execute_tool_manually +3 行（wsl hooks/import）越过 300 线，冻结现值，后续拆分时下调
@@ -110,7 +110,7 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3182,  # S336: +防幽灵接管 helper/引擎闸装线（import+接线+helper）
+        "server.py": 3193,  # S337: +台账装载/停监（S336: 防幽灵接管 helper/引擎闸装线） +防幽灵接管 helper/引擎闸装线（import+接线+helper）
     "py/stream_engine.py": 1764,   # S336: +接管自查×2/跨窗压缩自救援（1745→1764）
     "py/stream_prep.py": 1475,
     "py/complete_engine.py": 1010,
@@ -118,7 +118,7 @@ FILE_LINE_BUDGETS = {
     "py/stream_response.py": 650,
     "py/vision_tools.py": 600,
     # S330：one-shot grant 规则 C3 +6
-    "py/tool_hooks.py": 596,
+    "py/tool_hooks.py": 604,  # S337: +bg 三工具钩子表项
     # S332：让位 L1/L2 三级化+动态尾窗（对齐 opencode 完整压缩闭环）
     "py/group_memory.py": 461,
     # S329：record_always_allow 全局层路由 +2

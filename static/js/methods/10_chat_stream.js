@@ -211,6 +211,40 @@ Object.assign(vue_methods, {
         }
     },
 
+    // S337：web 后台移交唤醒自动起轮——尾部追加 system 唤醒消息后跑一轮生成
+    // （输出走现行流实时可见、可停止；忙时让位，通知中心按钮兜底）
+    async bgWakeTurn(extra) {
+        if (this.isSending || this.isTyping) return false;
+        const wakeText = String((extra && extra.wake_text) || '').trim();
+        if (!wakeText) return false;
+        this.messages.push({
+            id: Date.now() + Math.random(),
+            role: 'system',
+            content: wakeText,
+            bg_wake: true,
+            bg_task_id: (extra && extra.bg_task_id) || '',
+        });
+        this.$nextTick(() => { this.requestScrollToBottom(); });
+        this.isSending = true;
+        this.abortController = new AbortController();
+        try {
+            let currentName = 'Assistant';
+            if (this.mainAgent === 'super-model') currentName = this.t('defaultAgent');
+            else if (this.agents[this.mainAgent]) currentName = this.agents[this.mainAgent].name;
+            await this.generateAIResponse(this.mainAgent, currentName);
+            return true;
+        } catch (e) {
+            console.error('bgWakeTurn error:', e);
+            return false;
+        } finally {
+            this.isTyping = false;
+            this.isSending = false;
+            this.abortController = null;
+            await this.autoSaveSettings();
+            await this.flushDirtyConversations();
+        }
+    },
+
     // ==========================================
     // 2. AI 生成与流式处理函数（支持 Human-in-the-loop 审批）
     // ==========================================

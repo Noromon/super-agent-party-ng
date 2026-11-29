@@ -138,6 +138,28 @@ COMMAND_SPECS = [
         "desc_en": "Show the current workspace todo list progress.",
     },
     {
+        # S337：后台移交手动唤醒（唤醒最早一张在途票据）
+        "id": "bg_wake",
+        "syntax": "/wake",
+        "aliases": ["/wake", "/唤醒"],
+        "scope": "im",
+        "kind": "control",
+        "label_zh": "继续后台任务", "label_en": "Wake handoff",
+        "desc_zh": "立即唤醒一张在途后台移交任务继续处理（框架监视条件之外的手动触发）。",
+        "desc_en": "Wake one in-flight background handoff now (manual trigger beyond watched conditions).",
+    },
+    {
+        # S337：取消后台移交=终止登记进程+销票
+        "id": "bg_stop",
+        "syntax": "/bgstop",
+        "aliases": ["/bgstop", "/后台停止"],
+        "scope": "im",
+        "kind": "control",
+        "label_zh": "取消后台任务", "label_en": "Cancel handoff",
+        "desc_zh": "取消本会话全部后台移交：终止登记的后台进程并注销票据。",
+        "desc_en": "Cancel all background handoffs here: kill watched processes and close tickets.",
+    },
+    {
         "id": "sub",
         "syntax": "/sub",
         "aliases": ["/sub", "/订阅"],
@@ -269,6 +291,8 @@ _RETRY_ALIASES = {"/retry", "/重试"}
 _SUB_ALIASES = {"/sub", "/订阅"}
 _UNSUB_ALIASES = {"/unsub", "/取消订阅"}
 _TODO_ALIASES = {"/todo", "/待办"}  # S338
+_WAKE_ALIASES = {"/wake", "/唤醒"}  # S337
+_BGSTOP_ALIASES = {"/bgstop", "/后台停止"}  # S337
 
 # 平台 -> 设置中的机器人配置键（用于主动消息列表 behaviorTargetChatIds 的读写）
 # 注意：仅包含支持主动消息推送的平台；QQ 无主动消息能力，故不在其中。
@@ -348,6 +372,10 @@ def parse_im_action(text):
         return "mode"
     if first in _TODO_ALIASES:
         return "todo"
+    if first in _WAKE_ALIASES:
+        return "wake"
+    if first in _BGSTOP_ALIASES:
+        return "bgstop"
     return None
 
 
@@ -494,6 +522,33 @@ async def build_im_todo_text(lang="zh") -> str:
     else:
         lines.append("全部完成。" if zh else "All done.")
     return "\n".join(lines)
+
+
+async def handle_bg_command(text, platform, peer, lang="zh"):
+    """S337：/wake=唤醒最早一张在途移交票据继续处理（单张，防连环起轮）；
+    /bgstop=取消本会话全部移交（终止登记进程+销票）。"""
+    zh = str(lang).lower().startswith("zh")
+    first = (text or "").strip().lower().split()[0]
+    try:
+        from py import bg_task_ledger
+    except Exception:
+        return None
+    conv = "im:%s:%s" % (platform, peer)
+    ts = [t for t in bg_task_ledger.list_tickets()
+          if t.get("conv") == conv or (t.get("peer_id") == peer and t.get("platform") == platform)]
+    if not ts:
+        return "当前会话没有在途后台移交任务（bg_handoff 登记后可用）。" if zh \
+            else "No in-flight background handoff in this conversation."
+    ts.sort(key=lambda t: t.get("created_at", 0))
+    if first in _WAKE_ALIASES:
+        return await bg_task_ledger.wake_ticket(ts[0]["id"], manual=True)
+    if first in _BGSTOP_ALIASES:
+        outs = []
+        for t in ts:
+            _ok, msg = await bg_task_ledger.cancel_ticket(t["id"], by="im")
+            outs.append(msg)
+        return "\n".join(outs)
+    return None
 
 
 def _provider_label(p):

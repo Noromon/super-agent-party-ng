@@ -416,6 +416,8 @@ class FeishuClient:
                             await self._send_text(msg, await shortcut_commands.build_mode_info_text("zh"))
                         elif _act == "todo":  # S338：待办进度查询
                             await self._send_text(msg, await shortcut_commands.build_im_todo_text("zh"))
+                        elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
+                            await self._send_text(msg, await shortcut_commands.handle_bg_command(text, "feishu", chat_id, "zh"))
                         return
 
                 # 处理重启命令

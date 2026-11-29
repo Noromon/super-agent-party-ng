@@ -118,6 +118,15 @@
                             />
                             <div class="form-item-hint">{{ t('engineConcurrencyNote') }}</div>
                           </el-form-item>
+                          <el-form-item :label="t('bgTaskWakeIntervalLabel')" class="form-item-align">
+                            <el-input-number
+                              v-model="llmGuardSettings.bgTaskWakeInterval"
+                              :min="0"
+                              :max="1440"
+                              @change="autoSaveSettings"
+                            />
+                            <div class="form-item-hint">{{ t('bgTaskWakeIntervalNote') }}</div>
+                          </el-form-item>
                         </div>
                       </div>
                       <el-alert
