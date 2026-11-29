@@ -25,6 +25,7 @@ import uuid
 logger = logging.getLogger("app")
 
 TICK_SECONDS = 15
+WAKE_WARMUP_SECONDS = 45    # S341：启动后首 tick 延迟——等平台 wake handler（IM client 连接）就绪，防重启接管早于注册
 TTL_SECONDS = 72 * 3600
 MIN_WAKE_GAP = 60        # 自动唤醒最小间隔（同票）
 MIN_MANUAL_GAP = 15      # 手动唤醒最小间隔（防连点）
@@ -448,9 +449,11 @@ async def _tick():
 
 
 async def _monitor_loop():
+    first = True
     while True:
         try:
-            await asyncio.sleep(TICK_SECONDS)
+            await asyncio.sleep(WAKE_WARMUP_SECONDS if first else TICK_SECONDS)
+            first = False
             await _tick()
         except asyncio.CancelledError:
             raise

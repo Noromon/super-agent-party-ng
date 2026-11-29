@@ -341,6 +341,72 @@ def test_l2_compact_keeps_wake_system():
     assert tail["role"] == "system" and "后台移交唤醒" in tail["content"]  # 不被摘要吞掉
 
 
+# ---------------- S341：重启后唤醒的懒加载对齐与热身 ----------------
+
+def test_monitor_first_tick_warmup():
+    assert ledger.WAKE_WARMUP_SECONDS >= 45
+    src = io.open(_ROOT / "py" / "bg_task_ledger.py", encoding="utf-8-sig").read()
+    assert "WAKE_WARMUP_SECONDS if first else TICK_SECONDS" in src
+
+
+def _bare_xmpp():
+    from py.xmpp_client import XmppClient
+    return object.__new__(XmppClient)
+
+
+def test_bg_wake_lazy_restores_memory(monkeypatch):
+    xm = _bare_xmpp()
+    xm.memoryList = {}
+    calls = []
+
+    async def fake_restore(jid):
+        return [{"role": "user", "content": "马拉松进度"}]
+
+    async def fake_resume(jid, snapshot, result, inject_system=""):
+        calls.append((jid, snapshot, inject_system))
+
+    xm._restore_conv = fake_restore
+    xm._resume_llm = fake_resume
+    ok = asyncio.run(xm._bg_wake({"id": "bg-1", "peer_id": "a@b"}, "WAKE-TXT"))
+    assert ok is True
+    assert calls == [("a@b", [{"role": "user", "content": "马拉松进度"}], "WAKE-TXT")]
+    assert xm.memoryList.get("a@b")  # 恢复结果缓存回位
+
+
+def test_bg_wake_empty_history_no_bare_turn():
+    xm = _bare_xmpp()
+    xm.memoryList = {}
+    calls = []
+
+    async def fake_restore(jid):
+        return []  # 无历史/恢复失败
+
+    async def fake_resume(jid, snapshot, result, inject_system=""):
+        calls.append(1)
+
+    xm._restore_conv = fake_restore
+    xm._resume_llm = fake_resume
+    ok = asyncio.run(xm._bg_wake({"id": "bg-1", "peer_id": "a@b"}, "WAKE-TXT"))
+    assert ok is False and calls == []  # 不起零上下文裸轮，交回 fallback 文本
+
+
+def test_bg_wake_uses_cached_memory_without_restore():
+    xm = _bare_xmpp()
+    xm.memoryList = {"a@b": [{"role": "user", "content": "热"}]}
+    got = []
+
+    async def boom_restore(jid):
+        raise AssertionError("不应再走磁盘恢复")
+
+    async def fake_resume(jid, snapshot, result, inject_system=""):
+        got.append(snapshot)
+
+    xm._restore_conv = boom_restore
+    xm._resume_llm = fake_resume
+    ok = asyncio.run(xm._bg_wake({"id": "bg-1", "peer_id": "a@b"}, "W"))
+    assert ok is True and got[0][0]["content"] == "热"
+
+
 def test_endpoint_funcs_smoke(monkeypatch):
     from py.routers import notifications as nt
     t = _mk(conv="cX")

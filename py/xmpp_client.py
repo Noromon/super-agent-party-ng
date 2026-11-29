@@ -1013,7 +1013,16 @@ class XmppClient:
         jid = ticket.get("peer_id") or ""
         if not jid:
             return False
+        # S341：记忆懒加载对齐——重启后 memoryList 为空表，必须与消息路径同契约
+        # 先从持久化恢复；否则 snapshot=[] 起零上下文裸轮，回复与任务无关
+        if jid not in self.memoryList:
+            self.memoryList[jid] = await self._restore_conv(jid)
         snapshot = list(self.memoryList.get(jid) or [])
+        if not snapshot:
+            # 仍为空=该会话无历史可续（或恢复失败）：不起裸轮，降级文本提示
+            logging.warning("[S341] bg 唤醒无会话历史（ticket=%s jid=%s），不起裸轮",
+                            ticket.get("id"), jid)
+            return False
         await self._resume_llm(jid, snapshot, "", inject_system=wake_text)
         return True
 
