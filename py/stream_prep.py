@@ -490,6 +490,20 @@ async def _stream_gate_check(_st, tools_now):
         # S194：本轮已挂起提问卡——todo 未开是「等主人拍板」的合法暂停态，结构放行
         logging.getLogger("app").info("[Gate] 提问卡挂起中，完成闸门结构放行")
         return "pass", None
+    # S342：本会话存在在途后台移交票据=合法移交收尾态（任务不丢失的保证已由
+    # 框架唤醒链接手）→ 结构放行（与 ask_hit 同构）。查台账而非本轮 hit 标记：
+    # 同时覆盖登记轮收尾与唤醒轮处理完再次收尾（票据仍在途，无需重复登记）；
+    # 票据关闭/耗尽后闸门自然恢复效力。
+    try:
+        from py import bg_task_ledger, engine_gate
+        _tree = engine_gate.current_tree()
+        _n_bg = len(bg_task_ledger.list_tickets(conv=_tree)) if _tree else 0
+        if _n_bg:
+            logging.getLogger("app").info(
+                "[Gate] 在途后台移交 %d 张，完成闸门结构放行", _n_bg)
+            return "pass", None
+    except Exception:
+        pass
     nth = _st.get("gate_retries", 0) + 1
     if nth > GATE_MAX:
         return "exhaust", open_items

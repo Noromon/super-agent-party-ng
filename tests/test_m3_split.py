@@ -112,7 +112,7 @@ def _pb_funcs():
 FILE_LINE_BUDGETS = {
         "server.py": 3193,  # S337: +台账装载/停监（S336: 防幽灵接管 helper/引擎闸装线） +防幽灵接管 helper/引擎闸装线（import+接线+helper）
     "py/stream_engine.py": 1764,   # S336: +接管自查×2/跨窗压缩自救援（1745→1764）
-    "py/stream_prep.py": 1475,
+    "py/stream_prep.py": 1482,  # S342: +完成闸门在途移交结构放行分支
     "py/complete_engine.py": 1010,
     "py/prompt_builders.py": 935,
     "py/stream_response.py": 650,
