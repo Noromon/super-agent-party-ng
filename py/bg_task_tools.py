@@ -3,7 +3,7 @@
 
 agent 在「已把工作交给自动化工具后台执行、但 todo 未全部完成」的场合调用
 bg_handoff_tool_local 登记移交并正常收尾本轮；框架（bg_task_ledger）监视
-进程与条件，触发时把带状态摘要的 system 唤醒消息注入本会话继续处理。
+进程与条件，触发时把带状态摘要的 user 唤醒消息注入本会话继续处理。
 """
 import time
 

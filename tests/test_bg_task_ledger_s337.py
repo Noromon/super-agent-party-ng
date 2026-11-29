@@ -362,8 +362,8 @@ def test_bg_wake_lazy_restores_memory(monkeypatch):
     async def fake_restore(jid):
         return [{"role": "user", "content": "马拉松进度"}]
 
-    async def fake_resume(jid, snapshot, result, inject_system=""):
-        calls.append((jid, snapshot, inject_system))
+    async def fake_resume(jid, snapshot, result, inject_tail=""):
+        calls.append((jid, snapshot, inject_tail))
 
     xm._restore_conv = fake_restore
     xm._resume_llm = fake_resume
@@ -381,7 +381,7 @@ def test_bg_wake_empty_history_no_bare_turn():
     async def fake_restore(jid):
         return []  # 无历史/恢复失败
 
-    async def fake_resume(jid, snapshot, result, inject_system=""):
+    async def fake_resume(jid, snapshot, result, inject_tail=""):
         calls.append(1)
 
     xm._restore_conv = fake_restore
@@ -398,7 +398,7 @@ def test_bg_wake_uses_cached_memory_without_restore():
     async def boom_restore(jid):
         raise AssertionError("不应再走磁盘恢复")
 
-    async def fake_resume(jid, snapshot, result, inject_system=""):
+    async def fake_resume(jid, snapshot, result, inject_tail=""):
         got.append(snapshot)
 
     xm._restore_conv = boom_restore

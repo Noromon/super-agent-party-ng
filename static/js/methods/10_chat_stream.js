@@ -211,15 +211,18 @@ Object.assign(vue_methods, {
         }
     },
 
-    // S337：web 后台移交唤醒自动起轮——尾部追加 system 唤醒消息后跑一轮生成
+    // S337：web 后台移交唤醒自动起轮——尾部追加唤醒消息后跑一轮生成
     // （输出走现行流实时可见、可停止；忙时让位，通知中心按钮兜底）
+    // S344：role=user+name=bg_wake——strict jinja 模板拒尾部 system（500）；
+    // 锚点/上下文管线按 WAKE_PREFIX 文本前缀排除此伪 user 消息
     async bgWakeTurn(extra) {
         if (this.isSending || this.isTyping) return false;
         const wakeText = String((extra && extra.wake_text) || '').trim();
         if (!wakeText) return false;
         this.messages.push({
             id: Date.now() + Math.random(),
-            role: 'system',
+            role: 'user',
+            name: 'bg_wake',
             content: wakeText,
             bg_wake: true,
             bg_task_id: (extra && extra.bg_task_id) || '',

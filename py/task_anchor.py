@@ -11,19 +11,22 @@
 - F2 repair：续跑请求缺真实 user 消息（审批续跑头部残缺）→ 把锚点以 user
   消息回注到 system 头部之后，留 [ResumeRepair] 痕迹。
 
-注入消息（name=system_note/browser_vision）不算真实用户消息。
+注入消息（name=system_note/browser_vision/bg_wake）不算真实用户消息；
+S344：bg 唤醒 user 消息另按 WAKE_PREFIX 文本前缀排除（web 历史重放会丢
+name 字段，文本判定对任何路径鲁棒）。
 """
 import logging
 import time
 
 import aiosqlite
 
+from py.bg_task_ledger import WAKE_PREFIX
 from py.get_setting import COVS_PATH
 from py.msg_utils import _extract_text_content
 
 logger = logging.getLogger("app")
 
-INJECT_NAMES = ("system_note", "browser_vision")
+INJECT_NAMES = ("system_note", "browser_vision", "bg_wake")
 
 FALLBACK_USER_TEXT = "（系统注记：本会话历史头部已被裁剪，请按现有历史与工具记录继续执行主人的任务。）"
 
@@ -51,6 +54,10 @@ def is_genuine_user_msg(m):
     if m.get("role") != "user" or m.get("name") in INJECT_NAMES:
         return False
     text = _extract_text_content(m.get("content"))
+    # S344：bg 唤醒伪 user 消息按固定标题排除——web 历史 payload 组装丢
+    # name 字段，文本前缀判定对 IM/web/历史重放全路径鲁棒。
+    if text and text.lstrip().startswith(WAKE_PREFIX):
+        return False
     return bool(text and text.strip())
 
 

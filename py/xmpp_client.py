@@ -178,7 +178,7 @@ class XmppClient:
         from py import approval_store
         approval_store.register_handlers("xmpp", self._on_approval_notify,
                                          self._on_approval_resolved)
-        # S337：后台移交唤醒 handler（ledger 触发→原位续流注入 system 唤醒轮）
+        # S337：后台移交唤醒 handler（ledger 触发→原位续流注入 user 唤醒轮）
         from py import bg_task_ledger as _bg337
         _bg337.register_wake_handler("xmpp", self._bg_wake)
 
@@ -1008,8 +1008,9 @@ class XmppClient:
                                     approval_im.build_notice(record, "zh")))
 
     async def _bg_wake(self, ticket, wake_text) -> bool:
-        """S337: 后台移交唤醒——memoryList 快照尾注入 system 唤醒消息起推理，
-        结果照常分段回推同一会话并链条落库（复用审批续流通道）。"""
+        """S337: 后台移交唤醒——memoryList 快照尾注入 user 唤醒消息起推理，
+        结果照常分段回推同一会话并链条落库（复用审批续流通道；S344：system
+        注入被 strict jinja 模板拒 500，唤醒文本改 user 角色+bg_wake 标记）。"""
         jid = ticket.get("peer_id") or ""
         if not jid:
             return False
@@ -1023,7 +1024,7 @@ class XmppClient:
             logging.warning("[S341] bg 唤醒无会话历史（ticket=%s jid=%s），不起裸轮",
                             ticket.get("id"), jid)
             return False
-        await self._resume_llm(jid, snapshot, "", inject_system=wake_text)
+        await self._resume_llm(jid, snapshot, "", inject_tail=wake_text)
         return True
 
     async def _on_approval_resolved(self, record: Dict, decision: str,
@@ -1059,10 +1060,11 @@ class XmppClient:
 
     @llm_gate.gated
     async def _resume_llm(self, chat_jid: str, snapshot: List[dict], result_text: str,
-                          inject_system: str = ""):
+                          inject_tail: str = ""):
         """原位续流：审批结果替换快照内哨兵 tool 消息后重放 /v1（与前端
         backend_content 重放同构），续写文本照常分段回推同一会话。
-        S337：inject_system=后台移交唤醒——快照尾注入 system 唤醒消息（非哨兵替换）。"""
+        S337：inject_tail=后台移交唤醒——快照尾注入唤醒消息（非哨兵替换）；
+        S344：注入角色 user+name=bg_wake（strict jinja 模板拒尾部 system）。"""
         from py import approval_im, approval_store
         self.asyncToolsID.setdefault(chat_jid, [])
         self.fileLinks.setdefault(chat_jid, [])
@@ -1070,8 +1072,9 @@ class XmppClient:
         # S196：两类哨兵前缀互斥——先按审批替换，未命中回落 ask 替换。
         # 原实现只有审批替换器，ask 续流的答复 result_text 被静默丢弃
         # （XMPP「答复后卡手/模型多嘴再问」根因，见 ledger）。
-        if inject_system:  # S337: 唤醒轮=快照尾注入 system（无哨兵）
-            messages.append({"role": "system", "content": inject_system})
+        if inject_tail:  # S337: 唤醒轮=快照尾注入 user 唤醒（无哨兵）
+            messages.append({"role": "user", "name": "bg_wake",
+                             "content": inject_tail})
         elif not approval_im.replace_sentinel_content(messages, result_text):
             from py import ask_flow
             if not ask_flow.replace_ask_sentinel(messages, result_text):

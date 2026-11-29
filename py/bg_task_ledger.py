@@ -4,13 +4,14 @@
 马拉松任务事故面：agent 把长耗时抓取挂到后台进程后，框架对它零记忆——
 用户只能人肉轮询"报一下现在的情况"；框架重启后进程彻底失联。本台账让
 agent 在收尾前主动移交在途后台任务（label/进程/唤醒条件），框架监视并在
-触发时把带状态摘要的 system 唤醒消息注入原会话继续处理：
+触发时把带状态摘要的 user 唤醒消息注入原会话继续处理（S344：原 system
+注入被 strict jinja 模板「System message must be at the beginning」拒 500）：
   ①输出空闲（进程活着但 N 秒无日志）②进程退出（任意一个死亡，附退出码
   与末段日志）③agent 指定时刻 ④用户设置的默认心跳间隔（缺省 0=关）。
 一次性触发（退出/定时）fire 即销票；周期告警（idle/心跳）保留票据但带
 最小间隔防轰炸；TTL 72h 自动过期。票据落盘 bg_tasks.json，重启接管监视
 （失联进程按退出唤醒一次——正是失联唤醒场景需要的提示）。
-唤醒通道：平台注册 wake handler（xmpp=原位续流注入 system 轮）；无 handler
+唤醒通道：平台注册 wake handler（xmpp=原位续流注入 user 唤醒轮）；无 handler
 =主动消息通道发文本提示（用户可 /wake 手动触发真唤醒）。
 """
 import asyncio
@@ -31,6 +32,7 @@ MIN_WAKE_GAP = 60        # 自动唤醒最小间隔（同票）
 MIN_MANUAL_GAP = 15      # 手动唤醒最小间隔（防连点）
 AUTO_BLOCK_SECONDS = 1800  # 自动唤醒后的处理窗口（agent 销票前不叠加再唤）
 MAX_TICKETS_PER_CONV = 8
+WAKE_PREFIX = "[后台移交唤醒]"  # 唤醒消息固定标题（S344：task_anchor 按此排除伪 user）
 
 _TICKETS = {}            # id -> dict
 _MONITOR_TASK = None
@@ -271,7 +273,7 @@ async def cancel_ticket(tid, by="user"):
 
 def _format_wake(t, reason, detail="") -> str:
     hb = int((t.get("heartbeat_seconds") or 0) // 60)
-    lines = ["[后台移交唤醒] 票据 %s｜任务：%s" % (t["id"], t["label"])]
+    lines = ["%s 票据 %s｜任务：%s" % (WAKE_PREFIX, t["id"], t["label"])]
     if t.get("todo_ref"):
         lines.append("关联待办：%s" % t["todo_ref"])
     lines.append("触发：%s" % reason)
