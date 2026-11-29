@@ -49,9 +49,24 @@ class StreamStopLedger:
         if sid not in lst:
             lst.append(sid)
             del lst[:-12]  # 有界：防异常路径无限增长
+            # S346：首记 INFO——记账/清账全链路留痕，/stop 空账排障不再靠猜
+            logger.info("[S162] 停止账本记账: %s stream=%s", key, sid[:8])
 
-    def clear(self, platform: str, peer: str) -> None:
-        self._active.pop((platform, peer), None)
+    def clear(self, platform: str, peer: str, sid: str = "") -> None:
+        """轮末清账。S346：传 sid 只摘本段流——resume/审批续接轮与旧段循环
+        收尾存在竞态（旧段 L 终 clear 曾把新段刚 track 的 sid 整键抹掉，
+        /stop 空账根因）；不传 sid=整键清空（未迁移平台的旧语义）。"""
+        key = (platform, peer)
+        if not sid:
+            self._active.pop(key, None)
+            return
+        lst = self._active.get(key) or []
+        if sid in lst:
+            lst.remove(sid)
+        if not lst:
+            self._active.pop(key, None)
+        else:
+            self._active[key] = lst
 
     def get(self, platform: str, peer: str) -> str:
         lst = self._active.get((platform, peer)) or []
@@ -88,23 +103,51 @@ class StreamStopLedger:
 registry = StreamStopLedger()
 
 
+async def cancel_by_peer(platform: str, peer: str) -> bool:
+    """S346 权威取消：服务端经 interject._IM_TARGETS（流注册时的 peer→sid
+    映射，插话路由同源）定位该会话现任生成流并执行围栏取消——不依赖
+    IM 客户端记账（xmpp 侧 track 曾静默失效，/stop 名存实亡）。"""
+    from py.get_setting import get_port
+    url = f"http://127.0.0.1:{get_port()}/v1/streams/cancel_by_peer"
+    try:
+        timeout = aiohttp.ClientTimeout(total=4)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(url, json={"platform": platform,
+                                               "peer": str(peer)}) as resp:
+                if resp.status == 200:
+                    logger.info("IM /stop 权威取消 %s/%s", platform, str(peer)[:24])
+                    return True
+                logger.info("IM /stop 权威取消未命中 %s/%s -> HTTP %s",
+                            platform, str(peer)[:24], resp.status)
+    except Exception as exc:
+        logger.warning("cancel_by_peer failed (%s/%s): %s", platform, peer, exc)
+    return False
+
+
 async def handle_im_stop(platform: str, peer: str, lang: str = "zh") -> str:
-    """/stop 统一处置：作废待审批（S150 语义）+ 取消活跃生成流（S162），
-    返回回执文本（无实际动作时保持原仅回执文案）。"""
+    """/stop 统一处置：作废待审批（S150 语义）+ 取消活跃生成流。
+    S346：权威映射优先（_IM_TARGETS），客户端账本兜底（幽灵多流）；
+    回执诚实——无实际动作不再谎报"已停止"（00:39 事故：空账本三连
+    "已停止当前输出。"而 LMS 仍在生成）。"""
     from py import approval_im, shortcut_commands
     n_pending = 0
     try:
         n_pending = await approval_im.cancel_pending(platform, peer)
     except Exception as exc:
         logger.warning("cancel_pending failed (%s/%s): %s", platform, peer, exc)
-    stopped = await registry.cancel(platform, peer)
+    stopped_auth = await cancel_by_peer(platform, peer)
+    stopped_ledger = await registry.cancel(platform, peer)
+    stopped = stopped_auth or stopped_ledger
+    logger.info("[S162] IM /stop %s/%s -> auth=%s ledger=%s pending=%d",
+                platform, str(peer)[:24], stopped_auth, stopped_ledger, n_pending)
     parts = []
     if stopped:
         parts.append("已停止正在进行的生成。" if lang != "en" else "Stopped ongoing generation.")
     if n_pending:
         parts.append(f"已作废 {n_pending} 个待审批。" if lang != "en"
                      else f"Discarded {n_pending} pending approval(s).")
-    base = shortcut_commands.STOP_MSG_EN if lang == "en" else shortcut_commands.STOP_MSG_ZH
     if not parts:
-        return base
+        return (shortcut_commands.STOP_NONE_EN if lang == "en"
+                else shortcut_commands.STOP_NONE_ZH)
+    base = shortcut_commands.STOP_MSG_EN if lang == "en" else shortcut_commands.STOP_MSG_ZH
     return base + "".join(f"\n{p}" for p in parts)

@@ -68,6 +68,33 @@ async def cancel_stream_endpoint(stream_id: str):
     return {"cancelled": True, "stopped": stopped, "stream_id": stream_id}
 
 
+class PeerCancelRequest(BaseModel):
+    platform: str
+    peer: str
+
+
+@router.post("/v1/streams/cancel_by_peer")
+async def cancel_by_peer_endpoint(req: PeerCancelRequest):
+    """S346：按 IM 会话权威取消——经 interject._IM_TARGETS（流注册时登记的
+    peer→stream_id 映射，S188 插话路由同源）定位现任生成流，执行与
+    /v1/streams/cancel/{sid} 完全相同的围栏语义。目标不存在/已终结=404
+    （诚实"无在途生成"），顺带清理陈旧映射。"""
+    from py import interject
+    key = (req.platform, req.peer)
+    sid = interject._IM_TARGETS.get(key)
+    if not sid:
+        return JSONResponse(status_code=404,
+                            content={"cancelled": False, "reason": "no_target"})
+    entry = _active_streams.get(sid)
+    if not entry or entry.get("done") or entry.get("cancelled") \
+            or (entry.get("task") is not None and entry["task"].done()):
+        interject._IM_TARGETS.pop(key, None)
+        return JSONResponse(status_code=404,
+                            content={"cancelled": False, "reason": "stream_gone",
+                                     "stream_id": sid})
+    return await cancel_stream_endpoint(sid)
+
+
 @router.post("/v1/streams/cancel_all")
 async def cancel_all_streams_endpoint():
     """S185: 会话级全停——对注册表内全部活跃生产者流逐条执行与单条取消

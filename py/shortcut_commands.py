@@ -320,6 +320,9 @@ _MODE_ALIASES = set(MODE_COMMAND_MAP)
 # 统一回复文案
 STOP_MSG_ZH = "已停止当前输出。"
 STOP_MSG_EN = "Stopped current output."
+# S346：诚实回执——无在途生成/审批时不再谎报"已停止"
+STOP_NONE_ZH = "未找到进行中的生成（可能已结束）。"
+STOP_NONE_EN = "No ongoing generation found (it may have already finished)."
 RESET_MSG_ZH = "对话记录已重置。"
 RESET_MSG_EN = "Conversation history has been reset."
 

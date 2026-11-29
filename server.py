@@ -1834,7 +1834,7 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
     # 不起新流（消除并发推理；轮边界/批复闭环时并入处理）
     if (getattr(request, "is_app_bot", False) and getattr(request, "platform", "")
             and getattr(request, "peer_id", "")):
-        _ij_rep = _interject.im_intercept(request)
+        _ij_rep = await _interject.im_intercept(request)  # S346: async（停止指令兜底需取消流）
         if _ij_rep is not None:
             if getattr(request, "stream", False):
                 async def _ij_hold_stream():

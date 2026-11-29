@@ -169,7 +169,8 @@ class TestHandleImStop:
         self._patch(monkeypatch, 0, stream_stop.StreamStopLedger())
         from py import shortcut_commands
         msg = asyncio.run(stream_stop.handle_im_stop("xmpp", "ghost@x"))
-        assert msg == shortcut_commands.STOP_MSG_ZH
+        # S346：noop 不再谎报"已停止当前输出。"——诚实回执
+        assert msg == shortcut_commands.STOP_NONE_ZH
 
     def test_en_variant(self, monkeypatch):
         captured = []
@@ -189,7 +190,8 @@ class TestHandleImStop:
         self._patch(monkeypatch, RuntimeError("db down"), stream_stop.StreamStopLedger())
         from py import shortcut_commands
         msg = asyncio.run(stream_stop.handle_im_stop("xmpp", "ghost@x"))
-        assert msg == shortcut_commands.STOP_MSG_ZH
+        # S346：异常吞掉后同样走诚实回执
+        assert msg == shortcut_commands.STOP_NONE_ZH
 
 
 PLATFORMS = {

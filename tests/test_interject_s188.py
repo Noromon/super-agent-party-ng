@@ -1,6 +1,7 @@
 # S188：插话（interject）功能钉桩——连续生成期间用户消息入队，轮边界注入
 # request.messages 随下一轮推理处理；审批挂起→批复闭环释放；IM 入口拦截不起新流。
 # 前端三态按钮（opencode 式）+ 待发区 + 流收尾三规则兜底。
+import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -70,7 +71,7 @@ class TestImIntercept:
         interject_mod._IM_TARGETS[("xmpp", "peer1")] = "sid-im"
         req = SimpleNamespace(platform="xmpp", peer_id="peer1", model="m",
                               messages=[{"role": "user", "content": "等一下再做"}])
-        rep = interject_mod.im_intercept(req)
+        rep = asyncio.run(interject_mod.im_intercept(req))
         assert rep is not None and "已排队" in rep["choices"][0]["message"]["content"]
         assert streams["sid-im"]["_interjections"] == ["等一下再做"]
 
@@ -79,7 +80,7 @@ class TestImIntercept:
         monkeypatch.setattr(approval_store, "has_pending", lambda p, peer: True)
         req = SimpleNamespace(platform="xmpp", peer_id="peer2", model="m",
                               messages=[{"role": "user", "content": "插嘴A"}])
-        rep = interject_mod.im_intercept(req)
+        rep = asyncio.run(interject_mod.im_intercept(req))
         assert rep is not None and "审批闭环" in rep["choices"][0]["message"]["content"]
         assert interject_mod._HELD[("xmpp", "peer2")] == ["插嘴A"]
         assert interject_mod.take_held(("xmpp", "peer2")) == ["插嘴A"]
@@ -91,7 +92,7 @@ class TestImIntercept:
         monkeypatch.setattr(stream_relay, "_active_streams", {}, raising=False)
         req = SimpleNamespace(platform="xmpp", peer_id="peer3", model="m",
                               messages=[{"role": "user", "content": "正常消息"}])
-        assert interject_mod.im_intercept(req) is None
+        assert asyncio.run(interject_mod.im_intercept(req)) is None
 
 
 class TestDrainInject:

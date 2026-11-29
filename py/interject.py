@@ -77,16 +77,21 @@ def _static_reply(request, note: str) -> Dict[str, Any]:
     }
 
 
-def im_intercept(request) -> Optional[Dict[str, Any]]:
+async def im_intercept(request) -> Optional[Dict[str, Any]]:
     """IM 入口拦截：活跃流→注入队列；审批挂起→挂起区；均无→None 走正常流程。
 
-    返回静态回执 dict（OpenAI completion 形态）时调用方直接应答，不再起流。"""
+    返回静态回执 dict（OpenAI completion 形态）时调用方直接应答，不再起流。
+    S346：首 token 为停止指令（逃逸过客户端指令分支的 /stop）→ 直接围栏
+    取消+作废审批，指令文本一律吞掉不再起轮——插话队列只捎话不执行，
+    控制指令必须在最后一道关卡有真执行兜底。"""
     try:
         key = (request.platform, request.peer_id)
         text = _last_user_content(request)
         if not text:
             return None
-        from py import approval_store
+        from py import approval_store, shortcut_commands
+        if shortcut_commands.parse_im_action(text) == "stop":
+            return await _exec_stop(request, key)
         if approval_store.has_pending(request.platform, request.peer_id):
             _HELD.setdefault(key, []).append(text)
             logger.info("[S188] IM 插话挂起（审批未决）%s:%s len=%d",
@@ -104,6 +109,36 @@ def im_intercept(request) -> Optional[Dict[str, Any]]:
     except Exception as e:
         logger.warning("[S188] im_intercept 异常（放行原流程）: %r", e)
     return None
+
+
+async def _exec_stop(request, key: Tuple[str, str]) -> Dict[str, Any]:
+    """S346：停止指令执行兜底——作废待审批 + 现任活跃流围栏取消。
+    复用 tasks.cancel_stream_endpoint 同一函数体（语义零漂移）。"""
+    n_pending = 0
+    try:
+        from py import approval_im
+        n_pending = await approval_im.cancel_pending(key[0], key[1])
+    except Exception as e:
+        logger.warning("[S188] stop 作废审批异常（跳过）: %r", e)
+    stopped = False
+    try:
+        from py.routers.tasks import cancel_stream_endpoint
+        from py.stream_relay import _active_streams
+        sid = _IM_TARGETS.get(key)
+        entry = _active_streams.get(sid) if sid else None
+        if _alive(entry):
+            resp = await cancel_stream_endpoint(sid)
+            stopped = isinstance(resp, dict) and resp.get("cancelled") is True
+        if sid and not stopped:
+            _IM_TARGETS.pop(key, None)
+    except Exception as e:
+        logger.warning("[S188] stop 取消流异常（跳过）: %r", e)
+    logger.info("[S188] 停止指令兜底执行 %s:%s -> stopped=%s pending=%d",
+                key[0], str(key[1])[:8], stopped, n_pending)
+    note = "已停止当前输出。" if stopped else "未找到进行中的生成（可能已结束）。"
+    if n_pending:
+        note += f"\n已作废 {n_pending} 个待审批。"
+    return _static_reply(request, note)
 
 
 def take_held(key: Tuple[str, str]) -> List[str]:

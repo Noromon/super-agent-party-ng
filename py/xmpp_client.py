@@ -878,6 +878,7 @@ class XmppClient:
         chain = None  # S191：轮内 canonical 链（call/tool_result 帧增量累积）
         err_noticed = set()  # S322：type=error 重大提示同标题流内去重
         compact_evt = None  # S332：引擎 L2 摘要事件（context_compact）→ 轮末写回 memoryList
+        own_sid = ""  # S346：本段流 sid（停止账本精确清账用）
         from py import stream_stop
         from py.base_bot import ToolProgressLedger
         ledger = ToolProgressLedger(mode=getattr(self, "progress_mode", "off"))
@@ -905,6 +906,9 @@ class XmppClient:
             finish_reason = chunk.choices[0].finish_reason or finish_reason
             delta = chunk.choices[0].delta
             stream_stop.registry.track("xmpp", chat_jid, delta)  # S162：/stop 真实停止记账
+            # S346：本段流 sid——轮末只摘自己的账（resume/续接轮与新段循环
+            # 收尾竞态下整键 clear 曾抹掉新段刚记的账，/stop 空账根因）
+            own_sid = own_sid or stream_stop.sniff_stream_id(delta)
             content = getattr(delta, "content", "") or ""
             reasoning = getattr(delta, "reasoning_content", "") or ""
             reasoning_chars += len(reasoning)
@@ -954,7 +958,7 @@ class XmppClient:
                 out_buffer, ready = self._flush_segments(out_buffer)
                 for piece in ready:
                     await self._send_text(chat_jid, piece)
-        stream_stop.registry.clear("xmpp", chat_jid)  # S162：流终清账
+        stream_stop.registry.clear("xmpp", chat_jid, sid=own_sid)  # S162：流终清账（S346：只摘本段）
         _summ = ledger.summary_line()
         if _summ:
             await self._send_text(chat_jid, _summ)
