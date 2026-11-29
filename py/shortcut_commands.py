@@ -149,6 +149,17 @@ COMMAND_SPECS = [
         "desc_en": "Wake one in-flight background handoff now (manual trigger beyond watched conditions).",
     },
     {
+        # S347：IM 实时上下文用量查询（与压缩管线同口径）
+        "id": "ctx",
+        "syntax": "/ctx",
+        "aliases": ["/ctx", "/上下文"],
+        "scope": "im",
+        "kind": "info",
+        "label_zh": "上下文用量", "label_en": "Context usage",
+        "desc_zh": "实时查询本会话上下文：重放预估 token、预算占比、摘要与在途流状态。",
+        "desc_en": "Show live context usage: replay token estimate, budget share, summary and in-flight stream status.",
+    },
+    {
         # S337：取消后台移交=终止登记进程+销票
         "id": "bg_stop",
         "syntax": "/bgstop",
@@ -293,6 +304,7 @@ _UNSUB_ALIASES = {"/unsub", "/取消订阅"}
 _TODO_ALIASES = {"/todo", "/待办"}  # S338
 _WAKE_ALIASES = {"/wake", "/唤醒"}  # S337
 _BGSTOP_ALIASES = {"/bgstop", "/后台停止"}  # S337
+_CTX_ALIASES = {"/ctx", "/上下文"}  # S347
 
 # 平台 -> 设置中的机器人配置键（用于主动消息列表 behaviorTargetChatIds 的读写）
 # 注意：仅包含支持主动消息推送的平台；QQ 无主动消息能力，故不在其中。
@@ -379,6 +391,8 @@ def parse_im_action(text):
         return "wake"
     if first in _BGSTOP_ALIASES:
         return "bgstop"
+    if first in _CTX_ALIASES:
+        return "ctx"
     return None
 
 
@@ -515,6 +529,74 @@ def _bg_ticket_lines_zh(ts):
         out.append("- %s (#%s%s)%s" % (t.get("label", ""), t["id"], ref,
                                        ("  监视: " + " ".join(watch)) if watch else ""))
     return out
+
+
+def _fmt_k(n) -> str:
+    return f"{n / 1000:.1f}k" if n >= 1000 else str(int(n))
+
+
+def render_ctx_text(entries_raw, flat, cs, running=None, lang="zh",
+                    platform="", peer="") -> str:
+    """S347：/ctx 纯渲染（可单测）。entries_raw=memoryList 原始条目（结构
+    统计）；flat=flatten_memory 重放视图（下轮请求实口径，与压缩管线同一把
+    尺 estimate_tokens_calibrated）；cs=get_context_settings 结果；
+    running=interject.ctx_state(...) 或 None。"""
+    from py.context_manager import estimate_tokens_calibrated
+    zh = str(lang).lower().startswith("zh")
+    entries_raw = entries_raw or []
+    flat = flat or []
+    lines = [(f"【会话上下文】{platform} · {peer}" if zh
+              else f"[Context] {platform} · {peer}").rstrip(" ·")]
+    if not cs.get("enabled", True):
+        lines.append("上下文管理已禁用（不会自动修剪/摘要）。" if zh
+                     else "Context management disabled (no auto prune/compact).")
+        return "\n".join(lines)
+    est = estimate_tokens_calibrated(flat)
+    budget = int(cs.get("context_window", 0) * cs.get("compact_ratio", 0)) or 1
+    pct = min(999, round(est * 100 / budget))
+    lines.append((f"重放预估: {_fmt_k(est)} tok / 预算 {_fmt_k(budget)}（占用 {pct}%）" if zh
+                  else f"Replay estimate: {_fmt_k(est)} tok / budget {_fmt_k(budget)} ({pct}%)"))
+    if est > budget:
+        st_zh = "超预算 → 下轮入口将自动修剪(L1)+摘要压缩(L2)"
+        st_en = "over budget -> auto prune(L1)+compact(L2) at next turn entry"
+    elif est >= budget * 0.85:
+        st_zh, st_en = "接近预算（≥85%）", "approaching budget (>=85%)"
+    else:
+        st_zh, st_en = "余量充足", "headroom ok"
+    lines.append(("状态: " + st_zh) if zh else ("Status: " + st_en))
+    n_tool = sum(1 for e in entries_raw if isinstance(e, dict) and e.get("backend_content"))
+    has_sum = any(isinstance(e, dict) and e.get("is_compact_summary") for e in entries_raw)
+    tool_est = estimate_tokens_calibrated(
+        [m for m in flat if str(m.get("role")) == "tool"])
+    if zh:
+        lines.append(f"记忆: {len(entries_raw)} 条目 | 工具链 {n_tool}"
+                     f"（工具输出 ≈{_fmt_k(tool_est)} tok） | 摘要头: {'有' if has_sum else '无'}")
+    else:
+        lines.append(f"Memory: {len(entries_raw)} entries | tool chains {n_tool}"
+                     f" (tool output ~{_fmt_k(tool_est)} tok) | summary head:"
+                     f" {'yes' if has_sum else 'no'}")
+    if running and running.get("stream_id"):
+        lines.append((f"在途生成: stream {running['stream_id'][:8]}"
+                      f"（排队插话 {running.get('queued', 0)}）" if zh else
+                      f"In-flight: stream {running['stream_id'][:8]}"
+                      f" (queued interjections {running.get('queued', 0)})"))
+    if running and running.get("held"):
+        lines.append((f"审批挂起消息: {running['held']}" if zh
+                      else f"Held (awaiting approval): {running['held']}"))
+    return "\n".join(lines)
+
+
+async def build_im_ctx_text(entries_raw, flat, lang="zh", platform="", peer="") -> str:
+    """S347：/ctx 信息指令——实时上下文用量报告（数据即取即算，无缓存）。"""
+    from py.context_manager import get_context_settings
+    cs = get_context_settings(await _load_settings_safe())
+    running = None
+    try:
+        from py import interject
+        running = interject.ctx_state(platform, peer)
+    except Exception:
+        pass
+    return render_ctx_text(entries_raw, flat, cs, running, lang, platform, peer)
 
 
 async def build_im_todo_text(lang="zh", platform="", peer="") -> str:

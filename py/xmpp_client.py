@@ -706,6 +706,12 @@ class XmppClient:
                     await self._send_text(frm, await shortcut_commands.build_im_todo_text("zh", "xmpp", frm))
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     await self._send_text(frm, await shortcut_commands.handle_bg_command(text, "xmpp", frm, "zh"))
+                elif _act == "ctx":  # S347：实时上下文用量（懒加载契约同消息路径）
+                    if frm not in self.memoryList:
+                        self.memoryList[frm] = await self._restore_conv(frm)
+                    _mem = self.memoryList.get(frm) or []
+                    await self._send_text(frm, await shortcut_commands.build_im_ctx_text(
+                        _mem, im_chain.flatten_memory(_mem), "zh", "xmpp", frm))
                 return
         # S194/S196：提问卡待答——本条文本消息即答案（逐题解析，解不全则追问不销账）。
         # 置于 wakeWord 门禁之前：挂起期间的作答消息天然面向提问者，无需唤醒词。
@@ -830,6 +836,13 @@ class XmppClient:
             _pairs = res.get("chain") or []
             if _pairs:
                 self.memoryList[chat_jid].append(im_chain.finalize_entry(_pairs, ""))
+            # S347：挂起早退不得蒸发本轮 L2 成果——01:16 轮压缩 785 条后被
+            # 提问卡挂起跳过写回，下一轮 261k 全量重放再压一遍（白工循环）。
+            # compact_memory 保尾，刚落的半链条目在保留尾内不受影响。
+            _had_evt = bool((res.get("compact_evt") or {}).get("summary"))
+            if _had_evt:
+                await self._apply_compact_writeback(chat_jid, res)
+            if _pairs or _had_evt:
                 await self._persist_conv(chat_jid)
             return
 
@@ -843,6 +856,10 @@ class XmppClient:
             _pairs = res.get("chain") or []
             if _pairs:
                 self.memoryList[chat_jid].append(im_chain.finalize_entry(_pairs, ""))
+            _had_evt = bool((res.get("compact_evt") or {}).get("summary"))  # S347 同上
+            if _had_evt:
+                await self._apply_compact_writeback(chat_jid, res)
+            if _pairs or _had_evt:
                 await self._persist_conv(chat_jid)
             await self._send_text(chat_jid, empty_reply_msg(res["err_text"]))
             return

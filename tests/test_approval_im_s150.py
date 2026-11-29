@@ -245,7 +245,7 @@ class TestWiringS150:
         # 挂起轮不闭合回合：assistant 文本仅在续流后落账
         # （S191：挂起分支新增链持久化，窗口相应放宽；核心钉=不追加文本对即 return）
         s = _read("py/xmpp_client.py")
-        guard = s[s.find("# S150/S200：本轮被挂起掐断"):][:700]
+        guard = s[s.find("# S150/S200：本轮被挂起掐断"):][:1100]  # S347 分支加写回，窗口放宽
         assert "has_pending" in guard and "return" in guard
         assert 'memoryList[chat_jid].append({"role": "assistant", "content": assistant_text})' \
             not in guard.split("return")[0]

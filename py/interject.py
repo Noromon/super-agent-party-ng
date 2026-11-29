@@ -141,6 +141,23 @@ async def _exec_stop(request, key: Tuple[str, str]) -> Dict[str, Any]:
     return _static_reply(request, note)
 
 
+def ctx_state(platform: str, peer: str) -> Dict[str, Any]:
+    """S347：/ctx 实时状态——本会话现任生成流（sid+插话队列长度）与
+    审批挂起区条数。无活流时 stream_id 置空（陈旧登记顺带清理）。"""
+    key = (platform, peer)
+    held = len(_HELD.get(key) or [])
+    sid = _IM_TARGETS.get(key)
+    if not sid:
+        return {"stream_id": "", "queued": 0, "held": held}
+    from py.stream_relay import _active_streams
+    entry = _active_streams.get(sid)
+    if not _alive(entry):
+        _IM_TARGETS.pop(key, None)
+        return {"stream_id": "", "queued": 0, "held": held}
+    return {"stream_id": sid, "queued": len(entry.get("_interjections") or []),
+            "held": held}
+
+
 def take_held(key: Tuple[str, str]) -> List[str]:
     """批复闭环时取出挂起消息（approval_store._fire 调用，并入重放快照）。"""
     items = _HELD.pop(key, [])

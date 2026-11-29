@@ -89,7 +89,8 @@ class TestPinsS332:
     def test_xmpp_sniffs_and_writes_back(self):
         src = (_ROOT / "py" / "xmpp_client.py").read_text(encoding="utf-8-sig")
         assert src.count("context_compact") >= 1
-        assert src.count("_apply_compact_writeback") == 3  # 定义+两处轮末调用
+        # S347：定义+轮末两处+挂起/空回复早退两处（压缩成果不蒸发）
+        assert src.count("_apply_compact_writeback") == 5
         assert src.count("is_compact_summary") >= 2  # 摘要头存在=条目窗让位×2
 
     def test_web_channel_unchanged(self):
