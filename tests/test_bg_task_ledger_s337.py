@@ -407,6 +407,28 @@ def test_bg_wake_uses_cached_memory_without_restore():
     assert ok is True and got[0][0]["content"] == "热"
 
 
+# ---------------- S343：工具层 async 约定（dispatch 全表 await） ----------------
+
+def test_all_tool_hooks_are_coroutines():
+    """hook 表约定=协程/异步生成器（dispatch 统一 await，tool_hooks L518）；
+    S343 事故：list/close 误写同步 def → await str TypeError。全表扫描防复发。"""
+    import inspect
+    import server
+    from py.tool_hooks import _build_tool_hooks
+    _build_tool_hooks()
+    bad = [n for n, fn in server._TOOL_HOOKS.items()
+           if not (inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn))]
+    assert not bad, "同步工具混入 await 全表: %s" % bad
+
+
+def test_bg_tools_direct_call_smoke():
+    from py import bg_task_tools as bt
+    txt = asyncio.run(bt.bg_task_list_tool_local())  # fixture 清空=无票
+    assert "没有在途" in txt
+    msg = asyncio.run(bt.bg_task_close_tool_local(task_id=""))
+    assert "未找到" in msg
+
+
 def test_endpoint_funcs_smoke(monkeypatch):
     from py.routers import notifications as nt
     t = _mk(conv="cX")

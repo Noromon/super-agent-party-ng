@@ -62,7 +62,7 @@ async def bg_handoff_tool_local(label: str = "", process_ids: list = None, os_pi
     return text
 
 
-def bg_task_list_tool_local() -> str:
+async def bg_task_list_tool_local() -> str:
     _platform, _peer, conv = _ctx()
     ts = _ledger.list_tickets(conv=conv or None)
     if not ts:
@@ -95,6 +95,6 @@ def bg_task_list_tool_local() -> str:
     return "\n".join(lines)
 
 
-def bg_task_close_tool_local(task_id: str = "") -> str:
+async def bg_task_close_tool_local(task_id: str = "") -> str:
     ok, msg = _ledger.close_ticket(task_id, by="agent")
     return msg
