@@ -235,6 +235,17 @@ COMMAND_SPECS = [
         "desc_en": "Switch to Yolo mode (full autonomy, no confirmation).",
     },
     {
+        "id": "mode_wyolo",
+        "syntax": "/wyolo",
+        "aliases": ["/wyolo", "/区内"],
+        "scope": "both",
+        "kind": "mode",
+        "requiresCli": True,
+        "label_zh": "区内 Yolo 模式", "label_en": "Workspace Yolo mode",
+        "desc_zh": "切换到区内 Yolo 模式（工作区内全自动，区外路径仍需审批；仅 local 引擎）。",
+        "desc_en": "Workspace-only yolo: full autonomy inside the workspace, outside paths still need approval (local engine only).",
+    },
+    {
         "id": "mode_cowork",
         "syntax": "/cowork",
         "aliases": ["/cowork", "/协作"],
@@ -324,6 +335,7 @@ MODE_COMMAND_MAP = {
     "/read": "default", "/只读": "default",
     "/edit": "auto-approve", "/编辑": "auto-approve",
     "/yolo": "yolo",
+    "/wyolo": "workspace-yolo", "/区内": "workspace-yolo",
     "/cowork": "cowork", "/协作": "cowork",
     "/goal": "goal", "/目标": "goal",
 }
@@ -750,7 +762,7 @@ async def build_mode_info_text(lang="zh"):
         lines.append("⚠ 电脑命令行控制未开启。" if zh else "⚠ Computer CLI control is not enabled.")
     lines.append(("当前模式：" if zh else "Current mode: ") + cur)
     lines.append("可用模式：" if zh else "Available modes:")
-    lines.append("/plan /read /edit /yolo /cowork /goal")
+    lines.append("/plan /read /edit /yolo /wyolo /cowork /goal")
     lines.append("（需开启电脑命令行控制；切换请在聊天界面操作）" if zh
                  else "(Requires CLI control; switch in the chat UI.)")
     return "\n".join(lines)

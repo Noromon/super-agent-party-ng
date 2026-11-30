@@ -719,6 +719,26 @@ def _migrate_agent_robustness_v2(settings):
         return False
 
 
+_MODE_AUDIT_KEYS = (("local", "localEnvSettings"), ("ds", "dsSettings"),
+                    ("acp", "acpSettings"), ("wsl", "wslSettings"))
+
+
+def _log_mode_audit_diff(old_blob, new_settings):
+    """S349：权限模式变更审计（审计实证：整夜两次 yolo↔default 切换
+    日志零痕迹，只能靠 prompt YOLO 段反推时间线）。写盘前 diff 四引擎
+    permissionMode，变更各记一行 INFO。任何异常静默，绝不影响保存。"""
+    try:
+        old = json.loads(old_blob) if old_blob else {}
+        for name, key in _MODE_AUDIT_KEYS:
+            o = (old.get(key) or {}).get("permissionMode")
+            n = (new_settings.get(key) or {}).get("permissionMode")
+            if o != n and (o or n):
+                logging.getLogger(__name__).info(
+                    "[ModeAudit] %s: %s -> %s", name, o or "(未设置)", n or "(未设置)")
+    except Exception:
+        pass
+
+
 async def _write_settings_row(settings):
     # D-2 护栏：会话不属于主配置；用副本 pop，不改动调用方内存对象
     if "conversations" in settings:
@@ -729,6 +749,12 @@ async def _write_settings_row(settings):
     data = json.dumps(secret_box.encrypt_settings(settings), ensure_ascii=False, indent=2)
     async with _SETTINGS_LOCK:
         async with aiosqlite.connect(DATABASE_PATH) as db:
+            try:
+                async with db.execute('SELECT data FROM settings WHERE id = 1') as cur:
+                    _row = await cur.fetchone()
+                _log_mode_audit_diff(_row[0] if _row else None, settings)
+            except Exception:
+                pass
             await db.execute('INSERT OR REPLACE INTO settings (id, data) VALUES (1, ?)', (data,))
             await db.commit()
     # S189：主配置落盘留痕（含每次 autoSaveSettings；异常向上抛由调用方日志化）

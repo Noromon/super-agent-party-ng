@@ -405,7 +405,9 @@ def _sensitive_approval(tool_name, tool_params, settings):
         is_allowed = False
 
         # --- 规则 A: 全局 YOLO 模式 (Bypass Permissions) ---
-        if permission_mode == "yolo" or permission_mode == "cowork":
+        # S349: workspace-yolo 名字门同 yolo（区内全自动）；区外 fs/直读由
+        # 其后独立执行的路径门拦截（grants 不注通配）。
+        if permission_mode in ("yolo", "cowork", "workspace-yolo"):
             is_allowed = True
             
         # --- 规则 B: 自动批准模式 (Accept Edits) ---

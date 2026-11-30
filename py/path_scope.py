@@ -9,6 +9,8 @@
 
 "不再询问"落点=项目级 allowed_dirs（.party/config.json，与 allowed_tools 相互独立）。
 yolo/cowork= Bypass Permissions，连目录门一并豁免并注入通配授权。
+S349: workspace-yolo=区内条目（fs+read 族）一律全免；区外照常 allowed_dirs→
+审批，不注入通配授权（仅 local 引擎经 UI 提供该值，判定端引擎无关）。
 
 放行通道注入 GRANTS contextvar（授权目录集，'*'=全放行）：
 - dispatch_tool：门算得放行（yolo/allowed_dirs）时设置；
@@ -225,9 +227,12 @@ def evaluate(tool_name: str, tool_params: dict, settings: dict):
     # 区内路径同样免门，存在性交工具层自身处理）。旧序把"不存在"检查排在免检
     # 之前，区内新建文件被 [参数错误] 拒绝、把模型逼向 shell 绕行（事故实证
     # 区外候选目录）。"不存在"检查此后仅对区外候选生效。
+    # S349: workspace-yolo 区内条目一律全免（含 read 族——区内全自动语义）；
+    # 区外不进 yolo 的 grants="*"，继续走 allowed_dirs→审批链。
+    mode = permission_mode_for(settings)
     need = []
     for e in entries:
-        if kind == "fs" and path_within(e["resolved"], cwd):
+        if path_within(e["resolved"], cwd) and (kind == "fs" or mode == "workspace-yolo"):
             continue
         need.append(e)
     if not need:
@@ -237,8 +242,7 @@ def evaluate(tool_name: str, tool_params: dict, settings: dict):
         return Decision(error="[参数错误] 本地文件/目录不存在："
                         + "、".join(str(m)[:200] for m in missing)
                         + "。请核实路径（支持工作区相对路径与绝对路径）；"
-                        "不要将其当作 URL 重试。")
-    mode = permission_mode_for(settings)
+                        + "不要将其当作 URL 重试。")
     if mode in ("yolo", "cowork"):
         return Decision(grants="*")
     from py.agent import is_dir_allowed_by_project_config

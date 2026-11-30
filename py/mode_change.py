@@ -38,8 +38,8 @@ async def update_workspace_settings(
             settings["CLISettings"]["engine"] = engine
             changed = True
 
-        # 2. 本地环境权限
-        if local_permission_mode in ["plan", "default", "auto-approve", "yolo", "cowork"]:
+        # 2. 本地环境权限（S349: workspace-yolo 仅 local 接受——语义绑定本地路径门）
+        if local_permission_mode in ["plan", "default", "auto-approve", "yolo", "cowork", "workspace-yolo"]:
             if "localEnvSettings" not in settings:
                 settings["localEnvSettings"] = {}
             settings["localEnvSettings"]["permissionMode"] = local_permission_mode
@@ -83,6 +83,10 @@ async def update_workspace_settings(
             if local_permission_mode and local_permission_mode in ["yolo", "cowork"]:
                 parts.append("Local: YOLO/COWORK mode active, commands will execute without confirmation.")
             
+            if local_permission_mode == "workspace-yolo":
+                parts.append("Local: WORKSPACE-YOLO mode active - full autonomy inside the workspace; "
+                             "outside-workspace file paths still require user approval.")
+            
             if ds_permission_mode and ds_permission_mode in ["yolo", "cowork"]:
                 parts.append("Docker: YOLO/COWORK mode active, commands will execute without confirmation.")
             
@@ -115,6 +119,8 @@ mode_change_tool = {
             "  default      - Read-only tools run directly; write/execute tools ask user approval\n"
             "  auto-approve - Edits run directly; shell/process/port tools are hidden and blocked\n"
             "  yolo         - Full autonomy, no confirmations\n"
+            "  workspace-yolo - Full autonomy inside the workspace (local engine only); "
+            "file paths outside the workspace still require user approval\n"
             "  cowork       - Main agent orchestrates via create_subtask; sub-agents execute"
         ),
         "parameters": {
@@ -137,7 +143,7 @@ mode_change_tool = {
                 },
                 "local_permission_mode": {
                     "type": "string",
-                    "enum": ["plan", "default", "auto-approve", "yolo", "cowork"],
+                    "enum": ["plan", "default", "auto-approve", "yolo", "cowork", "workspace-yolo"],
                     "description": "Permission mode for local environment"
                 },
                 "ds_permission_mode": {

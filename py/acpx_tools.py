@@ -525,6 +525,8 @@ async def acpx_agent(
 
     final_agent = agent_name or settings["agent"]
     final_mode = settings["permissionMode"]  # X-9: 忽略 LLM 传入的 mode，只信服务端配置
+    if final_mode == "workspace-yolo":  # S349: 外部协议值域兼容（UI 仅 local 供该值，纯防御）
+        final_mode = "yolo"
     final_cwd = cwd or settings["cc_path"] or os.getcwd()
 
     # Environment variables

@@ -58,6 +58,11 @@ _YOLO_SECTION = """
 - All tools execute directly without confirmation. Be deliberate with destructive commands; still investigate before acting and verify afterwards.
 """
 
+# S349: workspace-yolo = YOLO 语义 + 工作区外路径仍需审批（路径门强制）
+_WS_YOLO_NOTE = """
+- Exception (enforced): file/image tools addressing paths OUTSIDE the workspace still require user approval. Keep file work inside the workspace; if an outside path is unavoidable, expect an approval request and do not retry around it via shell.
+"""
+
 _COWORK_CORE = """# Agent Operating Contract (system-level)
 
 You orchestrate work by delegating to subtasks; the character persona and dialogue style elsewhere take full precedence for conversation.
@@ -73,6 +78,7 @@ _MODE_LABEL = {
     "default": "默认（每次确认）",
     "auto-approve": "Auto-approve（接受编辑）",
     "yolo": "YOLO（最高权限）",
+    "workspace-yolo": "YOLO（仅工作区内，区外需审批）",
     "cowork": "Cowork（协作）",
 }
 
@@ -88,6 +94,8 @@ def build_agent_core_prompt(permission_mode: str, engine: str = "local", is_cowo
         core += _AUTO_APPROVE_SECTION
     elif permission_mode in ("yolo", "cowork"):
         core += _YOLO_SECTION
+    elif permission_mode == "workspace-yolo":
+        core += _YOLO_SECTION + _WS_YOLO_NOTE
     else:
         core += _MODE_SECTION
     return core + "\n"

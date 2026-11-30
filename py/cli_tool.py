@@ -1269,7 +1269,9 @@ def validate_bash_command(command: str, cwd: str, mode: str = "default") -> Tupl
             return False, f"Destructive operation blocked: {reason}"
     
     # ===== 3. 风险操作 (提权、钓鱼、远程执行) =====
-    if mode != "yolo":
+    # S349: workspace-yolo 风险段同 yolo 豁免（区内全自动语义）；
+    # 段1/段2（穿越、敏感目录、毁灭黑名单）仍全模式生效。
+    if mode not in ("yolo", "workspace-yolo"):
         risk_patterns = [
             # Linux/Mac 提权与远程加载
             (r'(?:\s|^)sudo\s+', "sudo usage blocked (prevents password wait/escalation)"),
