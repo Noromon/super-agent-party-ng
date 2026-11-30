@@ -1031,7 +1031,12 @@ class XmppClient:
     async def _bg_wake(self, ticket, wake_text) -> bool:
         """S337: 后台移交唤醒——memoryList 快照尾注入 user 唤醒消息起推理，
         结果照常分段回推同一会话并链条落库（复用审批续流通道；S344：system
-        注入被 strict jinja 模板拒 500，唤醒文本改 user 角色+bg_wake 标记）。"""
+        注入被 strict jinja 模板拒 500，唤醒文本改 user 角色+bg_wake 标记）。
+        S348：快照改 flatten_memory 展平——原样条目 backend_content 被模型校验
+        丢弃，唤醒轮只见纯文本（重复试探状态根因），memoryList 真实重量不进
+        入口管线测重（222k 盲区：夜间膨胀无人测无人压，晨间首句一次性付 L2）。
+        展平后唤醒轮获得工具链连续性，越限自动 L1+L2+轮末写回（L1129 现成）；
+        收尾只落本轮新链（persist_snapshot_pairs=False，历史对已在库防双份）。"""
         jid = ticket.get("peer_id") or ""
         if not jid:
             return False
@@ -1039,13 +1044,14 @@ class XmppClient:
         # 先从持久化恢复；否则 snapshot=[] 起零上下文裸轮，回复与任务无关
         if jid not in self.memoryList:
             self.memoryList[jid] = await self._restore_conv(jid)
-        snapshot = list(self.memoryList.get(jid) or [])
+        snapshot = im_chain.flatten_memory(self.memoryList.get(jid) or [])  # S348
         if not snapshot:
             # 仍为空=该会话无历史可续（或恢复失败）：不起裸轮，降级文本提示
             logging.warning("[S341] bg 唤醒无会话历史（ticket=%s jid=%s），不起裸轮",
                             ticket.get("id"), jid)
             return False
-        await self._resume_llm(jid, snapshot, "", inject_tail=wake_text)
+        await self._resume_llm(jid, snapshot, "", inject_tail=wake_text,
+                               persist_snapshot_pairs=False)
         return True
 
     async def _on_approval_resolved(self, record: Dict, decision: str,
@@ -1081,11 +1087,13 @@ class XmppClient:
 
     @llm_gate.gated
     async def _resume_llm(self, chat_jid: str, snapshot: List[dict], result_text: str,
-                          inject_tail: str = ""):
+                          inject_tail: str = "", persist_snapshot_pairs: bool = True):
         """原位续流：审批结果替换快照内哨兵 tool 消息后重放 /v1（与前端
         backend_content 重放同构），续写文本照常分段回推同一会话。
         S337：inject_tail=后台移交唤醒——快照尾注入唤醒消息（非哨兵替换）；
-        S344：注入角色 user+name=bg_wake（strict jinja 模板拒尾部 system）。"""
+        S344：注入角色 user+name=bg_wake（strict jinja 模板拒尾部 system）。
+        S348：persist_snapshot_pairs=False=唤醒轮快照已展平，链对在库条目中，
+        收尾不再提对（防同一链双份重放）；审批/ask 快照链对未落库须保持 True。"""
         from py import approval_im, approval_store
         self.asyncToolsID.setdefault(chat_jid, [])
         self.fileLinks.setdefault(chat_jid, [])
@@ -1115,7 +1123,10 @@ class XmppClient:
             self.memoryList.setdefault(chat_jid, [])
             # S191：审批前快照中的工具对 + 续流新增对，一并挂到收尾条目；
             # 挂起期已落库的空文本链条目（若有）被本条替换，不重复计入
-            _pairs = (im_chain.pairs_from_snapshot(snapshot)
+            # S348：唤醒轮展平快照的历史链对已在各条 memoryList 条目
+            # backend_content 中，再提一遍=同一链双份重放；审批/ask 须保留。
+            _pairs = ((im_chain.pairs_from_snapshot(snapshot)
+                       if persist_snapshot_pairs else [])
                       + (res.get("chain") or []))
             _entry = im_chain.finalize_entry(_pairs, assistant_text)
             _lst = self.memoryList[chat_jid]
