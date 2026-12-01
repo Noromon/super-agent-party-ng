@@ -40,13 +40,27 @@ def _clamp_int(val, lo, hi, default):
     return max(lo, min(hi, v))
 
 
+def _default_limits_for_window(settings):
+    """S358c（对齐 opencode）：默认限额随声明窗口调档——≥128k 不做激进截断
+    （2000 行 / 50KiB）；小窗口维持保守档。用户显式配置优先于本函数。"""
+    try:
+        from py.context_manager import get_context_settings
+        win = int(get_context_settings(settings).get("context_window") or 0)
+    except Exception:
+        win = 0
+    if win >= 131072:
+        return 2000, 51200
+    return _DEF_LINES, _DEF_BYTES
+
+
 def tool_output_cfg(settings):
     """settings -> (max_lines 100~5000, max_bytes 5000~200000, retention_days 0~90)。"""
     tc = (settings or {}).get("toolOutput")
     if not isinstance(tc, dict):
         tc = {}
-    return (_clamp_int(tc.get("maxOutputLines"), 100, 5000, _DEF_LINES),
-            _clamp_int(tc.get("maxOutputBytes"), 5000, 200000, _DEF_BYTES),
+    d_lines, d_bytes = _default_limits_for_window(settings)
+    return (_clamp_int(tc.get("maxOutputLines"), 100, 5000, d_lines),
+            _clamp_int(tc.get("maxOutputBytes"), 5000, 200000, d_bytes),
             _clamp_int(tc.get("retentionDays"), 0, 90, _DEF_RETENTION))
 
 

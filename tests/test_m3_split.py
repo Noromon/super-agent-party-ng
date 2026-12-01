@@ -112,7 +112,7 @@ FILE_LINE_BUDGETS = {
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1549,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
     "py/complete_engine.py": 1010,
-    "py/prompt_builders.py": 935,
+    "py/prompt_builders.py": 971,  # S358d: +技能摘要 mtime 缓存（sig/build 拆分）（935→971）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
     "py/stream_response.py": 605,  # S356b3: 装配/帧构造抽 stream_gen_helpers+死码清除（S352/S354 曾顶格 658）
     "py/vision_tools.py": 600,

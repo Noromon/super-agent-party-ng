@@ -129,6 +129,42 @@ async def get_project_skills_summary(cwd: str, visibility_scope: str = "workspac
     if not skills_root.exists() or not skills_root.is_dir():
         return ""
 
+    # S358d：mtime 签名命中直接回缓存——技能不常变，每轮全量读文档纯浪费
+    _ck = (str(skills_root), visibility_scope)
+    _sig = _skills_sig(skills_root)
+    if _sig is not None:
+        _hit = _SKILL_SUMMARY_CACHE.get(_ck)
+        if _hit and _hit[0] == _sig:
+            return _hit[1]
+
+    summary = _build_skills_summary(skills_root, scope_name, visibility_scope)
+    if _sig is not None:
+        _SKILL_SUMMARY_CACHE[_ck] = (_sig, summary)
+    return summary
+
+
+_SKILL_SUMMARY_CACHE = {}  # S358d: (root_str, scope) -> (sig, summary)——mtime 签名失效
+
+
+def _skills_sig(skills_root: Path):
+    """目录内容指纹：子目录名+子目录 mtime+技能文档 mtime（stat 代替全文读）。"""
+    try:
+        items = []
+        for d in sorted(skills_root.iterdir()):
+            if d.is_dir():
+                doc_ns = 0
+                for name in ("SKILL.md", "skill.md", "SKILLS.md", "skills.md"):
+                    p = d / name
+                    if p.exists():
+                        doc_ns = p.stat().st_mtime_ns
+                        break
+                items.append((d.name, d.stat().st_mtime_ns, doc_ns))
+        return tuple(items)
+    except Exception:
+        return None
+
+
+def _build_skills_summary(skills_root: Path, scope_name: str, visibility_scope: str) -> str:
     found_skills_blocks = []
     for skill_dir in sorted(skills_root.iterdir()):
         if skill_dir.is_dir():
