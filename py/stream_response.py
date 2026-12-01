@@ -33,6 +33,7 @@ from py.model_params import effective_main_params, effective_role_params
 from py.msg_utils import _extract_text_content, content_append, accumulate_usage, usage_control_frame  # S309b
 from py.task_anchor import anchor_stream_in  # S307：任务锚点（df2f8248 续跑头部残缺修复）
 from py import agent_loop_guard as _loop_guard  # S309：工具重复调用熔断
+from py import stream_gen_helpers as _gen_helpers  # S356b：装配/帧构造 helper（本体留编排余量）
 from py.prompt_builders import _inject_screen_context
 from py.srv_ref import srv as _srv
 from py.stream_engine import (_append_loopcap_hint, _drs_round_cap,
@@ -95,36 +96,13 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
         _st["_sid336"], _st["_conv336"] = [(_st["_entry"] or {}).get(k) for k in ("id", "_conv336")]  # S336: 接管自查坐标
         usage_info = _usage_acc = _hold_abort = None  # S309b：_usage_acc 跨轮累计（RA-11 每轮擦 usage_info，acc 只进不出）；S317：_hold_abort=审批/ask 挂起收尾
         _ctx_peak = 0
-        extra = {}
-        reasoner_extra = {}
-        # S206：每模型推理参数（卡片覆盖 > 角色默认；请求级仍由 request.* 优先）
-        _eff_main = effective_main_params(settings)
-        _eff_reasoner = effective_role_params(settings, settings.get('reasoner') or {})
-        if chat_vendor == 'OpenAI':
-            extra['max_completion_tokens'] = request.max_tokens or _eff_main.get('max_tokens')
-        else:
-            extra['max_tokens'] = request.max_tokens or _eff_main.get('max_tokens')
-        if settings.get('enableOmniTTS',False) and not request.is_sub_agent:
-            extra['modalities'] = ["text", "audio"]
-            extra['audio'] ={"voice": settings.get('omniVoice',"Cherry"), "format": "wav"}
-        if reasoner_vendor == 'OpenAI':
-            reasoner_extra['max_completion_tokens'] = _eff_reasoner.get('max_tokens') or settings['reasoner']['max_tokens']
-        else:
-            reasoner_extra['max_tokens'] = _eff_reasoner.get('max_tokens') or settings['reasoner']['max_tokens']
-        if request.reasoning_effort or _eff_main.get('reasoning_effort'):
-            extra['reasoning_effort'] = request.reasoning_effort or _eff_main.get('reasoning_effort')
-        if _eff_reasoner.get('reasoning_effort') is not None:
-            reasoner_extra['reasoning_effort'] = _eff_reasoner.get('reasoning_effort')
-        # S160 L0a：本地推理引擎软压制（eosGuard.enabled 且 base_url 为回环时生效）
-        apply_eos_guard(reasoner_extra, settings, str(getattr(reasoner_client, "base_url", "") or ""))
+        # S356b：采样/输出参数组装抽 _gen_helpers（eff_main 留在本地供采样判断）
+        extra, reasoner_extra, _eff_main = _gen_helpers.build_stream_extras(
+            request, settings, chat_vendor, reasoner_vendor, reasoner_client)
         # 处理传入的异步工具ID查询
         async for _c in _stream_async_tools(request, async_tools_id):
             yield _c
-        kb_list = []
-        if settings["knowledgeBases"]:
-            for kb in settings["knowledgeBases"]:
-                if kb["enabled"] and kb["processingStatus"] == "completed":
-                    kb_list.append({"kb_id":kb["id"],"name": kb["name"],"introduction":kb["introduction"]})
+        kb_list = _gen_helpers.collect_enabled_kbs(settings)
         async for _c in _stream_kb_before(request, settings, user_prompt, kb_list):
             yield _c
         if settings["KBSettings"]["when"] == "after_thinking" or settings["KBSettings"]["when"] == "both":
@@ -139,19 +117,8 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             tools.append(kb_tool)
 
         # ==================== 获取权限模式 ====================
-        cli_settings = settings.get("CLISettings", {})
-        engine = cli_settings.get("engine", "")
-                
-        # 根据环境类型获取权限模式
-        if engine == "local":
-            env_settings = settings.get("localEnvSettings", {})
-        elif engine == "ds":
-            env_settings = settings.get("dsSettings", {})
-        elif engine == "wsl":
-            env_settings = settings.get("wslSettings", {})
-        else:
-            env_settings = settings.get("acpSettings", {})
-
+        # S356b：原 engine→env_settings 四分支选择块为死代码（值从未使用，模式判定
+        # 早已委托 cli_permission_mode_for）——删除
         permission_mode = _srv().cli_permission_mode_for(settings)
         if permission_mode == "cowork" and settings['CLISettings']['enabled'] and not request.is_sub_agent:
             tools = []
@@ -192,12 +159,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
         if _compact_event_payload:
             yield f"data: {json.dumps(_compact_event_payload, ensure_ascii=False)}\n\n"
         msg = await images_add_in_messages(request.messages, images,settings)
-        if request.top_p != 1 or _eff_main.get('top_p') != 1:
-            extra['top_p'] = request.top_p or _eff_main.get('top_p')
-
-        if _eff_main.get('temperature') != 1:
-            extra['temperature'] = _eff_main.get('temperature')
-
+        _gen_helpers.apply_sampling_params(extra, request, _eff_main)  # S356b：两处注入合一
         if tools:
             extra['tools'] = tools
 
@@ -315,11 +277,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
                 images = await _stream_regrab(request, settings, results, images, fastapi_base_url)
             images = await _maybe_inject_browser_vision(request, settings, images, fastapi_base_url)  # S228：浏览器截图直注主模型
             msg = await images_add_in_messages(request.messages, images, settings)
-            if request.top_p != 1 or _eff_main.get('top_p') != 1:
-                extra['top_p'] = request.top_p or _eff_main.get('top_p')
-
-            if _eff_main.get('temperature') != 1:
-                extra['temperature'] = _eff_main.get('temperature')
+            _gen_helpers.apply_sampling_params(extra, request, _eff_main)
 
             async for _c in _stream_second_round(_st, client, model, msg, extra, extra_params, settings, request, tools, force_no_tools, usage_info, _ctx_peak, in_reasoning, content_buffer, reasoning_buffer, open_tag, close_tag):
                 yield _c
@@ -359,19 +317,8 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
         return
     except Exception as e:
         logger.error(f"[StreamError] {type(e).__name__}: {e} | msgs={len(request.messages)}", exc_info=True)
-        # 捕获异常并返回结构化错误信息
-        error_chunk = {
-            "choices": [{
-                "delta": {
-                    "tool_content": {
-                        "title": "❎ Error", # 统一标题
-                        "content": str(e) + retry_suffix(e),   # 错误详情（S207：自动重试标注）
-                        "type": "error"      # 标记类型，方便前端切换样式
-                    }
-                }
-            }]
-        }
-        yield f"data: {json.dumps(error_chunk)}\n\n"
+        # 捕获异常并返回结构化错误信息（S356b：帧构造抽 _gen_helpers.error_frame）
+        yield _gen_helpers.error_frame(e)
         yield "data: [DONE]\n\n"  # 确保最终结束
         return
     finally:

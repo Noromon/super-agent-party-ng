@@ -77,10 +77,11 @@ class TestServerWiring:
 
     def test_env_settings_wsl_branches(self):
         # plan 硬拦 + 审批门 + tools_change + cli_permission_mode_for(S153 起委托
-        # py/path_scope.permission_mode_for) + stream = 5 处（跨文件合计）
+        # py/path_scope.permission_mode_for) = 4 处（跨文件合计）；S356b 删 stream
+        # 侧 engine→env_settings 死分支（赋值后从未读取，第 5 处实为死码）
         total = self.src.count('settings.get("wslSettings", {})')
         total += _read("py/path_scope.py").count('get("wslSettings", {})')
-        assert total >= 5
+        assert total >= 4
 
     def test_toolkit_registered(self):
         assert '"get_wsl_tools_for_permission": get_wsl_tools_for_permission,' in self.src

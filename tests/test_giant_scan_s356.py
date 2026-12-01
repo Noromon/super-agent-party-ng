@@ -16,11 +16,11 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 # (相对路径, 函数名) -> 冻结行数（S356 扫描实测；只准缩不准涨）
-# S356b 已拆：media.text_to_speech 527 → py/routers/tts_engines.py 按引擎分支；
-# execute_approved_tool 325 本地副本表删除直连主表（S330 双表漂移事故根源清除）
+# S356b 已拆：media.text_to_speech 527 → tts_engines 分支；execute_approved_tool
+# 325 删副本直连主表；_chat_endpoint_impl 299 → chat_endpoint_helpers；
+# stream_generator 315 → 261（stream_gen_helpers + 死码清除）——均已离开表
 FROZEN = {
     ("py/feishu_bot_manager.py", "handle_message"): 321,     # bot 模板管线（S356 后）
-    ("py/stream_response.py", "stream_generator"): 315,      # 引擎域（m3 同盯）
     ("py/stream_engine.py", "_stream_tool_round"): 300,      # 引擎域（m3 同盯）
     ("server.py", "lifespan"): 321,                          # 启动装配（m3 同盯）
 }
