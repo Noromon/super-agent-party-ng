@@ -113,24 +113,22 @@ def normalize_path(raw, cwd=None) -> dict:
 
 
 def _finalize(p, cwd) -> dict:
-    # 相对串以工作区为基准优先（'.'/'sub' 等相对语义=cc_path，而非服务器进程 cwd）
-    cands = []
-    if cwd and not (os.path.isabs(p) or _DRIVE_RE.match(p)):
-        cands.append(os.path.join(cwd, p))
-    cands.append(p)
-    for c in cands:
-        try:
-            if os.path.exists(c):
-                return {"kind": "path",
-                        "resolved": os.path.normpath(os.path.abspath(c)), "exists": True}
-        except Exception:
-            pass
-    prim = cands[0] if cwd and len(cands) > 1 else p
+    # S351: 相对串一律以工作区为基准解析（与 resolve_strict_path 的 base/sub 同基准）。
+    # 旧逻辑"取第一个存在的候选"会让进程目录（后端安装目录）里的同名文件劫持
+    # 工作区新建文件的判定——审批目标误指 app 目录、"总是允许"错授 app 全盘
+    # （README.md 事故：区外弹窗指向从未被写的 app\README.md）。
+    # cwd 缺失时才退回进程 cwd 解析（保持旧行为）。
+    rel = bool(cwd) and not (os.path.isabs(p) or _DRIVE_RE.match(p))
+    prim = os.path.join(cwd, p) if rel else p
+    try:
+        exists = os.path.exists(prim)
+    except Exception:
+        exists = False
     try:
         resolved = os.path.normpath(os.path.abspath(prim))
     except Exception:
         resolved = str(prim)
-    return {"kind": "path", "resolved": resolved, "exists": False}
+    return {"kind": "path", "resolved": resolved, "exists": exists}
 
 
 # ==================== GRANTS（执行期授权注入） ====================
@@ -256,9 +254,13 @@ def evaluate(tool_name: str, tool_params: dict, settings: dict):
     if not pending:
         return Decision(grants=tuple(dict.fromkeys(path_norm(d) for d in dirs)))
     from py.tool_dispatch import _approval_payload
+    # S351: 卡面直接展示解析后的绝对目标（相对路径只显裸文件名易误导，用户无从
+    # 判断弹卡的是哪个盘上的哪个文件）
+    _targets = "、".join(str(e["resolved"])[:200] for e in need)[:420]
     return Decision(payload=_approval_payload(tool_name, tool_params, mode, cwd,
                                               scope="local-path",
-                                              reason="workspace-external-or-raw-disk-read"))
+                                              reason="workspace-external-or-raw-disk-read -> "
+                                                     + _targets))
 
 
 def approved_call_grants(tool_name: str, tool_params: dict, cwd: str) -> tuple:
