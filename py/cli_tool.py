@@ -770,7 +770,8 @@ print(json.dumps(filtered))
 '''
         output = await _exec_docker_cmd_simple(real_cwd, ["python3", "-c", python_script])
         files = json.loads(output)
-        if not files: return "[Info] No files matched this pattern. Not an error: try a broader pattern (e.g. '**/*.py'); dot-directories are excluded by default."
+        if not files:
+            return "[Info] No files matched this pattern. Not an error: try a broader pattern (e.g. '**/*.py'); dot-directories are excluded by default."
         
         lines = [f"[{len(files)} files matched]"]
         for f in files[:50]:
@@ -1567,7 +1568,9 @@ async def list_files_tool_local(path: str = ".", show_all: bool = True) -> str:
             summary += f" (Showing first {MAX_ITEMS})"
             result_lines.append(f"... {len(entries) - MAX_ITEMS} more items")
         
-        return f"{summary} in {path}:\n" + "\n".join(result_lines) if result_lines else "This directory has 0 entries. Note: this listing is NOT recursive - files in subfolders are not shown. Use the glob tool (**/*) to confirm before concluding the area is empty."
+        if result_lines:
+            return f"{summary} in {path}:\n" + "\n".join(result_lines)
+        return "This directory has 0 entries. Note: this listing is NOT recursive - files in subfolders are not shown. Use the glob tool (**/*) to confirm before concluding the area is empty."
 
     except Exception as e:
         return f"[Error] List failed: {str(e)}"
@@ -2449,7 +2452,10 @@ async def read_skill_tool_logic(cwd: str, skill_id: str, is_docker: bool = True)
     """
     skill_rel_path = f".agent/skills/{skill_id}"
     skill_label = skill_rel_path
-    workspace_skill_path = f"/workspace/.agent/skills/{skill_id}" if is_docker else str(Path(cwd) / ".agent" / "skills" / skill_id)
+    if is_docker:
+        workspace_skill_path = f"/workspace/.agent/skills/{skill_id}"
+    else:
+        workspace_skill_path = str(Path(cwd) / ".agent" / "skills" / skill_id)
 
     # ----- 复制逻辑：工作区缺失时，从全局复制 -----
     if is_docker:

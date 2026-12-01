@@ -499,8 +499,11 @@ async def images_add_in_messages(request_messages: List[Dict], images: List[Dict
                                     messages[index]['content'],
                                     f"\n\nsystem: 用户发送的{media_name}(哈希值：{file_hash})信息如下：\n\n{f.read()}\n\n")
                         else:
-                            # 根据输入类型调整提示词
-                            prompt_text = "请仔细描述这段视频中的内容，包含视频中发生的事件、场景变化、人物动作以及关键细节等信息。" if media_key == "video_url" else "请仔细描述图片中的内容，包含图片中可能存在的文字、数字、颜色、形状、大小、位置、人物、物体、场景等信息。"
+                            # 根据输入类型调整提示词（S356c：长三元展开）
+                            if media_key == "video_url":
+                                prompt_text = "请仔细描述这段视频中的内容，包含视频中发生的事件、场景变化、人物动作以及关键细节等信息。"
+                            else:
+                                prompt_text = "请仔细描述图片中的内容，包含图片中可能存在的文字、数字、颜色、形状、大小、位置、人物、物体、场景等信息。"
                             
                             media_content =[
                                 {"type": "text", "text": prompt_text},

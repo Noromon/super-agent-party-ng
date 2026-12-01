@@ -120,7 +120,9 @@ async def searxng(query,categories="general"):
                 
                 link = link_elem['href'] if link_elem and link_elem.get('href') else 'No link'
                 
-                snippet = result.find('p', class_='content').get_text() if result.find('p', class_='content') else 'No snippet'
+                # S356c：单次 find（原三元两侧各 find 一次=重复解析）
+                snippet_elem = result.find('p', class_='content')
+                snippet = snippet_elem.get_text() if snippet_elem else 'No snippet'
                 
                 results.append({
                     'title': title,
