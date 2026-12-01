@@ -969,3 +969,26 @@ def _append_browser_rules(request, settings):
         content_append(request.messages, 'system', _BROWSER_RULES_BLOCK)
     except Exception as e:
         logging.getLogger("app").info(f"[BrowserRules] 注入失败: {e}")
+
+
+async def _append_mcp_instructions(request):
+    """S358b：MCP server 自述 instructions 注入（spec initialize 字段，此前零消费）。
+
+    对齐 opencode：server 声明的使用规约进 system 静态区（仅重连时变化，
+    prefix-cache 友好）；无 instructions 的 server 零变化。按 server 名排序
+    保证装配顺序稳定；MCP 故障不伤主流程（逐个吞异常，同既有 MCP 容错）。"""
+    try:
+        from py.srv_ref import srv as _srv
+        app_state = getattr(_srv(), "app_state", None)
+        clients = dict(getattr(app_state, "mcp_client_list", None) or {})
+    except Exception:
+        return
+    for name in sorted(clients):
+        try:
+            ins = await clients[name].get_instructions()
+        except Exception as e:
+            logger.info(f"[MCP] {name} instructions 读取失败: {e}")
+            continue
+        if ins:
+            content_append(request.messages, "system",
+                         f"\n\n# MCP 服务「{name}」使用说明\n{ins}\n")

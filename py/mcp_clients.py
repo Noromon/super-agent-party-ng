@@ -40,6 +40,9 @@ class ConnectionManager:
     def __init__(self) -> None:
         self.session: Optional[ClientSession] = None
         self.tools: list[str] = []
+        # S358b: MCP spec 的 initialize.instructions（server 自述使用规约），
+        # 截断防病态超大值；注入见 prompt_builders._append_mcp_instructions。
+        self.instructions: str = ""
 
     @asynccontextmanager
     async def connect(self, config: dict) -> AsyncIterator["ConnectionManager"]:
@@ -88,7 +91,10 @@ class ConnectionManager:
                         raise RuntimeError(f"SSE initial handshake failed: {e}") from e
             # 2. 建立会话
             self.session = await stack.enter_async_context(ClientSession(read, write))
-            await self.session.initialize()
+            _init = await self.session.initialize()
+            self.instructions = str(getattr(_init, "instructions", "") or "").strip()[:4000]
+            if self.instructions:
+                logging.info("MCP server instructions captured: %d chars", len(self.instructions))
             self.tools = [t.name for t in (await self.session.list_tools()).tools]
             logging.info("Connected to MCP server. Tools: %s", self.tools)
 
@@ -159,6 +165,13 @@ class McpClient:
                 await asyncio.sleep(5)
 
     # ---------- 外部 API ----------
+    async def get_instructions(self) -> str:
+        """S358b: server 自述 instructions（initialize 捕获）；断连=空串。"""
+        async with self._lock:
+            if not self._conn:
+                return ""
+            return getattr(self._conn, "instructions", "") or ""
+
     async def get_openai_functions(self,disable_tools=[]):
         async with self._lock:
             if not self._conn or not self._conn.session:

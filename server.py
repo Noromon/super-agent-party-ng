@@ -1218,7 +1218,8 @@ from py.prompt_builders import (read_todos_local, read_agents_md, get_system_con
                               _append_agents_md, _append_project_skills, _resolve_agent_name,
                               _append_tts_voice_prompts, _append_avatar_prompts, _append_tha_prompt,
                               _append_affection_prompt, _append_a2ui_prompt, _inject_screen_context,
-                              _inject_task_checkpoint, _append_browser_rules)  # S300：提示词装配域逐字搬移 / S319：浏览器先验规矩
+                              _inject_task_checkpoint, _append_browser_rules,
+                              _append_mcp_instructions)  # S300：提示词装配域逐字搬移 / S319：浏览器先验规矩 / S358b：MCP instructions
 
 async def tools_change_messages(request: ChatRequest, settings: dict):
     # S194：web 主对话答案拦截——本会话有挂起提问卡时，本条消息即答案，
@@ -1373,6 +1374,7 @@ async def tools_change_messages(request: ChatRequest, settings: dict):
     # ==================== 好感度系统注入结束 ====================
 
     _append_a2ui_prompt(request)
+    await _append_mcp_instructions(request)  # S358b：MCP server 自述规约进 system（无则零变化）
     _append_browser_rules(request, settings)  # S319：内置浏览器「接口优先」先验规矩（stream/complete 汇流单点，每轮一次）
     # S323(A)：宿主 API base + 已装扩展摘要——根治「拿 Electron UI 口当 API 口→404→
     # 误诊框架没挂载」与「扩展对 agent 完全不可见」。失败静默跳过，不断主流程。
