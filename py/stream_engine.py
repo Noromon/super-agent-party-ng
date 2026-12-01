@@ -453,20 +453,30 @@ async def _stream_first_round_with_recovery(_st, client, model, msg, extra, extr
                 yield _c
             return
         except Exception as _lr_e:
-            # S336：跨窗 500=确定性语义错，强制 L2 压缩后就地换 msg 重发一次
-            #（链根因②：overflow 被当瞬断重试→同体副本连环挤爆 KV）
-            if (_engine_gate.is_context_overflow(_lr_e) and not _st.get("_ctx336")
-                    and not _st_cancelled(_st)):
-                _st["_ctx336"] = True
-                _new336 = await _engine_gate.force_compact(msg, settings, client, model,
-                                                           extra_params)
+            # S336/S357b 跨窗三档阶梯：①强制 L2 摘要后重发 ②L2 失败/再溢出→
+            # 尾窗硬裁后重发 ③仍溢出=照旧 raise（错误帧终止）。overflow 是确定性
+            # 语义错，禁入瞬断重试（链根因②：同体副本连环挤爆 KV）
+            if (_engine_gate.is_context_overflow(_lr_e)
+                    and _st.get("_ctx336_stage", 0) < 2 and not _st_cancelled(_st)):
+                _st["_ctx336_stage"] = _st.get("_ctx336_stage", 0) + 1
+                _new336 = None
+                if _st["_ctx336_stage"] == 1:
+                    _new336 = await _engine_gate.force_compact(msg, settings, client, model,
+                                                               extra_params)
+                if not _new336:
+                    _new336 = _engine_gate.tail_trim_overflow(msg, settings)
                 if _new336:
                     msg[:] = _new336
                     yield stream_reset_chunk(0)
                     continue
-            if (_lr_attempt >= _lr_max or _st_cancelled(_st)
+            _rec336 = _st.get("_lr_rec", 0)  # S357c：跨轮恢复累计≥3 弃链（长链环境已漂移，续跑低质）
+            if (_lr_attempt >= _lr_max or _rec336 >= 3 or _st_cancelled(_st)
                     or not is_transient_transport_error(_lr_e)):
+                if _rec336 >= 3 and not _st_cancelled(_st) and is_transient_transport_error(_lr_e):
+                    logging.getLogger("app").warning(
+                        "[LLMRetry] 跨轮瞬断恢复已累计 %d 次——链路不稳，弃链终止", _rec336)
                 raise llm_attach(_lr_e, _lr_attempt) from None
+            _st["_lr_rec"] = _rec336 + 1
             _lr_partial = _lr_delivered or bool(tool_calls)
             logging.getLogger("app").warning(
                 "[LLMRetry] 主流首轮瞬断重试 %d/%d: %s",
@@ -559,9 +569,14 @@ async def _stream_second_round(_st, client, model, msg, extra, extra_params, set
                 _lr_attempt += 1
                 await llm_backoff(0, _lr_attempt, cancelled=lambda: _st_cancelled(_st))
                 continue
-            if (_lr_attempt >= _lr_max or _st_cancelled(_st)
+            _rec336 = _st.get("_lr_rec", 0)  # S357c：跨轮恢复累计≥3 弃链
+            if (_lr_attempt >= _lr_max or _rec336 >= 3 or _st_cancelled(_st)
                     or not is_transient_transport_error(_lr_e)):
+                if _rec336 >= 3 and not _st_cancelled(_st) and is_transient_transport_error(_lr_e):
+                    logging.getLogger("app").warning(
+                        "[LLMRetry] 跨轮瞬断恢复已累计 %d 次——链路不稳，弃链终止", _rec336)
                 raise llm_attach(_lr_e, _lr_attempt) from None
+            _st["_lr_rec"] = _rec336 + 1
             _lr_partial = _lr_delivered or bool(tool_calls)
             logging.getLogger("app").warning(
                 "[LLMRetry] 工具轮瞬断重试 %d/%d: %s",

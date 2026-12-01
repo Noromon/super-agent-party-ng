@@ -324,3 +324,34 @@ async def force_compact(messages, settings, client, model, extra_params=None):
     except Exception as e:
         logger.warning("[S336] 跨窗自救援压缩失败（放弃救援）: %r", e)
         return None
+
+
+def tail_trim_overflow(messages, settings):
+    """S357b 跨窗第二档：L2 压缩失败/无效后的硬裁——保 system、从最旧
+    非 system 起丢至 est 落回水位（上限 35%，防无限裁）。摘要丢失可接受：
+    好于整链 500 死。本地 est 已合规仍被服务端判超时（窗口/token 口径差）
+    时按 15% 保守试裁。无可裁返回 None（第三档=调用方终止报错）。"""
+    from py.context_manager import estimate_tokens_calibrated, get_context_settings
+    cm = get_context_settings(settings)
+    budget = int(cm["context_window"] * cm["compact_ratio"])
+    dropable = [i for i, m in enumerate(messages) if m.get("role") != "system"]
+    if len(dropable) <= 4:
+        return None
+    est0 = estimate_tokens_calibrated(messages, None)
+    dropped = set()
+    est = est0
+    cap = max(1, int(len(dropable) * 0.35))
+    for i in dropable:
+        if est <= budget or len(dropped) >= cap:
+            break
+        dropped.add(i)
+        est = estimate_tokens_calibrated(
+            [m for j, m in enumerate(messages) if j not in dropped], None)
+    if not dropped:
+        dropped.update(dropable[:max(1, int(len(dropable) * 0.15))])
+        est = estimate_tokens_calibrated(
+            [m for j, m in enumerate(messages) if j not in dropped], None)
+    out = [m for j, m in enumerate(messages) if j not in dropped]
+    logger.warning("[S357b] 跨窗第二档：尾窗硬裁 %d 条（est %d→%d，水位 %d）",
+                   len(dropped), est0, est, budget)
+    return out

@@ -73,8 +73,15 @@ def build_notice(record: dict, lang: str = "zh") -> str:
 
 
 def denied_text(tool_name: str, note: str = "") -> str:
-    extra = f"（批语：{note}）" if note else ""
-    return f"用户拒绝执行工具 '{tool_name}'。请不要再重试该操作，改用其他方式或与用户确认。{extra}"
+    """S357a（对齐 opencode reject 语义）：无留言=任务级硬停；有留言=按批语调整。
+
+    旧文案"改用其他方式"实际纵容模型换工具绕行（审批风暴/刷屏同族）——
+    拒绝即停手，由用户决定下一步。"""
+    if note:
+        return (f"用户拒绝执行工具 '{tool_name}'，并留下批语：{note}。"
+                "请按批语意图调整方案；不要原样重试该调用。")
+    return (f"用户拒绝执行工具 '{tool_name}'（无留言）——当前任务视为已停止："
+            "不要重试、不要改用其他工具绕行；用一句话向用户说明情况，等待进一步指示。")
 
 
 def timeout_text(tool_name: str) -> str:

@@ -899,7 +899,9 @@ Object.assign(vue_methods, {
         try {
             let resultText = "";
             if (action === 'deny') {
-                resultText = `User denied the execution of tool '${toolName}'.`;
+                // S357a（对齐 opencode reject 语义）：Web 拒绝无留言=任务级硬停，
+                // 模型不得重试/换工具绕行（旧文案只说 denied，模型常自行继续）
+                resultText = `用户拒绝执行工具 '${toolName}'（无留言）——当前任务视为已停止：不要重试、不要改用其他工具绕行；用一句话向用户说明情况，等待进一步指示。`;
             } else {
                 resultText = await this.executeToolBackend(toolName, data.tool_params, action, data._stream_id);
 

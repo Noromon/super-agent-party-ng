@@ -108,7 +108,7 @@ def _pb_funcs():
 FILE_LINE_BUDGETS = {
         "server.py": 3103,  # S356b3: _chat_endpoint_impl 决策 helper 外置净 -90（S337/S336: 台账装载/防幽灵接管）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
-    "py/stream_engine.py": 1769,   # S336: +接管自查×2/跨窗压缩自救援（1745→1764）
+    "py/stream_engine.py": 1784,   # S336: +接管自查×2/跨窗压缩自救援（1745→1764）；S357: +跨窗三档阶梯/恢复链刹车（1769→1784）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1549,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
     "py/complete_engine.py": 1010,
