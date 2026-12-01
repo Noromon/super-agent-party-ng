@@ -13,6 +13,7 @@ from py.context_builder import sanitize_tool_chains, sanitize_tool_chains_logged
 from py import auth as sap_auth
 from py.defaults import DEFAULT_SERVER_PORT, GSV_TTS_URL
 from py.guard import load_safety_words, check_content_safety
+from py import chat_endpoint_helpers as _ceh  # S356b：chat 端点决策 helper（fast 判定/hold 流/agent 查找）
 from py.llm_recovery import (  # S207：瞬断故障恢复
     is_transient_transport_error, llm_retry_cfg, acreate,
     backoff_sleep as llm_backoff, stream_retry_chunk, stream_reset_chunk,
@@ -1837,15 +1838,7 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
         _ij_rep = await _interject.im_intercept(request)  # S346: async（停止指令兜底需取消流）
         if _ij_rep is not None:
             if getattr(request, "stream", False):
-                async def _ij_hold_stream():
-                    _c = {"id": "agentParty", "object": "chat.completion.chunk",
-                          "created": int(time.time()), "model": _ij_rep["model"],
-                          "choices": [{"index": 0, "finish_reason": None,
-                                       "delta": {"role": "assistant",
-                                                 "content": _ij_rep["choices"][0]["message"]["content"]}}]}
-                    yield f"data: {json.dumps(_c, ensure_ascii=False)}\n\n"
-                    yield "data: [DONE]\n\n"
-                return StreamingResponse(_ij_hold_stream(), media_type="text/event-stream")
+                return _ceh.hold_reply_stream(_ij_rep)
             return JSONResponse(content=_ij_rep)
     _s336_takeover(request)  # S336: 新消息=唯一接管时刻（僵尸路径不经此=无接管资格，只有自查退场义务）
     # S172：尾部=未批复审批 → 静止态直接回执，不进模型（掐灭审批未决期间的自动重放风暴）
@@ -1853,14 +1846,7 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
     if _ap_tail is not None:
         _rep = _pending_approval_reply_dict(_ap_tail, request.model)
         if getattr(request, "stream", False):
-            async def _ap_hold_stream():
-                _c = {"id": "agentParty", "object": "chat.completion.chunk", "created": int(time.time()),
-                      "model": _rep["model"],
-                      "choices": [{"index": 0, "finish_reason": None,
-                                   "delta": {"role": "assistant", "content": _rep["choices"][0]["message"]["content"]}}]}
-                yield f"data: {json.dumps(_c, ensure_ascii=False)}\n\n"
-                yield "data: [DONE]\n\n"
-            return StreamingResponse(_ap_hold_stream(), media_type="text/event-stream")
+            return _ceh.hold_reply_stream(_rep)
         return JSONResponse(content=_rep)
     # 【注意】引入全局 fast_client
     global client, reasoner_client, fast_client, settings
@@ -1883,9 +1869,9 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
     async_tools_id = request.asyncToolsID or None
     if model != 'super-model':
         _agents_map = (settings or {}).get('agents') or {}
-        if model not in _agents_map and not any((a or {}).get('name') == model for a in _agents_map.values()):
+        if _ceh.find_agent(_agents_map, model) is None:
             _fresh_agents = (await load_settings()).get('agents') or {}
-            if model not in _fresh_agents and not any((a or {}).get('name') == model for a in _fresh_agents.values()):
+            if _ceh.find_agent(_fresh_agents, model) is None:
                 logging.getLogger("app").info(f"[Chat] 警告: Agent '{model}' 不存在于 agents 配置（共 {len(_fresh_agents)} 个），自动回落 super-model")
                 model = 'super-model'
                 request.model = 'super-model'
@@ -1896,13 +1882,8 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
         
         # S120(上游 guard 族)：内容安全——入站全量文本 403 拦截
         if current_settings.get("systemSettings", {}).get("contentSafety", False):
-            all_text = ""
-            for msg in request.messages:
-                content = msg.get("content", "")
-                if isinstance(content, str):
-                    all_text += " " + content
-                elif isinstance(content, list):
-                    all_text += " " + " ".join(item.get("text", "") for item in content if isinstance(item, dict) and item.get("type") == "text")
+            all_text = " " + " ".join(
+                _extract_text_content(m.get("content", "")) for m in request.messages)
             is_safe, matched = await check_content_safety(all_text)
             if not is_safe:
                 logging.getLogger("app").warning(f"[content_safety] input blocked words: {matched}")
@@ -1920,43 +1901,8 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
         
         if current_settings['fast']['enabled'] and not request.is_sub_agent:
             fast_cfg = current_settings['fast']
-            use_fast_model = False
-            
-            if fast_cfg.get('triggerMode') == 'always':
-                use_fast_model = True
-            elif fast_cfg.get('triggerMode') == 'conditional':
-                last_user_text = ""
-                has_image = False
-                for msg in reversed(request.messages):
-                    if msg.get('role') == 'user':
-                        content = msg.get('content')
-                        if isinstance(content, str):
-                            last_user_text = content
-                        elif isinstance(content, list):
-                            texts = []
-                            for item in content:
-                                if item.get('type') == 'text':
-                                    texts.append(item.get('text', ''))
-                                elif item.get('type') == 'image_url':
-                                    has_image = True
-                            last_user_text = "".join(texts)
-                        break
-                
-                has_files = bool(request.fileLinks) 
-                condition_pass = True
-                
-                max_len = fast_cfg.get('conditionMaxLen', 0)
-                if max_len > 0 and len(last_user_text) > max_len:
-                    condition_pass = False
-                if condition_pass and fast_cfg.get('conditionNoNewline', False):
-                    if '\n' in last_user_text:
-                        condition_pass = False
-                if condition_pass and fast_cfg.get('conditionNoFiles', True):
-                    if has_image or has_files:
-                        condition_pass = False
-                        
-                if condition_pass:
-                    use_fast_model = True
+            # S356b：触发判定抽 _ceh.fast_model_active（与 agent 分支原为两份复制）
+            use_fast_model = _ceh.fast_model_active(fast_cfg, request.messages, bool(request.fileLinks))
 
             if use_fast_model:
                 exclude_keys = ['enabled', 'triggerMode', 'conditionMaxLen', 'conditionNoNewline', 'conditionNoFiles']
@@ -2038,12 +1984,7 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
         # 所以它天生就不会产生你主模型遇到的“全局污染”问题，这里的代码可以基本保留原样)
         
         current_settings = await load_settings()
-        agentSettings = current_settings['agents'].get(model, {})
-        if not agentSettings:
-            for agentId , agentConfig in current_settings['agents'].items():
-                if current_settings['agents'][agentId]['name'] == model:
-                    agentSettings = current_settings['agents'][agentId]
-                    break
+        agentSettings = _ceh.find_agent(current_settings.get('agents'), model) or {}
         if not agentSettings:
             logging.getLogger("app").info(f"[Chat] 404: Agent '{model}' not found in settings['agents']")
             return JSONResponse(status_code=404, content={"error": {"message": f"Agent {model} not found", "type": "not_found", "code": 404}})
@@ -2057,39 +1998,8 @@ async def _chat_endpoint_impl(request: ChatRequest, fastapi_request: Request):
         
         if agent_settings['fast']['enabled'] and not request.is_sub_agent:
             fast_cfg = agent_settings['fast']
-            use_fast_model = False
-            
-            if fast_cfg.get('triggerMode') == 'always':
-                use_fast_model = True
-            elif fast_cfg.get('triggerMode') == 'conditional':
-                last_user_text = ""
-                has_image = False
-                for msg in reversed(request.messages):
-                    if msg.get('role') == 'user':
-                        content = msg.get('content')
-                        if isinstance(content, str):
-                            last_user_text = content
-                        elif isinstance(content, list):
-                            texts = []
-                            for item in content:
-                                if item.get('type') == 'text':
-                                    texts.append(item.get('text', ''))
-                                elif item.get('type') == 'image_url':
-                                    has_image = True
-                            last_user_text = "".join(texts)
-                        break
-                
-                has_files = bool(request.fileLinks)
-                condition_pass = True
-                max_len = fast_cfg.get('conditionMaxLen', 0)
-                if max_len > 0 and len(last_user_text) > max_len: condition_pass = False
-                if condition_pass and fast_cfg.get('conditionNoNewline', False):
-                    if '\n' in last_user_text: condition_pass = False
-                if condition_pass and fast_cfg.get('conditionNoFiles', True):
-                    if has_image or has_files: condition_pass = False
-                        
-                if condition_pass:
-                    use_fast_model = True
+            # S356b：触发判定与主模型分支共用 _ceh.fast_model_active
+            use_fast_model = _ceh.fast_model_active(fast_cfg, request.messages, bool(request.fileLinks))
 
             if use_fast_model:
                 exclude_keys = ['enabled', 'triggerMode', 'conditionMaxLen', 'conditionNoNewline', 'conditionNoFiles']

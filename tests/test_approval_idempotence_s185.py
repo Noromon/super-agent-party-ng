@@ -67,7 +67,7 @@ class TestCompleteEntryApprovalGuard:
 
     def test_stream_guard_intact(self):
         assert "_ap_tail = pending_approval_at_tail(request.messages)" in SERVER
-        assert "_ap_hold_stream" in SERVER
+        assert "_ceh.hold_reply_stream(_rep)" in SERVER  # S356b：hold 流抽 chat_endpoint_helpers
 
 
 class TestCancelAllEndpoint:
