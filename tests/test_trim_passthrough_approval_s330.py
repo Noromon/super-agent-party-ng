@@ -125,8 +125,11 @@ class TestOneShotGrant:
         tool = "start_extension_node_tool_local"
         ST.set_current_im_ctx("xmpp", "peerS330")
         assert TH._sensitive_approval(tool, {"ext_id": "x"}, st) is not None
-        ST.grant_oneshot("xmpp", "peerS330", tool)
+        ST.grant_oneshot("xmpp", "peerS330", tool, {"ext_id": "x"})  # S350: grant 绑定本次靶子
         assert TH._sensitive_approval(tool, {"ext_id": "x"}, st) is None
+        ST.grant_consume_if_marked()  # 模拟 dispatch 收账（S350 单次收回）
+        # S350: 同工具换靶（换 ext_id）= 新调用，重新送审
+        assert TH._sensitive_approval(tool, {"ext_id": "y"}, st) is not None
         # grant 只覆盖该工具：同 peer 其他敏感工具照拦
         assert TH._sensitive_approval("shell_tool_local", {"command": "ls"}, st) is not None
 

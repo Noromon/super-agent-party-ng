@@ -436,7 +436,8 @@ def _sensitive_approval(tool_name, tool_params, settings):
         if not is_allowed:
             try:
                 from py.approval_store import grant_active
-                if grant_active(tool_name):
+                # S350：grant 严格匹配本次批准调用的靶子（换路径/换命令重新送审）
+                if grant_active(tool_name, tool_params, cwd or ""):
                     is_allowed = True
                     logging.getLogger("app").info(
                         f"[Permission] Tool '{tool_name}' allowed by one-shot grant.")
@@ -525,7 +526,18 @@ async def _invoke_tool_hook(tool_name: str, tool_call, params: dict):
         ret_out = "任务设置成功！"
     return ret_out
 
-async def dispatch_tool(tool_name: str, tool_params: dict, settings: dict) -> str | List | AsyncIterator[str] | None :
+async def dispatch_tool(tool_name: str, tool_params: dict, settings: dict):
+    """S350：薄壳——grant 放行的调用被本轮接管（dispatch 返回即已执行/已入队），
+    无论正常或异常返回都收回带标记的一次性 grant（单次批准语义：宁可让
+    模型对重试多弹一次卡，不让一次批复外溢到任何其它调用）。"""
+    from py.approval_store import grant_consume_if_marked
+    try:
+        return await _dispatch_tool_impl(tool_name, tool_params, settings)
+    finally:
+        grant_consume_if_marked()
+
+
+async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict) -> str | List | AsyncIterator[str] | None :
     logging.getLogger("app").debug(f"[dispatch] {tool_name} {str(tool_params)[:500]}")
 
     # S345：执行层白名单硬校验——声明侧过滤可被路径遗漏（日记夺舍事故），

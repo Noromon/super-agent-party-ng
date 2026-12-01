@@ -369,9 +369,37 @@ async def restore_pending() -> int:
 # ---------------------------------------------------------------- S330 one-shot
 
 
-_GRANTS: Dict[Tuple[str, str, str], float] = {}  # (platform, peer, tool) -> expiry
+_GRANTS: Dict[Tuple[str, str, str], Tuple[float, str]] = {}  # (platform, peer, tool) -> (expiry, 规范参数)
 _CUR_IM_CTX = contextvars.ContextVar("sap_im_ctx", default=None)  # (platform, peer)
+_GRANT_USED = contextvars.ContextVar("sap_grant_used", default=None)  # 本轮已消费 grant 的键（执行后收回）
 _GRANT_TTL = 90.0
+
+_GRANT_PATH_KEYS = ("path", "file_url", "image_url")
+
+
+def _canon_grant_params(tool_params, cwd=None) -> str:
+    """S350：grant 参数规范形——与审批卡展示的靶子严格一致。路径参数
+    （path/file_url/image_url/image_urls）相对 cwd 取绝对+normcase/normpath；
+    其余参数 sort_keys 紧凑序列化（无参工具退化为整参相等判定）。
+    fail-closed：任何规范化异常返回一次性随机值，永不与别的调用误配。"""
+    try:
+        import os as _os
+        params = dict(tool_params) if isinstance(tool_params, dict) else {}
+        def _np(v):
+            p = _os.path.expanduser(str(v).strip().strip("<>").strip("\"'"))
+            if cwd and not _os.path.isabs(p):
+                p = _os.path.join(cwd, p)
+            return _os.path.normcase(_os.path.normpath(_os.path.abspath(p)))
+        for k in list(params.keys()):
+            v = params.get(k)
+            if k in _GRANT_PATH_KEYS and isinstance(v, str) and v.strip():
+                params[k] = _np(v)
+            elif k == "image_urls" and isinstance(v, list):
+                params[k] = [_np(x) if isinstance(x, str) and x.strip() else x for x in v]
+        return json.dumps(params, sort_keys=True, ensure_ascii=False, default=str)
+    except Exception:
+        import uuid as _u
+        return "!once-" + _u.uuid4().hex
 
 
 def set_current_im_ctx(platform, peer_id):
@@ -385,21 +413,43 @@ def get_current_im_ctx():
     return _CUR_IM_CTX.get()
 
 
-def grant_oneshot(platform, peer_id, tool_name, ttl: float = _GRANT_TTL):
-    """approve 批复后同 (platform, peer, tool) 短期免弹窗（TTL 窗，见
-    grant_active）：模型批复后立刻重试同一工具不再二次送审（事故）。"""
-    _GRANTS[(platform or "", peer_id or "", tool_name)] = time.time() + ttl
+def grant_oneshot(platform, peer_id, tool_name, tool_params=None, cwd: str = "",
+                  ttl: float = _GRANT_TTL):
+    """S330→S350：批复后同 (platform, peer, tool) 短期免弹窗，但 grant 严格
+    绑定**本次批准调用的规范参数**（审批卡展示的那一个靶子）——换文件/换
+    命令一律重新送审；放行调用执行完毕由 grant_consume_if_marked 收回，
+    TTL 仅作未被重试 grant 的垃圾回收兜底。"""
+    _GRANTS[(platform or "", peer_id or "", tool_name)] = (
+        time.time() + ttl, _canon_grant_params(tool_params, cwd or None))
 
 
-def grant_active(tool_name) -> bool:
-    """S330: TTL 窗口内有效即 True（不弹出——同轮 precheck 与 dispatch 会
-    两次过审批门，pop 语义会造成第一道门吃掉 grant 第二道反而拦截）。
-    一次批复 = 同 peer 同工具 90s 短窗免弹窗（防的是批复后立刻重试双弹）。"""
+def grant_active(tool_name, tool_params=None, cwd: str = "") -> bool:
+    """S330/S350: 窗内且规范参数严格相等才 True。同轮 precheck 与 dispatch
+    两次过门都在执行前，均不弹出（pop 会让第一道门吃掉 grant 第二道反被
+    拦）；命中只打 _GRANT_USED 标记，执行完成后收回（单次批准语义：
+    一次批复 = 放行同一调用的下一次执行，不含任何其它目标）。"""
     ctx = _CUR_IM_CTX.get()
     if not ctx:
         return False
-    exp = _GRANTS.get((ctx[0], ctx[1], tool_name))
-    if exp and exp > time.time():
-        return True
-    _GRANTS.pop((ctx[0], ctx[1], tool_name), None)
-    return False
+    key = (ctx[0], ctx[1], tool_name)
+    ent = _GRANTS.get(key)
+    if not ent:
+        return False
+    exp, canon = ent
+    if exp <= time.time():
+        _GRANTS.pop(key, None)
+        return False
+    if canon != _canon_grant_params(tool_params, cwd or None):
+        return False
+    _GRANT_USED.set(key)
+    return True
+
+
+def grant_consume_if_marked() -> None:
+    """S350：dispatch_tool 调用返回处（放行调用已被接管执行）收回带标记的
+    grant——批复后模型的重试至多放行一次；标记随请求任务上下文，跨请求
+    互不影响。"""
+    key = _GRANT_USED.get()
+    if key:
+        _GRANTS.pop(key, None)
+        _GRANT_USED.set(None)

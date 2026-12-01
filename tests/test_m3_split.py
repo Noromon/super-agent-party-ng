@@ -118,7 +118,7 @@ FILE_LINE_BUDGETS = {
     "py/stream_response.py": 650,
     "py/vision_tools.py": 600,
     # S330：one-shot grant 规则 C3 +6
-    "py/tool_hooks.py": 614,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释
+    "py/tool_hooks.py": 626,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper
     # S332：让位 L1/L2 三级化+动态尾窗（对齐 opencode 完整压缩闭环）
     "py/group_memory.py": 461,
     # S329：record_always_allow 全局层路由 +2
