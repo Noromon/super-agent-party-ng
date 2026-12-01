@@ -475,6 +475,8 @@ window.lang_enUS = {
         'shortcutGlobalNotice': 'Master switch for unified shortcut commands. Applies to the chat UI and all IM platforms (Feishu, QQ, Telegram, etc.).',
         'stopTraceWriteback': 'Record /stop interruption in conversation memory',
         'stopTraceWritebackHint': 'When on, a successful /stop in IM leaves an interruption record in conversation memory, so the AI knows it was cut off next turn. IM cannot undo this record; turn off if undesired.',
+        'dynamicTail': 'Move dynamic context to conversation tail (cache-friendly)',
+        'dynamicTailHint': 'When on, per-turn changing info (todo list, affection stats, cowork task progress) goes into a runtime-state note at the conversation tail while the system prompt stays static, improving inference engine prefix-cache hits. When off, everything is appended into the system prompt as before.',
     'contentSafety': 'Content Safety Filter',
     'contentSafetyNotice': 'Automatically filters sensitive content from AI conversations using local keyword lists. No internet required, no data uploaded.',
     // S219 Screen Observer

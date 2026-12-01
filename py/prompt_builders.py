@@ -27,6 +27,58 @@ def _srv_settings():
     return _srv().settings
 
 
+RUNTIME_NOTE_NAME = "runtime_note"
+
+
+def dynamic_tail_enabled():
+    """S358a：动态信息块移尾开关（systemSettings.dynamicTail 默认开）。
+    关闭=回退旧 behavior（动态块拼进 messages[0] system）。读取失败按开。"""
+    try:
+        return bool(_srv_settings().get("systemSettings", {}).get("dynamicTail", True))
+    except Exception:
+        return True
+
+
+def append_runtime_note(request, block):
+    """S358a：动态信息块并入会话尾 runtime_note 单条 user 消息（S354
+    system_note 同法先例），插在最后一条 user 消息之前（上下文先行、
+    问题殿后）。装配重放防御：已存在旧条则并入（不堆积）。
+    目的=messages[0] 静态前缀跨轮字节稳定，provider prefix-cache 可命中。"""
+    if not block:
+        return
+    msgs = request.messages
+    note = None
+    for m in msgs:
+        if isinstance(m, dict) and m.get("name") == RUNTIME_NOTE_NAME:
+            note = m
+            break
+    if note is None:
+        note = {"role": "user", "name": RUNTIME_NOTE_NAME, "content": ""}
+        idx = None
+        for i in range(len(msgs) - 1, -1, -1):
+            m = msgs[i]
+            if isinstance(m, dict) and m.get("role") == "user" \
+                    and m.get("name") != RUNTIME_NOTE_NAME:
+                idx = i
+                break
+        if idx is None:
+            msgs.append(note)
+        else:
+            msgs.insert(idx, note)
+    note["content"] += block
+
+
+def append_dynamic_block(request, block):
+    """S358a：动态块统一入口——开关开走尾部 runtime_note，关回退旧
+    system 拼接（逃生门）。"""
+    if not block:
+        return
+    if dynamic_tail_enabled():
+        append_runtime_note(request, block)
+    else:
+        content_append(request.messages, 'system', block)
+
+
 async def read_todos_local(cwd: str) -> list:
     """读取本地待办事项（跨平台）"""
     todo_file = Path(cwd) / ".agent" / "ai_todos.json"
@@ -374,7 +426,9 @@ async def _append_todos_context(request, cwd):
                 )
             )
                 
-            todo_lines = ["\n\n当你完成一个事项后，请记得使用todo_write_tool更新项目待办事项，所有事项结束后，可以删除本事项文件\n\n📋 **当前项目待办事项**（.agent/ai_todos.json）：\n"]
+            # S358a：指令句=稳定内容留 system，待办清单=每轮变化移动态尾块
+            _todo_rule = "\n\n当你完成一个事项后，请记得使用todo_write_tool更新项目待办事项，所有事项结束后，可以删除本事项文件\n"
+            todo_lines = ["\n\n📋 **当前项目待办事项**（.agent/ai_todos.json）：\n"]
             pending_count = 0
                 
             for todo in todos_sorted:
@@ -395,7 +449,8 @@ async def _append_todos_context(request, cwd):
                 todo_lines.append(f"\n*共有 {pending_count} 个未完成任务*")
                 
             todo_message = "\n".join(todo_lines)
-            content_append(request.messages, 'system', todo_message)
+            content_append(request.messages, 'system', _todo_rule)
+            append_dynamic_block(request, todo_message)
                 
     except Exception as e:
         logging.getLogger("app").info(f"[Todo Loader] 跳过待办事项加载: {e}")
@@ -677,10 +732,13 @@ async def _append_affection_prompt(request, settings):
         tag_example += ">"
 
         # 4. 构建最终提示词（引入“动态识别发言者”指令）
+        # S358a：羁绊数值=每轮变化移动态尾块，格式硬规则（标签输出）留 system
+        _tail_split = dynamic_tail_enabled() and bool(status_block)
+        _slot = "" if _tail_split else status_block
         affection_message = f"""
 
 # 角色羁绊与数值系统
-{status_block}
+{_slot}
 【更新规则】
 {custom_prompt}
 
@@ -697,6 +755,8 @@ async def _append_affection_prompt(request, settings):
 """
         # 将提示词追加到 system prompt 中
         content_append(request.messages, 'system', affection_message)
+        if _tail_split:
+            append_runtime_note(request, "\n\n" + status_block)
 
 def _append_a2ui_prompt(request):
     """A2UI component reference + examples. (M-3 split)"""

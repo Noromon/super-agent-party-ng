@@ -1219,7 +1219,7 @@ from py.prompt_builders import (read_todos_local, read_agents_md, get_system_con
                               _append_tts_voice_prompts, _append_avatar_prompts, _append_tha_prompt,
                               _append_affection_prompt, _append_a2ui_prompt, _inject_screen_context,
                               _inject_task_checkpoint, _append_browser_rules,
-                              _append_mcp_instructions)  # S300：提示词装配域逐字搬移 / S319：浏览器先验规矩 / S358b：MCP instructions
+                              _append_mcp_instructions, append_dynamic_block)  # S300 / S319 / S358b / S358a：动态块移尾
 
 async def tools_change_messages(request: ChatRequest, settings: dict):
     # S194：web 主对话答案拦截——本会话有挂起提问卡时，本条消息即答案，
@@ -1239,8 +1239,9 @@ async def tools_change_messages(request: ChatRequest, settings: dict):
         pass
 
     if request.messages and request.messages[0]['role'] == 'system' and request.messages[0]['content'] != '':
-        basic_message = " "
-        request.messages[0]['content'] += basic_message
+        # S358a：补空格幂等化（旧每轮无脑 +1 空格=system 字节漂移前缀缓存全灭）
+        if not request.messages[0]['content'].endswith((" ", "\n")):
+            request.messages[0]['content'] += " "
 
     cli_settings = settings.get("CLISettings", {})
     cwd = cli_settings.get("cc_path")
@@ -1289,7 +1290,7 @@ async def tools_change_messages(request: ChatRequest, settings: dict):
     if permissionMode == "cowork" and not request.is_sub_agent:
         if cwd and Path(cwd).exists() and cli_settings.get("enabled", False) and engine in ["ds", "local", "wsl"]:
             sub_task_context = await query_task_progress(cwd)
-            content_append(request.messages, 'system', sub_task_context)
+            append_dynamic_block(request, sub_task_context)  # S358a：cowork 任务进度=每轮变，移动态尾块
     elif cwd and Path(cwd).exists() and cli_settings.get("enabled", False) and engine in ["ds", "local", "wsl"]:
         
         if engine == "local":

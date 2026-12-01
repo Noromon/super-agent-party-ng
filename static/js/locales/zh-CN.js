@@ -475,6 +475,8 @@ window.lang_zhCN = {
         'shortcutGlobalNotice': '统一快捷指令总开关，对聊天界面和所有 IM 平台（飞书、QQ、Telegram 等）生效。',
         'stopTraceWriteback': '记录 /stop 停止痕迹到会话记忆',
         'stopTraceWritebackHint': '开启后，IM 里发送 /stop 成功停止生成时，会在会话记忆中留下这条中断记录，AI 下一轮知道你打断了它。IM 端无法撤销该记录，介意请勿开启。',
+        'dynamicTail': '动态上下文移到会话尾部（缓存友好）',
+        'dynamicTailHint': '开启后，待办清单、羁绊数值、协作任务进度等每轮变化的信息改放会话尾部的运行状态注记，系统提示保持静态，可提升推理引擎的前缀缓存命中率。关闭后回退为全部拼入系统提示。',
     'contentSafety': '内容安全过滤',
     'contentSafetyNotice': '启用后将自动拦截AI对话中的敏感内容。本功能使用本地关键词列表，无需联网，不会上传任何数据。',
     // S219 屏幕旁观系统

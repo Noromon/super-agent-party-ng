@@ -611,6 +611,12 @@
                   <div class="form-tip" style="width: 100%;">{{ t('stopTraceWritebackHint') }}</div>
                 </el-form-item>
 
+                <!-- S358a：动态上下文移尾开关（默认开；关=回退拼入 system） -->
+                <el-form-item :label="t('dynamicTail')" class="form-item-align" label-position="left">
+                  <el-switch v-model="systemSettings.dynamicTail" @change="autoSaveSettings"></el-switch>
+                  <div class="form-tip" style="width: 100%;">{{ t('dynamicTailHint') }}</div>
+                </el-form-item>
+
                 <el-form-item :label="t('contentSafety')" class="form-item-align" label-position="left">
                   <el-switch v-model="systemSettings.contentSafety" @change="autoSaveSettings"></el-switch>
                 </el-form-item>
