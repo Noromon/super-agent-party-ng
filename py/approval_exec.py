@@ -8,7 +8,7 @@ tests/test_tool_registry_parity_s255.py 双表钉锁守护。
 """
 import logging
 
-from py.agent import add_tool_to_project_config
+from py.agent import add_commands_to_project_config, add_tool_to_project_config
 from py.diary_query_tool import handle_list_diary_books, handle_query_diary
 from py.get_setting import load_settings, save_settings
 from py.srv_ref import srv as _srv
@@ -17,10 +17,14 @@ from py.vision_tools import (analyze_image, analyze_images, get_image_content,
                              review_image, view_images)
 
 
-async def record_always_allow(tool_name, settings, cwd, save_fn):
+async def record_always_allow(tool_name, settings, cwd, save_fn, tool_params=None):
     """S329: "总是允许"落库路由——插件域工具(GLOBAL_APPROVAL_TOOLS)写全局层
     settings.globalAllowedTools，与工作区(cwd)无关；系统高危类照旧写 cwd
-    项目配置(.party/config.json)。返回 (ok, err_msg)。"""
+    项目配置(.party/config.json)。返回 (ok, err_msg)。
+
+    S355: shell 三件套改记**子命令前缀**(allowed_commands)而非整工具名——
+    对齐 opencode，批一次 git 不开全部 shell。命令不可解析则回退整工具
+    落库（旧语义，保证批复总能生效）；路径门(S153)始终独立生效。"""
     if tool_name in GLOBAL_APPROVAL_TOOLS:
         gl = list(settings.get("globalAllowedTools") or [])
         if tool_name not in gl:
@@ -30,6 +34,14 @@ async def record_always_allow(tool_name, settings, cwd, save_fn):
         return True, None
     if not cwd:
         return False, "[System Error] No working directory found to save config."
+    from py import shell_prefix
+    if tool_name in shell_prefix.SHELL_TOOLS:
+        _pfx = shell_prefix.command_prefixes_for((tool_params or {}).get("command", ""))
+        if _pfx:
+            add_commands_to_project_config(cwd, tool_name, _pfx)
+            logging.getLogger("app").info(
+                f"[Permission] shell always-allow 记前缀 {_pfx} -> {tool_name} ({cwd})")
+            return True, None
     add_tool_to_project_config(cwd, tool_name)
     return True, None
 
@@ -70,7 +82,7 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
                 return {"result": f"[System Error] Failed to save dir permission: {str(e)}"}
         # "不再询问"落库：S329 路由——插件域→全局层(无需 cwd)；系统高危→cwd 项目配置
         try:
-            _ok, _err = await record_always_allow(tool_name, settings, cwd, save_settings)
+            _ok, _err = await record_always_allow(tool_name, settings, cwd, save_settings, tool_params=tool_params)
             if not _ok:
                 return {"result": _err}
             logging.getLogger("app").info(

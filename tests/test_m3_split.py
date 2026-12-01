@@ -123,12 +123,13 @@ FILE_LINE_BUDGETS = {
     "py/stream_response.py": 658,
     "py/vision_tools.py": 600,
     # S330：one-shot grant 规则 C3 +6
-    "py/tool_hooks.py": 626,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper
+    "py/tool_hooks.py": 642,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行
     # S332：让位 L1/L2 三级化+动态尾窗（对齐 opencode 完整压缩闭环）
     "py/group_memory.py": 461,
     # S329：record_always_allow 全局层路由 +2
     # S330：主注册表 fallback +9
-    "py/approval_exec.py": 361,
+    # S355: +shell always 前缀落库路由（361→373）
+    "py/approval_exec.py": 373,
 }
 
 

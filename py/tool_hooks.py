@@ -15,7 +15,7 @@ import re
 import time
 from typing import AsyncIterator, List
 
-from py.agent import is_tool_allowed_by_project_config
+from py.agent import get_allowed_commands, is_tool_allowed_by_project_config
 from py.diary_query_tool import handle_list_diary_books, handle_query_diary
 from py.proxy_util import net_error_hint
 from py.srv_ref import srv as _srv
@@ -451,6 +451,22 @@ def _sensitive_approval(tool_name, tool_params, settings):
             if is_tool_allowed_by_project_config(cwd, tool_name):
                 is_allowed = True
                 logging.getLogger("app").info(f"[Permission] Tool '{tool_name}' allowed by project config.")
+
+        # --- 规则 D2: shell 前缀白名单 (S355, 对齐 opencode) ---
+        # "总是允许"只授被批命令的子命令前缀（allowed_commands），任意命令
+        # 不再全开；拆段失败/任一段未命中 → 不放行（fail-closed，照常送审）。
+        if not is_allowed and cwd:
+            try:
+                from py import shell_prefix
+                if tool_name in shell_prefix.SHELL_TOOLS:
+                    _ap = get_allowed_commands(cwd, tool_name)
+                    if _ap and shell_prefix.command_allowed(
+                            (tool_params or {}).get("command", ""), _ap):
+                        is_allowed = True
+                        logging.getLogger("app").info(
+                            f"[Permission] Tool '{tool_name}' allowed by command prefix.")
+            except Exception:
+                pass
 
         # --- 最终判定 ---
         if not is_allowed:

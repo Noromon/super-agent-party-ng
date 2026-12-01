@@ -75,6 +75,54 @@ def add_tool_to_project_config(cwd: str, tool_name: str):
         os.replace(tmp_path, config_path)
 
 
+# ==================== S355: shell 前缀白名单（allowed_commands） ====================
+# opencode 对齐：shell "总是允许"只记被批命令的子命令前缀，不记整工具名。
+# 与 allowed_tools 并存：存量整项授权不静默收窄（面板/移除走 allowed_tools）。
+
+def get_allowed_commands(cwd: str, tool_name: str) -> list:
+    """读 allowed_commands[tool] 前缀表（无配置=空表=不额外放行）。"""
+    if not cwd:
+        return []
+    config_path = _get_project_config_path(cwd)
+    if not config_path.exists():
+        return []
+    try:
+        with open(config_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return list((data.get("allowed_commands") or {}).get(tool_name) or [])
+    except Exception as e:
+        logging.getLogger("app").info(f"[Config Error] Failed to read .party config: {e}")
+        return []
+
+
+def add_commands_to_project_config(cwd: str, tool_name: str, prefixes: list):
+    """把子命令前缀并入 allowed_commands[tool]（去重；同锁临界区+原子替换）。"""
+    if not cwd or not prefixes:
+        return
+    config_path = _get_project_config_path(cwd)
+    party_dir = config_path.parent
+    if not party_dir.exists():
+        party_dir.mkdir(parents=True, exist_ok=True)
+    with _PROJECT_CONFIG_LOCK:
+        data = {}
+        if config_path.exists():
+            try:
+                with open(config_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+            except Exception:
+                pass
+        cmds = data.setdefault("allowed_commands", {})
+        cur = cmds.setdefault(tool_name, [])
+        for p in prefixes:
+            p = str(p or "").strip().lower()
+            if p and p not in cur:
+                cur.append(p)
+        tmp_path = str(config_path) + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)
+        os.replace(tmp_path, config_path)
+
+
 def get_project_config_data(cwd: str) -> dict:
     """S324 授权管理面板：读 allowed_tools/allowed_dirs（无配置=双空表）。"""
     if not cwd:
