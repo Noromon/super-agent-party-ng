@@ -285,7 +285,10 @@ class DingtalkClientLogic:
             _act = shortcut_commands.parse_im_action(user_text)
             if _act:
                 if _act == "stop":
-                    handler.reply_text(await stream_stop.handle_im_stop("dingtalk", cid), incoming_message)
+                    _rep, _trace = await stream_stop.handle_im_stop("dingtalk", cid)
+                    handler.reply_text(_rep, incoming_message)
+                    if _trace:
+                        self.memoryList.setdefault(cid, []).extend(_trace)
                 elif _act == "reset":
                     self.memoryList[cid] = []
                     handler.reply_text(shortcut_commands.RESET_MSG_ZH, incoming_message)

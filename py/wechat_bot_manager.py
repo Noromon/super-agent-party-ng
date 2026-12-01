@@ -328,7 +328,10 @@ class WeChatClient:
             _act = shortcut_commands.parse_im_action(user_text)
             if _act:
                 if _act == "stop":
-                    await self._send_text(msg, await stream_stop.handle_im_stop("wechat", chat_id))
+                    _rep, _trace = await stream_stop.handle_im_stop("wechat", chat_id)
+                    await self._send_text(msg, _rep)
+                    if _trace:
+                        self.memoryList.setdefault(chat_id, []).extend(_trace)
                 elif _act == "reset":
                     self.memoryList[chat_id] = []
                     await self._send_text(msg, shortcut_commands.RESET_MSG_ZH)

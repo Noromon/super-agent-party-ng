@@ -346,7 +346,10 @@ class MyClient(botpy.Client):
             _act = shortcut_commands.parse_im_action(message.content.strip())
             if _act:
                 if _act == "stop":
-                    await self._send_text_message(message, await stream_stop.handle_im_stop("qq", c_id))
+                    _rep, _trace = await stream_stop.handle_im_stop("qq", c_id)
+                    await self._send_text_message(message, _rep)
+                    if _trace:
+                        self.memoryList.setdefault(c_id, []).extend(_trace)
                 elif _act == "reset":
                     self.memoryList[c_id] = []
                     await self._send_text_message(message, shortcut_commands.RESET_MSG_ZH)
@@ -645,7 +648,10 @@ class MyClient(botpy.Client):
             _act = shortcut_commands.parse_im_action(message.content.strip())
             if _act:
                 if _act == "stop":
-                    await self._send_group_text(message, await stream_stop.handle_im_stop("qq", g_id), state)
+                    _rep, _trace = await stream_stop.handle_im_stop("qq", g_id)
+                    await self._send_group_text(message, _rep, state)
+                    if _trace:
+                        self.memoryList.setdefault(g_id, []).extend(_trace)
                 elif _act == "reset":
                     self.memoryList[g_id] = []
                     await self._send_group_text(message, shortcut_commands.RESET_MSG_ZH, state)

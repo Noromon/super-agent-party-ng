@@ -129,7 +129,10 @@ class TelegramClient:
             _act = shortcut_commands.parse_im_action(text)
             if _act:
                 if _act == "stop":
-                    await self._send_text(chat_id, await stream_stop.handle_im_stop("telegram", chat_id))
+                    _rep, _trace = await stream_stop.handle_im_stop("telegram", chat_id)
+                    await self._send_text(chat_id, _rep)
+                    if _trace:
+                        self.memoryList.setdefault(chat_id, []).extend(_trace)
                 elif _act == "reset":
                     self.memoryList[chat_id] = []
                     await self._send_text(chat_id, shortcut_commands.RESET_MSG_ZH)

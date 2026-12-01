@@ -124,11 +124,35 @@ async def cancel_by_peer(platform: str, peer: str) -> bool:
     return False
 
 
-async def handle_im_stop(platform: str, peer: str, lang: str = "zh") -> str:
+async def stop_trace_enabled() -> bool:
+    """S357d：/stop 会话史回写开关（systemSettings.stopTraceWriteback，默认开）。
+    IM 端无法撤销痕迹，故提供设置页回退；读取失败按默认开处理。"""
+    try:
+        from py.get_setting import load_settings
+        settings = await load_settings()
+        return bool((settings or {}).get("systemSettings", {}).get("stopTraceWriteback", True))
+    except Exception:
+        return True
+
+
+def build_stop_trace(reply_text: str) -> list:
+    """S357d：/stop 会话史痕迹（user+assistant 成对，配对窗/交替约束安全）。
+    assistant 内容=用户实际收到的回执，下一轮模型由此知道上一轮是
+    用户主动叫停而非自己答完。"""
+    return [
+        {"role": "user", "content": "/stop"},
+        {"role": "assistant", "content": reply_text},
+    ]
+
+
+async def handle_im_stop(platform: str, peer: str, lang: str = "zh") -> tuple:
     """/stop 统一处置：作废待审批（S150 语义）+ 取消活跃生成流。
     S346：权威映射优先（_IM_TARGETS），客户端账本兜底（幽灵多流）；
     回执诚实——无实际动作不再谎报"已停止"（00:39 事故：空账本三连
-    "已停止当前输出。"而 LMS 仍在生成）。"""
+    "已停止当前输出。"而 LMS 仍在生成）。
+    S357d：返回 (reply_text, trace_or_None)——trace 仅在确有实际动作且
+    stopTraceWriteback 开关开启时给出（成对消息），由调用方（bot manager）
+    写回本平台会话记忆；无动作/开关关 → None。"""
     from py import approval_im, shortcut_commands
     n_pending = 0
     try:
@@ -147,7 +171,10 @@ async def handle_im_stop(platform: str, peer: str, lang: str = "zh") -> str:
         parts.append(f"已作废 {n_pending} 个待审批。" if lang != "en"
                      else f"Discarded {n_pending} pending approval(s).")
     if not parts:
-        return (shortcut_commands.STOP_NONE_EN if lang == "en"
-                else shortcut_commands.STOP_NONE_ZH)
+        _none_text = (shortcut_commands.STOP_NONE_EN if lang == "en"
+                      else shortcut_commands.STOP_NONE_ZH)
+        return _none_text, None
     base = shortcut_commands.STOP_MSG_EN if lang == "en" else shortcut_commands.STOP_MSG_ZH
-    return base + "".join(f"\n{p}" for p in parts)
+    reply = base + "".join(f"\n{p}" for p in parts)
+    trace = build_stop_trace(reply) if await stop_trace_enabled() else None
+    return reply, trace

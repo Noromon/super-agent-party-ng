@@ -165,7 +165,10 @@ class WeComClient:
                 _act = shortcut_commands.parse_im_action(user_text)
                 if _act:
                     if _act == "stop":
-                        await self.ws_client.reply_stream(frame, generate_req_id('stream'), await stream_stop.handle_im_stop("wecom", chat_id), True)
+                        _rep, _trace = await stream_stop.handle_im_stop("wecom", chat_id)
+                        await self.ws_client.reply_stream(frame, generate_req_id('stream'), _rep, True)
+                        if _trace:
+                            self.memoryList.setdefault(chat_id, []).extend(_trace)
                     elif _act == "reset":
                         self.memoryList[chat_id] = []
                         await self.ws_client.reply_stream(frame, generate_req_id('stream'), shortcut_commands.RESET_MSG_ZH, True)

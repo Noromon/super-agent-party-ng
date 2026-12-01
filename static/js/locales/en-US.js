@@ -473,6 +473,8 @@ window.lang_enUS = {
         'gotoAPI': 'Obtain API key or relevant documentation',
         'enableShortcutsGlobal': 'Enable shortcut commands',
         'shortcutGlobalNotice': 'Master switch for unified shortcut commands. Applies to the chat UI and all IM platforms (Feishu, QQ, Telegram, etc.).',
+        'stopTraceWriteback': 'Record /stop interruption in conversation memory',
+        'stopTraceWritebackHint': 'When on, a successful /stop in IM leaves an interruption record in conversation memory, so the AI knows it was cut off next turn. IM cannot undo this record; turn off if undesired.',
     'contentSafety': 'Content Safety Filter',
     'contentSafetyNotice': 'Automatically filters sensitive content from AI conversations using local keyword lists. No internet required, no data uploaded.',
     // S219 Screen Observer

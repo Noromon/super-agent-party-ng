@@ -157,7 +157,7 @@ class TestHandleImStop:
         led = stream_stop.StreamStopLedger()
         led.track("xmpp", "u@x", _Delta(sid="s1"))
         self._patch(monkeypatch, 2, led)
-        msg = asyncio.run(stream_stop.handle_im_stop("xmpp", "u@x"))
+        msg, _trace = asyncio.run(stream_stop.handle_im_stop("xmpp", "u@x"))
         assert msg.startswith("已停止当前输出")
         assert "已停止正在进行的生成" in msg
         assert "已作废 2 个待审批" in msg
@@ -168,7 +168,7 @@ class TestHandleImStop:
         _install_fake_session(monkeypatch, captured)
         self._patch(monkeypatch, 0, stream_stop.StreamStopLedger())
         from py import shortcut_commands
-        msg = asyncio.run(stream_stop.handle_im_stop("xmpp", "ghost@x"))
+        msg, _trace = asyncio.run(stream_stop.handle_im_stop("xmpp", "ghost@x"))
         # S346：noop 不再谎报"已停止当前输出。"——诚实回执
         assert msg == shortcut_commands.STOP_NONE_ZH
 
@@ -179,7 +179,7 @@ class TestHandleImStop:
         led.track("slack", "C1", _Delta(sid="s1"))
         self._patch(monkeypatch, 1, led)
         from py import shortcut_commands
-        msg = asyncio.run(stream_stop.handle_im_stop("slack", "C1", "en"))
+        msg, _trace = asyncio.run(stream_stop.handle_im_stop("slack", "C1", "en"))
         assert msg.startswith(shortcut_commands.STOP_MSG_EN)
         assert "Stopped ongoing generation." in msg
         assert "Discarded 1 pending approval(s)." in msg
@@ -189,7 +189,7 @@ class TestHandleImStop:
         _install_fake_session(monkeypatch, captured)
         self._patch(monkeypatch, RuntimeError("db down"), stream_stop.StreamStopLedger())
         from py import shortcut_commands
-        msg = asyncio.run(stream_stop.handle_im_stop("xmpp", "ghost@x"))
+        msg, _trace = asyncio.run(stream_stop.handle_im_stop("xmpp", "ghost@x"))
         # S346：异常吞掉后同样走诚实回执
         assert msg == shortcut_commands.STOP_NONE_ZH
 

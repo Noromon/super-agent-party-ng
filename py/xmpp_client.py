@@ -685,7 +685,12 @@ class XmppClient:
             if _act:
                 if _act == "stop":
                     # S162：S150 审批作废 + 活跃生成流取消（Web 停止键同一通道）
-                    await self._send_text(frm, await stream_stop.handle_im_stop("xmpp", frm))
+                    _rep, _trace = await stream_stop.handle_im_stop("xmpp", frm)
+                    await self._send_text(frm, _rep)
+                    if _trace:
+                        # S357d：痕迹写回并落库（与 reset 分支同一持久化契约）
+                        self.memoryList.setdefault(frm, []).extend(_trace)
+                        await self._persist_conv(frm)
                 elif _act == "reset":
                     self.memoryList[frm] = []
                     await self._persist_conv(frm)

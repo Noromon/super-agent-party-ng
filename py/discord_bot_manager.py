@@ -150,7 +150,10 @@ class DiscordClient(discord.Client):
             _act = shortcut_commands.parse_im_action(content_strip)
             if _act:
                 if _act == "stop":
-                    await msg.reply(await stream_stop.handle_im_stop("discord", cid, "en"))
+                    _rep, _trace = await stream_stop.handle_im_stop("discord", cid, "en")
+                    await msg.reply(_rep)
+                    if _trace:
+                        self.memory.setdefault(cid, []).extend(_trace)
                 elif _act == "reset":
                     self.memory[cid].clear()
                     await msg.reply(shortcut_commands.RESET_MSG_EN)

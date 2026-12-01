@@ -143,7 +143,10 @@ class SlackBotManager(BaseBotManager):
             _act = shortcut_commands.parse_im_action(text)
             if _act:
                 if _act == "stop":
-                    await web_client.chat_postMessage(channel=cid, text=await stream_stop.handle_im_stop("slack", cid, "en"))
+                    _rep, _trace = await stream_stop.handle_im_stop("slack", cid, "en")
+                    await web_client.chat_postMessage(channel=cid, text=_rep)
+                    if _trace:
+                        self.memory.setdefault(cid, []).extend(_trace)
                 elif _act == "reset":
                     self.memory[cid].clear()
                     await web_client.chat_postMessage(channel=cid, text=shortcut_commands.RESET_MSG_EN)

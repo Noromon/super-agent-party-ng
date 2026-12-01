@@ -181,14 +181,14 @@ def _fake_stops(monkeypatch, auth, ledger, pending=0):
 def test_stop_receipt_honest_when_nothing_stopped(monkeypatch):
     from py import shortcut_commands
     _fake_stops(monkeypatch, auth=False, ledger=False)
-    out = asyncio.run(stream_stop.handle_im_stop("xmpp", "u@x"))
+    out, _trace = asyncio.run(stream_stop.handle_im_stop("xmpp", "u@x"))
     assert out == shortcut_commands.STOP_NONE_ZH
     assert "已停止当前输出" not in out
 
 
 def test_stop_receipt_reports_auth_hit(monkeypatch):
     _fake_stops(monkeypatch, auth=True, ledger=False, pending=2)
-    out = asyncio.run(stream_stop.handle_im_stop("xmpp", "u@x"))
+    out, _trace = asyncio.run(stream_stop.handle_im_stop("xmpp", "u@x"))
     assert "已停止正在进行的生成" in out and "已作废 2 个待审批" in out
 
 
