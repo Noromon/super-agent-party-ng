@@ -125,6 +125,15 @@ def compact_memory(entries: List[dict], summary_text: str, target_tokens: int):
             "content": (f"{COMPACT_SUMMARY_PREFIX}\n{summary_text}\n"
                         "（以上为本会话早前轮次的压缩摘要，视为已发生且已确认的事实；"
                         "不要重做其中已完成的动作，直接基于它继续当前任务。）")}
+    # S353（对齐 web S331 任务源头保活）：保留尾里没有真实 user 文本时回补
+    # 首条任务消息——只剩有损摘要会让模型失去任务源头（IM/web 语义对称）
+    def _is_task(e):
+        return (e.get("role") == "user" and not e.get("is_compact_summary")
+                and str(e.get("content") or "").strip())
+    if not any(_is_task(e) for e in kept):
+        _anchor = next((e for e in entries if _is_task(e)), None)
+        if _anchor is not None:
+            kept.insert(0, _anchor)
     return [head] + kept, dropped + (1 if _had_head else 0)
 
 

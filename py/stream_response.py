@@ -187,7 +187,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             if drs_msg:
                 content_append(request.messages, 'user',  f"\n\n{drs_msg}\n\n")
         # ===== 上下文管理管线：L1 修剪 -> L2 自动摘要（agent 模式），结果下发前端落账 =====
-        _compact_event_payload = await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools)
+        _compact_event_payload = await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools, round_state=_st)
         if _compact_event_payload:
             yield f"data: {json.dumps(_compact_event_payload, ensure_ascii=False)}\n\n"
         msg = await images_add_in_messages(request.messages, images,settings)
@@ -284,7 +284,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
                 # 证明挡不住轮内膨胀（可剪 0 条+L2 永不触发→护栏挤死输出）
                 _b_evt = await _run_context_pipeline(
                     request, settings, client, model, extra_params,
-                    reasoner_client, tools, boundary=True)
+                    reasoner_client, tools, boundary=True, round_state=_st)
                 if _b_evt:
                     yield f"data: {json.dumps(_b_evt, ensure_ascii=False)}\n\n"
                 if (request.is_app_bot and request.platform and request.peer_id

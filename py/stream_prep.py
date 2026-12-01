@@ -650,14 +650,17 @@ def _write_context_state(settings: dict, request, res: dict):
         logging.getLogger("app").info(f"[Context] 检查点写入失败: {e}")
 
 async def _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools=None,
-                                boundary=False):
+                                boundary=False, round_state=None):
     """上下文管线：L1 工具结果修剪 -> L2 自动摘要（仅 agent 模式）。
 
     执行了 L2 时返回 context_compact 事件 dict（供前端落账），否则 None。
     S352（对齐 opencode 逐请求 compaction）：boundary=True 表示轮内工具循环
     边界的复查调用——L1/L2 与轮入口同一水位同一管线（刷屏事故：L2 只在
     轮入口，长任务轮内 est 229k→262k 无防线，护栏把 max_tokens 挤到 512 残次
-    输出死循环）。"""
+    输出死循环）。
+    S353（对齐 opencode due() 防连压）：round_state=轮级 dict（流式 _st /
+    非流式 _ns_ctx），记录上次 L2 的 (消息数, est)；增量不足时本轮跳过 L2，
+    防"压不回预算→每圈重摘"空转。手动 /compact 不传=不受限。"""
     try:
         from py.context_manager import (get_context_settings, estimate_tokens_calibrated, prune_tool_results,
                                         compact_messages, detect_task_mode)
@@ -680,6 +683,13 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
         if not (mode == "agent" and cm["auto_agent_compact"]):
             logging.getLogger("app").info(f"[Context] 超预算但模式={mode}，仅修剪不摘要")
             return None
+        if round_state is not None:
+            _p = round_state.get("_last_l2")
+            if _p and len(request.messages) - _p[0] < cm["keep_recent_dialog"] * 2 and est < _p[1] * 1.3:
+                logging.getLogger("app").info(
+                    f"[Context] 防连压: 上次 L2 后新增 {len(request.messages) - _p[0]} 条"
+                    f"（est {est} < {int(_p[1] * 1.3)}），本轮跳过摘要")
+                return None
         r_cli = reasoner_client if settings.get("reasoner", {}).get("enabled") else None
         r_model = settings["reasoner"]["model"] if r_cli else None
         res = await compact_messages(client, model, request.messages, task_mode="agent",
@@ -690,6 +700,9 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
             return None
         request.messages = res["messages"]
         _write_context_state(settings, request, res)
+        if round_state is not None:
+            round_state["_last_l2"] = (len(request.messages),
+                                       estimate_tokens_calibrated(request.messages, tools))
         logging.getLogger("app").info(f"[Context] L2 自动摘要完成，压缩 {res['compacted_count']} 条消息")
         return {"type": "context_compact", "reason": "auto", "summary": res["summary"],
                 "task_mode": res["task_mode"], "compacted_count": res["compacted_count"]}

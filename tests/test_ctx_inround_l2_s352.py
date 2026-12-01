@@ -132,8 +132,8 @@ class TestWiringPins:
 
     def test_all_agent_loops_run_pipeline_inround(self):
         # 流式与非流式轮内边界都必须有 boundary=True 的管线调用
-        assert "boundary=True)" in self._src("py/stream_response.py")
-        assert "boundary=True)" in self._src("py/complete_engine.py")
+        assert "boundary=True" in self._src("py/stream_response.py")
+        assert "boundary=True" in self._src("py/complete_engine.py")
 
     def test_im_collector_takes_last_event(self):
         # IM 嗅探=覆盖式赋值：轮内多事件取最后（后摘要范围覆盖前摘要）

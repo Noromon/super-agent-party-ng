@@ -32,6 +32,7 @@ Rules:
 - Keep file paths, commands, identifiers and numbers EXACTLY.
 - Never invent facts not present in the transcript.
 - Be dense; drop politeness, filler and failed-attempt chatter (but keep their root causes).
+- If the transcript contains an existing checkpoint (a message starting with 【对话摘要·已压缩】), MERGE it into the new summary instead of paraphrasing or dropping it: every path, command, ID and verified fact from it must remain recoverable in your output.
 """
 
 _roleplay_summary_prompt = """You are a roleplay chronicle keeper. Compact the roleplay/chat segment below into a chronicle that preserves continuity of story, relationships and promises. Output in the conversation's own language.
@@ -308,7 +309,12 @@ def _render_transcript(dialog_msgs) -> str:
         elif role == "user":
             text = _content_text(m.get("content") if isinstance(m, dict) else getattr(m, "content", None))
             if text.strip():
-                lines.append(f"user: {text[:_MSG_SUMMARY_LIMIT]}")
+                # S353（对齐 opencode checkpoint merge）：既有摘要头再摘时豁免截断，
+                # 旧 checkpoint 的路径/命令/事实不随二次压缩蒸发
+                if text.lstrip().startswith(SUMMARY_HEADER):
+                    lines.append(f"user: {text}")
+                else:
+                    lines.append(f"user: {text[:_MSG_SUMMARY_LIMIT]}")
         elif role == "assistant":
             pass
     return "\n".join(lines)

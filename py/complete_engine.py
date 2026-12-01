@@ -882,7 +882,8 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
             if drs_msg:
                 content_append(request.messages, 'user',  f"\n\n{drs_msg}\n\n")
         # ===== 上下文管理管线：L1 修剪 -> L2 自动摘要（agent 模式；非流式通道不下发事件） =====
-        await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools)
+        _ns_ctx = {}  # S353: 防连压轮级状态（与流式 _st 对位）
+        await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools, round_state=_ns_ctx)
         # S203：行为/主动外发轮（8 个 IM manager 的 execute_behavior_event 通道）——产出
         # 将原样送 IM 对端，声明工具只会诱导模型把调用块写进正文被整块发出（ns 尸块事故）。
         # 此轮强制零工具并注记只输出 plain 文本；_ns_behavior_sanitize 兜底中和漏网尸块。
@@ -947,7 +948,7 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                 if abort:
                     break
             # S352（对齐 opencode 逐请求 compaction）：轮内边界过完整管线（L1→L2 同水位；非流式无事件下发，messages 就地压缩）
-            await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools, boundary=True)
+            await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools, boundary=True, round_state=_ns_ctx)
             if settings['webSearch']['when'] == 'after_thinking' or settings['webSearch']['when'] == 'both':
                 content_append(request.messages, 'user',  f"\n对于联网搜索的结果，如果联网搜索的信息不足以回答问题时，你可以进一步使用联网搜索查询还未给出的必要信息。如果已经足够回答问题，请直接回答问题。")
             if settings['reasoner']['enabled'] or enable_thinking:
