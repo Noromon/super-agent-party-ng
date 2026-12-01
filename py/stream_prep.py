@@ -649,10 +649,15 @@ def _write_context_state(settings: dict, request, res: dict):
     except Exception as e:
         logging.getLogger("app").info(f"[Context] 检查点写入失败: {e}")
 
-
-async def _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools=None):
+async def _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools=None,
+                                boundary=False):
     """上下文管线：L1 工具结果修剪 -> L2 自动摘要（仅 agent 模式）。
-    执行了 L2 时返回 context_compact 事件 dict（供前端落账），否则 None。"""
+
+    执行了 L2 时返回 context_compact 事件 dict（供前端落账），否则 None。
+    S352（对齐 opencode 逐请求 compaction）：boundary=True 表示轮内工具循环
+    边界的复查调用——L1/L2 与轮入口同一水位同一管线（刷屏事故：L2 只在
+    轮入口，长任务轮内 est 229k→262k 无防线，护栏把 max_tokens 挤到 512 残次
+    输出死循环）。"""
     try:
         from py.context_manager import (get_context_settings, estimate_tokens_calibrated, prune_tool_results,
                                         compact_messages, detect_task_mode)
@@ -662,6 +667,9 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
         budget = int(cm["context_window"] * cm["compact_ratio"])
         est = estimate_tokens_calibrated(request.messages, tools)  # S335：实测校准后的估
         if est <= budget:
+            if boundary and est >= int(budget * 0.85):
+                logging.getLogger("app").info(
+                    f"[Context] 轮内复查: est {est} 逼近预算 {budget}（未触发）")
             return None
         request.messages, pruned_n = prune_tool_results(request.messages, cm["keep_recent_tools"], cm["tool_output_budget"])
         est2 = estimate_tokens_calibrated(request.messages, tools)
@@ -688,31 +696,6 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
     except Exception as e:
         logging.getLogger("app").info(f"[Context] 上下文管线异常（跳过）: {e}")
         return None
-
-
-def _boundary_l1_recheck(request, settings, tools=None):
-    """S192（对齐 opencode compaction 轮边界复查）：工具轮边界复查预算，超限
-    仅做 L1 修剪（L2 摘要仍只在 turn 入口，避免打断进行中的工具链）。"""
-    try:
-        from py.context_manager import (get_context_settings, estimate_tokens_calibrated,
-                                        prune_tool_results)
-        cm = get_context_settings(settings)
-        if not cm["enabled"]:
-            return 0
-        budget = int(cm["context_window"] * cm["compact_ratio"])
-        est = estimate_tokens_calibrated(request.messages, tools)  # S335：校准后判定
-        if est <= budget:
-            return 0
-        request.messages, n = prune_tool_results(
-            request.messages, cm["keep_recent_tools"], cm["tool_output_budget"])
-        if n:
-            logging.getLogger("app").info(
-                f"[Context] L1 轮边界复查: 修剪 {n} 条 est {est} -> "
-                f"{estimate_tokens_calibrated(request.messages, tools)} (budget {budget})")
-        return n
-    except Exception as e:
-        logging.getLogger("app").info(f"[Context] 轮边界复查异常（跳过）: {e}")
-        return 0
 
 
 def _bound_tool_output(result, settings):

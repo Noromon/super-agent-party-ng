@@ -105,22 +105,27 @@ def compact_memory(entries: List[dict], summary_text: str, target_tokens: int):
 
     保留预算 target_tokens≈主模型预算的 30%：给当轮工具增长与主模型留空间。"""
     from py.context_manager import estimate_tokens
+    # S352: 旧摘要头必被新摘要替换（新摘要输入已含旧头内容）——轮内多次 L2
+    # 写回时若旧头恰好落在保留尾内会双头重放，这里先行剔除
+    _orig = list(entries or [])
+    entries = [e for e in _orig if not e.get("is_compact_summary")]
+    _had_head = len(_orig) != len(entries)
     kept: List[dict] = []
     acc = 0
-    for e in reversed(entries or []):
+    for e in reversed(entries):
         cost = estimate_tokens(flatten_memory([e]))
         if kept and acc + cost > target_tokens:
             break
         kept.insert(0, e)
         acc += cost
-    dropped = len(entries or []) - len(kept)
-    if dropped <= 0 or not (summary_text or "").strip():
-        return list(entries or []), 0
+    dropped = len(entries) - len(kept)
+    if (dropped <= 0 and not _had_head) or not (summary_text or "").strip():
+        return _orig, 0
     head = {"role": "user", "is_compact_summary": True,
             "content": (f"{COMPACT_SUMMARY_PREFIX}\n{summary_text}\n"
                         "（以上为本会话早前轮次的压缩摘要，视为已发生且已确认的事实；"
                         "不要重做其中已完成的动作，直接基于它继续当前任务。）")}
-    return [head] + kept, dropped
+    return [head] + kept, dropped + (1 if _had_head else 0)
 
 
 def pairs_from_snapshot(snapshot: List[dict]) -> List[dict]:

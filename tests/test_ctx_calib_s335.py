@@ -19,7 +19,7 @@ if "py" in sys.modules and not hasattr(sys.modules["py"], "__path__"):
 import pytest  # noqa: E402
 
 from py import context_manager as cm_mod  # noqa: E402
-from py.stream_prep import _apply_ctx_guardrail, _boundary_l1_recheck  # noqa: E402
+from py.stream_prep import _apply_ctx_guardrail, _run_context_pipeline  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -81,11 +81,14 @@ def _big_msgs(est_raw_target):
 class TestBudgetGatesCalibrated:
     def test_boundary_recheck_fires_in_calibration_blind_zone(self):
         # raw est ≤ budget 但 calibrated 超 → 校准后必须触发修剪（旧实现漏判）
+        # S352：复查=_run_context_pipeline(boundary=True)（旧 _boundary_l1_recheck 并入）
+        import asyncio
         msgs = _big_msgs(220000)
         assert cm_mod.estimate_tokens(msgs) < 235929
-        req = SimpleNamespace(messages=msgs)
-        n = _boundary_l1_recheck(req, _settings(), tools=None)
-        assert n > 0
+        req = SimpleNamespace(messages=msgs, conversation_id="s335")
+        evt = asyncio.run(_run_context_pipeline(req, _settings(), None, "m", {}, None,
+                                                None, boundary=True))
+        assert evt is None  # L1 剪回预算，不到 L2
         # 兜底 1.15 下修剪后 calibrated est 回落
         assert cm_mod.estimate_tokens_calibrated(req.messages) <= 235929
 

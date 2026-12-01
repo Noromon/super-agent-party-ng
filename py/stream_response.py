@@ -42,13 +42,13 @@ from py.stream_engine import (_append_loopcap_hint, _drs_round_cap,
                               _stream_first_round_with_recovery, _stream_reasoner_update,
                               _stream_regrab, _stream_second_round,
                               _stream_tool_round, _stream_usage_event)
-from py.stream_prep import (_boundary_l1_recheck, _run_context_pipeline,
-                            _stream_async_tools, _stream_character_context,
-                            _stream_context_compress, _stream_deepsearch_pre,
-                            _stream_desktop_capture, _stream_filter_tools,
-                            _stream_first_round_leak_note, _stream_kb_before,
-                            _stream_reasoner_prep, _stream_web_search_pre,
-                            append_resume_nudge, get_drs_stage)
+from py.stream_prep import (_run_context_pipeline,
+                             _stream_async_tools, _stream_character_context,
+                             _stream_context_compress, _stream_deepsearch_pre,
+                             _stream_desktop_capture, _stream_filter_tools,
+                             _stream_first_round_leak_note, _stream_kb_before,
+                             _stream_reasoner_prep, _stream_web_search_pre,
+                             append_resume_nudge, get_drs_stage)
 from py.stream_relay import (_current_stream_entry, _st_cancelled,
                              _stream_consumer_generator, _stream_producer_wrapper)
 from py.token_guard import apply_eos_guard
@@ -279,7 +279,14 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
                     _hold_abort = True; break  # S317：挂起收尾=本轮未完（等用户批准/回答），不得触发记忆提取
                 for _ij_c in _interject.drain_inject(_st, request):  # S188：轮边界注入插话+ack
                     yield _ij_c
-                _boundary_l1_recheck(request, settings, tools)  # S192：轮边界预算复查（仅 L1）
+                # S352（对齐 opencode 逐请求 compaction）：轮内边界过完整管线
+                # （L1→L2、与轮入口同一水位）；旧 S192 仅 L1 复查在事故中
+                # 证明挡不住轮内膨胀（可剪 0 条+L2 永不触发→护栏挤死输出）
+                _b_evt = await _run_context_pipeline(
+                    request, settings, client, model, extra_params,
+                    reasoner_client, tools, boundary=True)
+                if _b_evt:
+                    yield f"data: {json.dumps(_b_evt, ensure_ascii=False)}\n\n"
                 if (request.is_app_bot and request.platform and request.peer_id
                         and _tool_loop_count % 5 == 0):  # S191：IM 轮内检查点（回合闭合由客户端清除）
                     try:

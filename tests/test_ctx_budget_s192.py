@@ -109,6 +109,8 @@ class TestWindowProbe:
 
 
 class TestBoundaryRecheck:
+    # S352：旧 _boundary_l1_recheck 并入 _run_context_pipeline(boundary=True)
+    # （轮内=轮入口同一管线同一水位；修剪行为不变，另加 L2 触发能力）
     def _req(self):
         msgs = [{"role": "system", "content": "契约"}]
         msgs += [{"role": "tool", "tool_call_id": f"t{i}", "name": "x",
@@ -116,20 +118,27 @@ class TestBoundaryRecheck:
         return types.SimpleNamespace(messages=msgs)
 
     def test_prunes_when_over_budget(self):
-        import server
+        import asyncio
+
+        from py.stream_prep import _run_context_pipeline
         req = self._req()
         settings = {"contextManagement": {"contextWindow": 4096, "compactRatio": 0.8,
                                           "keepRecentTools": 2, "toolOutputBudget": 2000}}
-        n = server._boundary_l1_recheck(req, settings)
-        assert n >= 3
+        evt = asyncio.run(_run_context_pipeline(req, settings, None, None, None, None,
+                                                boundary=True))
+        assert evt is None  # L1 修剪回落预算内，不到 L2
         stubbed = [m for m in req.messages if "[pruned" in str(m.get("content"))]
-        assert len(stubbed) == n
+        assert len(stubbed) >= 3
 
     def test_noop_when_within_budget(self):
-        import server
+        import asyncio
+
+        from py.stream_prep import _run_context_pipeline
         req = types.SimpleNamespace(messages=[{"role": "user", "content": "hi"}])
         before = list(req.messages)
-        assert server._boundary_l1_recheck(req, {"contextManagement": {}}) == 0
+        assert asyncio.run(_run_context_pipeline(req, {"contextManagement": {}},
+                                                 None, None, None, None,
+                                                 boundary=True)) is None
         assert req.messages == before
 
 
@@ -138,7 +147,8 @@ class TestSourcePins:
         s = ((_ROOT / "server.py").read_text(encoding="utf-8") + (_ROOT / "py" / "stream_prep.py").read_text(encoding="utf-8") + (_ROOT / "py" / "stream_engine.py").read_text(encoding="utf-8")
  + (_ROOT / "py" / "stream_response.py").read_text(encoding="utf-8")
  + (_ROOT / "py" / "complete_engine.py").read_text(encoding="utf-8"))  # S304：响应装配/批复执行域迁出，合并面守恒（体逐字未动）  # S302a：流式域迁 stream_prep/stream_engine，文本钉合并扫描（体逐字未动）
-        assert "_boundary_l1_recheck(request, settings, tools)" in s
+        # S352：轮内复查=完整管线 boundary 调用（流式+非流式各一处）
+        assert s.count("boundary=True)") >= 2
         seg = s[s.find("async def _run_context_pipeline"):][:1600]
         assert 'cm["tool_output_budget"]' in seg
         html = (_ROOT / "static/templates/page_model-config.html").read_text(encoding="utf-8")

@@ -946,6 +946,8 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                 abort = await _ns_tool_round(request, reasoner_messages, settings, user_prompt, response, spiral=_ns_spiral, bloop=_ns_bloop)
                 if abort:
                     break
+            # S352（对齐 opencode 逐请求 compaction）：轮内边界过完整管线（L1→L2 同水位；非流式无事件下发，messages 就地压缩）
+            await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools, boundary=True)
             if settings['webSearch']['when'] == 'after_thinking' or settings['webSearch']['when'] == 'both':
                 content_append(request.messages, 'user',  f"\n对于联网搜索的结果，如果联网搜索的信息不足以回答问题时，你可以进一步使用联网搜索查询还未给出的必要信息。如果已经足够回答问题，请直接回答问题。")
             if settings['reasoner']['enabled'] or enable_thinking:

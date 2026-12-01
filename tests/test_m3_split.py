@@ -31,7 +31,8 @@ GIANT_WHITELIST = {
     "_stream_tool_round": 303,
     # S336（防幽灵接管）：stream_generator +1 行（S336 自查坐标取自 entry）299→300
     # 越线，冻结现值，后续只准缩
-    "stream_generator": 300,
+    # S352：轮内边界完整管线调用+compact 事件下发 +7（刷屏事故修复），重冻结
+    "stream_generator": 307,
 }
 
 STREAM_HELPERS = [
