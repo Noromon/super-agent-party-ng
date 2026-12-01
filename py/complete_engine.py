@@ -35,7 +35,7 @@ from py.srv_ref import srv as _srv
 from py.stream_engine import (_append_loopcap_hint, _drs_round_cap,
                               _maybe_inject_browser_vision)
 from py.stream_prep import (_bound_tool_output, _cm_context_enabled,
-                            _run_context_pipeline, _stream_filter_tools,
+                            _run_context_pipeline, _stream_filter_tools, length_note, length_streak_guard,
                             append_resume_nudge, ensure_thinking_fields,
                             get_drs_stage, get_drs_stage_system_message,
                             get_role, parse_tool_arguments,
@@ -471,6 +471,16 @@ def _spiral_drain_ns(request, hints):
     """S296：非流式绕圈警示注入（元频道 system_note，同流式路径）。"""
     for _sp_hint in hints:
         request.messages.append({"role": "user", "content": _sp_hint, "name": "system_note"})
+
+
+def _ns_length_guard(response, request, ns_ctx) -> bool:
+    """S354（对齐 opencode）：非流式轮 length 截断熔断。True=本轮须终止。"""
+    lg = length_streak_guard(ns_ctx, getattr(response.choices[0], "finish_reason", "") or "")
+    length_note(request, lg)
+    if lg == "break":
+        response.choices[0].message.tool_calls = None
+        return True
+    return False
 
 
 async def _ns_tool_round(request, reasoner_messages, settings, user_prompt, response, spiral=None, bloop=None):
@@ -949,6 +959,9 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                     break
             # S352（对齐 opencode 逐请求 compaction）：轮内边界过完整管线（L1→L2 同水位；非流式无事件下发，messages 就地压缩）
             await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools, boundary=True, round_state=_ns_ctx)
+            if _ns_length_guard(response, request, _ns_ctx):  # S354: 连续两次 length→收尾终止
+                ns_force_no_tools = True
+                break
             if settings['webSearch']['when'] == 'after_thinking' or settings['webSearch']['when'] == 'both':
                 content_append(request.messages, 'user',  f"\n对于联网搜索的结果，如果联网搜索的信息不足以回答问题时，你可以进一步使用联网搜索查询还未给出的必要信息。如果已经足够回答问题，请直接回答问题。")
             if settings['reasoner']['enabled'] or enable_thinking:

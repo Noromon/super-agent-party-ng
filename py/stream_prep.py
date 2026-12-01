@@ -649,6 +649,35 @@ def _write_context_state(settings: dict, request, res: dict):
     except Exception as e:
         logging.getLogger("app").info(f"[Context] 检查点写入失败: {e}")
 
+LENGTH_SPLIT_NOTE = ("（系统注记：你上一步的输出在 token 上限处被截断。请把当前步骤拆小，"
+                     "本轮只产出最关键的一小段，避免单次超长输出。）")
+LENGTH_BREAK_NOTE = ("（系统注记：你的输出已连续两次在 token 上限处被截断。请停止展开，"
+                     "用简短文字总结当前进度、已完成项与下一步计划后结束本轮。）")
+
+
+def length_note(request, lg) -> None:
+    """S354: 按 guard 结果注入 system_note（提示拆小 / 收尾总结）。"""
+    if lg == "hint":
+        request.messages.append({"role": "user", "name": "system_note", "content": LENGTH_SPLIT_NOTE})
+    elif lg == "break":
+        request.messages.append({"role": "user", "name": "system_note", "content": LENGTH_BREAK_NOTE})
+
+
+def length_streak_guard(state, finish_reason) -> str:
+    """S354（对齐 opencode）：finish_reason=length 连续计数。
+    返回 'hint'（首次截断，注记后继续）/ 'break'（连续第 2 次，收尾终止）/ ''。"""
+    if (finish_reason or "") == "length":
+        state["_len_streak"] = state.get("_len_streak", 0) + 1
+    else:
+        state["_len_streak"] = 0
+    if state["_len_streak"] == 1:
+        return "hint"
+    if state["_len_streak"] >= 2:
+        state["_len_streak"] = 0
+        return "break"
+    return ""
+
+
 async def _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools=None,
                                 boundary=False, round_state=None):
     """上下文管线：L1 工具结果修剪 -> L2 自动摘要（仅 agent 模式）。
@@ -668,14 +697,14 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
         if not cm["enabled"]:
             return None
         budget = int(cm["context_window"] * cm["compact_ratio"])
-        est = estimate_tokens_calibrated(request.messages, tools)  # S335：实测校准后的估
+        est = estimate_tokens_calibrated(request.messages, tools, model=model)  # S335/S354：分模型校准估
         if est <= budget:
             if boundary and est >= int(budget * 0.85):
                 logging.getLogger("app").info(
                     f"[Context] 轮内复查: est {est} 逼近预算 {budget}（未触发）")
             return None
         request.messages, pruned_n = prune_tool_results(request.messages, cm["keep_recent_tools"], cm["tool_output_budget"])
-        est2 = estimate_tokens_calibrated(request.messages, tools)
+        est2 = estimate_tokens_calibrated(request.messages, tools, model=model)
         logging.getLogger("app").info(f"[Context] L1 修剪旧工具结果 {pruned_n} 条: est {est} -> {est2} (budget {budget})")
         if est2 <= budget:
             return None
@@ -702,7 +731,7 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
         _write_context_state(settings, request, res)
         if round_state is not None:
             round_state["_last_l2"] = (len(request.messages),
-                                       estimate_tokens_calibrated(request.messages, tools))
+                                       estimate_tokens_calibrated(request.messages, tools, model=model))
         logging.getLogger("app").info(f"[Context] L2 自动摘要完成，压缩 {res['compacted_count']} 条消息")
         return {"type": "context_compact", "reason": "auto", "summary": res["summary"],
                 "task_mode": res["task_mode"], "compacted_count": res["compacted_count"]}
@@ -739,9 +768,10 @@ async def _bound_tool_output_async(result):
 def _apply_ctx_guardrail(extra, messages, settings):
     """防本地引擎 400：max_tokens 不得超过 window - prompt估算 - 512。"""
     try:
-        from py.context_manager import get_context_settings, estimate_tokens_calibrated
+        from py.context_manager import (get_context_settings, estimate_tokens_calibrated,
+                                        main_model_key)
         window = get_context_settings(settings)["context_window"]
-        est = estimate_tokens_calibrated(messages)  # S335：按实测校准留余量，防真实窗口挤死 completion
+        est = estimate_tokens_calibrated(messages, model=main_model_key(settings))  # S335/S354：分模型校准估
         mt = extra.get('max_completion_tokens') or extra.get('max_tokens')
         if mt:
             guard = window - est - 512

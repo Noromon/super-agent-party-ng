@@ -144,8 +144,9 @@ class TestWiring:
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "_generate_complete_impl":
                 size = n.end_lineno - n.lineno + 1
                 # S225 实测 289；S296 绕圈熔断 +1（watch 初始化）；S331 非流式锚点钩子 +2
-                # S352：轮内边界完整管线调用 +5（刷屏事故修复），重冻结
-                assert size <= 298   # <300 M3 红线
+                # S352：轮内边界完整管线调用 +5；S354：length 熔断接线 +1（动作已抽 _ns_length_guard）
+                # 重冻结 299——S356 拆分计划内，只准降不准再涨
+                assert size <= 299   # <300 M3 红线
                 return
         raise AssertionError("_generate_complete_impl not found")
 

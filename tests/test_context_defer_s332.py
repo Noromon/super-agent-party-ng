@@ -18,8 +18,17 @@ if "py" in sys.modules and not hasattr(sys.modules["py"], "__path__"):
 
 import pytest  # noqa: E402
 
+from py import context_manager as cm_mod  # noqa: E402
 from py import im_chain as IC  # noqa: E402
 from py.group_memory import _trim_request_messages  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _iso_calib():
+    # S354: est 阈值断言要求干净因子（1.15 兜底）——隔离校准（含磁盘持久态）
+    cm_mod._reset_token_calibration()
+    yield
+    cm_mod._reset_token_calibration()
 
 
 def _dialog(n, chars=8):

@@ -75,6 +75,8 @@ async def _stream_first_pass(_st, response, open_tag, close_tag, tool_calls, usa
         if _chunk_count % 5 == 0:
             await asyncio.sleep(0)  # 定期让出控制权，让事件循环处理WebSocket ping
         choice = chunk.choices[0]
+        if choice.finish_reason:  # S354: 末包记 finish_reason（length 熔断计数原料）
+            _st["_round_fr"] = choice.finish_reason
         if choice.delta is None:  # B1(1775d8d3): 末包 delta:null 兼容（少数兼容服务）
             continue
         if choice.delta.tool_calls:  # function_calling
@@ -1358,6 +1360,8 @@ async def _stream_loop_pass(_st, response, open_tag, close_tag, tool_calls, usag
             await asyncio.sleep(0)  # 定期让出控制权，防止事件循环饥饿导致1006断开
         if chunk.choices:
             choice = chunk.choices[0]
+            if choice.finish_reason:  # S354: 末包记 finish_reason（length 熔断计数原料）
+                _st["_round_fr"] = choice.finish_reason
             if choice.delta is None:  # B1(1775d8d3): 末包 delta:null 兼容
                 continue
             if hasattr(choice.delta, "audio") and choice.delta.audio:
@@ -1632,10 +1636,11 @@ async def _stream_usage_event(request, settings, usage_info, _ctx_peak, tools):
     """context_usage SSE event generation + log line. (M-3 split)"""
     try:
         from py.context_manager import (get_context_settings as _gcs, estimate_tokens as _esttok,
-                                        update_token_calibration as _upd_calib)
+                                        update_token_calibration as _upd_calib, main_model_key as _mmk)
         _cm_u = _gcs(settings)
         _est_raw = _esttok(request.messages, tools)
-        _calib_k = _upd_calib(_est_raw, (usage_info or {}).get("prompt_tokens"))  # S335：实测回灌
+        # S335：实测回灌；S354：按主模型分桶（跨模型模板差异互不污染）
+        _calib_k = _upd_calib(_est_raw, (usage_info or {}).get("prompt_tokens"), _mmk(settings))
         _usage_evt = {
             "type": "context_usage",
             "prompt_tokens": (usage_info or {}).get("prompt_tokens"),

@@ -42,8 +42,9 @@ from py.stream_engine import (_append_loopcap_hint, _drs_round_cap,
                               _stream_first_round_with_recovery, _stream_reasoner_update,
                               _stream_regrab, _stream_second_round,
                               _stream_tool_round, _stream_usage_event)
-from py.stream_prep import (_run_context_pipeline,
-                             _stream_async_tools, _stream_character_context,
+from py.stream_prep import (_run_context_pipeline, length_note,
+                            length_streak_guard,
+                            _stream_async_tools, _stream_character_context,
                              _stream_context_compress, _stream_deepsearch_pre,
                              _stream_desktop_capture, _stream_filter_tools,
                              _stream_first_round_leak_note, _stream_kb_before,
@@ -224,6 +225,10 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
         _chunk_count = _st["_chunk_count"]
         _st["fc"] = full_content
         _st["_lr_keep_chars"] = len(full_content)  # S207：已落账正文基线
+        _lg = length_streak_guard(_st, _st.pop("_round_fr", ""))  # S354: 连续两次 length→收尾
+        length_note(request, _lg)
+        if _lg == "break":
+            tool_calls, search_not_done = [], False
         if _st.pop("w1_cancel", False):
             yield "data: [DONE]\n\n"
             return
@@ -328,6 +333,10 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             in_reasoning = _st["in_reasoning"]
             content_buffer = _st["content_buffer"]
             reasoning_buffer = _st["reasoning_buffer"]
+            _lg = length_streak_guard(_st, _st.pop("_round_fr", ""))  # S354: 连续两次 length→收尾
+            length_note(request, _lg)
+            if _lg == "break":
+                tool_calls, force_no_tools = [], True
             # 工具和深度搜索
             if tool_calls:
                 pass

@@ -6,6 +6,7 @@
 import logging
 import copy
 import json
+import os
 import threading
 from py import llm_gate
 
@@ -144,41 +145,110 @@ def estimate_tokens(messages, tools=None) -> int:
 # 无 usage 场景（XMPP 等）用保守兜底因子。
 
 _CALIB_LOCK = threading.Lock()
-_CALIB = {"k": 1.0, "samples": 0}
+_CALIB = {"k": 1.0, "samples": 0}   # 全局兜底 EWM（无模型上下文/冷启动共用）
+_CALIB_BUCKETS = {}                 # S354（对齐 opencode 锚点）：按主模型分桶——
+_CALIB_LOADED = False               # 云端与本地 ChatML 模板差异大，单因子互相污染
 _CALIB_FALLBACK = 1.15
 _CALIB_CLAMP = (1.0, 1.6)
 
 
-def update_token_calibration(est, actual) -> float:
-    """引擎回传 prompt_tokens 时校准：k = EWM(clamp(actual/est))。只上修不下修。"""
+def main_model_key(settings) -> str:
+    """当前主模型名（校准分桶键）；解析失败返回 ''（走全局兜底）。"""
+    try:
+        sel = (settings or {}).get("selectedProvider")
+        for mp in (settings or {}).get("modelProviders", []):
+            if mp.get("id") == sel:
+                return str(mp.get("model") or "")
+    except Exception:
+        pass
+    return ""
+
+
+def _calib_file() -> str:
+    from py.get_setting import USER_DATA_DIR
+    return os.path.join(USER_DATA_DIR, "token_calib.json")
+
+
+def _calib_load_locked():
+    global _CALIB_LOADED
+    _CALIB_LOADED = True
+    try:
+        with open(_calib_file(), encoding="utf-8") as f:
+            d = json.load(f)
+        g = d.get("global") or {}
+        if g.get("s"):
+            _CALIB["k"], _CALIB["samples"] = float(g["k"]), int(g["s"])
+        for m, v in (d.get("buckets") or {}).items():
+            try:
+                _CALIB_BUCKETS[str(m)] = {"k": float(v["k"]), "s": int(v["s"])}
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _calib_save_locked():
+    try:
+        with open(_calib_file(), "w", encoding="utf-8") as f:
+            json.dump({"global": {"k": _CALIB["k"], "s": _CALIB["samples"]},
+                       "buckets": _CALIB_BUCKETS}, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def update_token_calibration(est, actual, model=None) -> float:
+    """引擎回传 prompt_tokens 时校准：k = EWM(clamp(actual/est))。
+    S354 修实注释：双向 EWM（clamp [1.0,1.6]，可回落——旧注释"只上修不下修"
+    与实现不符）；给出 model 时同步更新该模型独立桶并整体持久化，返回本次桶值。"""
     if not est or not actual or est <= 0 or actual <= 0:
-        return effective_token_factor()
+        return effective_token_factor(model)
     raw = max(_CALIB_CLAMP[0], min(_CALIB_CLAMP[1], actual / est))
     with _CALIB_LOCK:
+        if not _CALIB_LOADED:
+            _calib_load_locked()
         prev = _CALIB["k"] if _CALIB["samples"] else 1.0
         _CALIB["k"] = round(0.6 * prev + 0.4 * raw, 4)
         _CALIB["samples"] += 1
-        return _CALIB["k"]
+        out = _CALIB["k"]
+        if model:
+            b = _CALIB_BUCKETS.setdefault(str(model), {"k": 1.0, "s": 0})
+            b["k"] = round(0.6 * (b["k"] if b["s"] else 1.0) + 0.4 * raw, 4)
+            b["s"] += 1
+            out = b["k"]
+        _calib_save_locked()
+        return out
 
 
-def effective_token_factor() -> float:
+def effective_token_factor(model=None) -> float:
     with _CALIB_LOCK:
+        if not _CALIB_LOADED:
+            _calib_load_locked()
+        if model:
+            b = _CALIB_BUCKETS.get(str(model))
+            if b and b.get("s"):
+                return b["k"]
         return _CALIB["k"] if _CALIB["samples"] else _CALIB_FALLBACK
 
 
-def estimate_tokens_calibrated(messages, tools=None) -> int:
-    return int(estimate_tokens(messages, tools) * effective_token_factor())
+def estimate_tokens_calibrated(messages, tools=None, model=None) -> int:
+    return int(estimate_tokens(messages, tools) * effective_token_factor(model))
 
 
 def token_calibration_state() -> dict:
     with _CALIB_LOCK:
-        return dict(_CALIB)
+        if not _CALIB_LOADED:
+            _calib_load_locked()
+        return {"k": _CALIB["k"], "samples": _CALIB["samples"],
+                "buckets": {m: dict(v) for m, v in _CALIB_BUCKETS.items()}}
 
 
 def _reset_token_calibration() -> None:
     """测试隔离专用。"""
+    global _CALIB_LOADED
     with _CALIB_LOCK:
         _CALIB["k"], _CALIB["samples"] = 1.0, 0
+        _CALIB_BUCKETS.clear()
+        _CALIB_LOADED = True  # 隔离态：不回读磁盘（防跨 run 文件污染测试）
 
 
 # ---------------------------------------------------------------- L1 prune

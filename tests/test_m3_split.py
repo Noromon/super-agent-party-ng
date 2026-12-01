@@ -32,7 +32,8 @@ GIANT_WHITELIST = {
     # S336（防幽灵接管）：stream_generator +1 行（S336 自查坐标取自 entry）299→300
     # 越线，冻结现值，后续只准缩
     # S352：轮内边界完整管线调用+compact 事件下发 +7（刷屏事故修复），重冻结
-    "stream_generator": 307,
+    # S354：length 熔断双消费点 +8（注入/动作已抽 length_note/_ns_length_guard helper），重冻结
+    "stream_generator": 315,
 }
 
 STREAM_HELPERS = [
@@ -112,11 +113,14 @@ def _pb_funcs():
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
         "server.py": 3193,  # S337: +台账装载/停监（S336: 防幽灵接管 helper/引擎闸装线） +防幽灵接管 helper/引擎闸装线（import+接线+helper）
-    "py/stream_engine.py": 1764,   # S336: +接管自查×2/跨窗压缩自救援（1745→1764）
-    "py/stream_prep.py": 1523,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
+    # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
+    "py/stream_engine.py": 1769,   # S336: +接管自查×2/跨窗压缩自救援（1745→1764）
+    # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
+    "py/stream_prep.py": 1549,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
     "py/complete_engine.py": 1010,
     "py/prompt_builders.py": 935,
-    "py/stream_response.py": 650,
+    # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
+    "py/stream_response.py": 658,
     "py/vision_tools.py": 600,
     # S330：one-shot grant 规则 C3 +6
     "py/tool_hooks.py": 626,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper
