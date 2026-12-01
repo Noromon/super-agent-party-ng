@@ -17,11 +17,11 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
 
-_CONFLICT_CAP = 169  # 2026-10-21 S65-A10 上游 youcom_search 移植（*_search 家族契约名，+3 对）；2026-11-24 S315 delete_file_tool_local 入 *_file_tool_local 族 +4 对（语义清晰度优先，按棘轮出口上调实测值）
+_CONFLICT_CAP = 191  # 2026-10-21 S65-A10 上游 youcom_search 移植（*_search 家族契约名，+3 对）；2026-11-24 S315 delete_file_tool_local 入 *_file_tool_local 族 +4 对（语义清晰度优先，按棘轮出口上调实测值）；S356b hook 源改主表（旧扫描只覆盖 approval_exec 副本=盲区，主表多 5 个 S323+ 工具的冲突对一次性入基线，非命名恶化）
 
 
 def _hook_names():
-    src = ((_ROOT / "server.py").read_text(encoding="utf-8-sig") + (_ROOT / "py" / "approval_exec.py").read_text(encoding="utf-8-sig"))  # S304：响应装配/批复执行域迁出，合并面守恒（体逐字未动）
+    src = ((_ROOT / "server.py").read_text(encoding="utf-8-sig") + (_ROOT / "py" / "tool_hooks.py").read_text(encoding="utf-8-sig"))  # S356b：注册唯一事实源=tool_hooks 主表（approval_exec 副本已删）
     names = set()
     for m in re.finditer(r"_TOOL_HOOKS\s*=\s*\{", src):
         depth, i = 1, m.end()

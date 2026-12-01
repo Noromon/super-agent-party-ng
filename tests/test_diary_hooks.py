@@ -61,7 +61,7 @@ def test_server_hooks_present():
     assert "from py.diary_query_tool import diary_query_tool" in src
     assert '"query_diary": handle_query_diary' in src
     assert '"list_diary_books": handle_list_diary_books' in src
-    assert src.count('"query_diary": handle_query_diary') == 2  # 双份 hook 表都挂
+    assert src.count('"query_diary": handle_query_diary') == 1  # S356b：hook 唯一事实源=tool_hooks 主表（approval_exec 副本已删）
     assert "global_diary_engine.update_config" in src  # lifespan + ws save 热更新
     assert "global_diary_engine.stop()" in src
     assert "include_router(diary_router)" in src

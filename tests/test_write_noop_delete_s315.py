@@ -118,9 +118,9 @@ class TestRegistrationPins:
         assert "delete_file_tool_local" in PLAN_BLOCKED_TOOLS
 
     def test_maps_and_taxonomy_source(self):
-        for f in ("py/tool_hooks.py", "py/approval_exec.py"):
-            src = (_ROOT / f).read_text(encoding="utf-8")
-            assert '"delete_file_tool_local": delete_file_tool_local' in src
+        # S356b：审批执行副本表已删，注册唯一事实源=tool_hooks 主表
+        src = (_ROOT / "py" / "tool_hooks.py").read_text(encoding="utf-8")
+        assert '"delete_file_tool_local": delete_file_tool_local' in src
         ts = (_ROOT / "py" / "tool_taxonomy.py").read_text(encoding="utf-8")
         assert "delete_file_tool_local" in ts
         ps = (_ROOT / "py" / "path_scope.py").read_text(encoding="utf-8")

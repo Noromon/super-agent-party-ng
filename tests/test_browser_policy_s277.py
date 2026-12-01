@@ -86,9 +86,9 @@ def test_tool_registered_everywhere():
     srv = ((ROOT / "server.py").read_text(encoding="utf-8")
            + (ROOT / "py/tool_hooks.py").read_text(encoding="utf-8")
  + (ROOT / "py" / "approval_exec.py").read_text(encoding="utf-8"))
-    # 2 imports(×1) + 2 hook 注册行(键+值 ×2) = 6
-    assert srv.count("reset_page_state") == 6
-    assert srv.count('"reset_page_state": reset_page_state') == 2
+    # 1 import + 1 hook 注册行(键+值)——S356b approval_exec 副本表已删（原 6/2）
+    assert srv.count("reset_page_state") == 3
+    assert srv.count('"reset_page_state": reset_page_state') == 1
 
 
 def test_behavior_harness_covers_s277():

@@ -21,11 +21,8 @@ GIANT_WHITELIST = {
     "lifespan": 321,  # S337: +后台移交台账装载/停监 ???????? +4
     # S71：ws +4 行（get_diary_im_targets 两行分支，重活已抽 _ws_diary_im_targets 模块级 helper），重冻结 302->306
     "websocket_endpoint": 306,
-    # S132（WSL 引擎）：execute_tool_manually +3 行（wsl hooks/import）越过 300 线，冻结现值，后续拆分时下调
-    # S150 拆出 execute_approved_tool（298 含端点体）、S153 路径门 grants 注入 +16 →
-    # 314 重冻结（改名条目按 S66 勘误惯例带注）
-    # S330：主注册表 fallback（副本表 miss 不再报 not found）+10 行
-    "execute_approved_tool": 325,
+    # S132/S150/S153/S330：execute_approved_tool 曾因 import+副本表 314→325 冻结；
+    # S356b 删本地 _TOOL_HOOKS 副本直连主表，巨体消失，白名单条目移除
     # S296（RA-25 勘误惯例）：绕圈熔断接线 +3（observe 调用/注入循环）越线，
     # helper 化（_spiral_observe/_spiral_observe_ns）后重冻结现值，后续只准缩
     "_stream_tool_round": 303,

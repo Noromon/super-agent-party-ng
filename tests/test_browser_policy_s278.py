@@ -85,5 +85,5 @@ def test_report_tool_everywhere():
     srv = ((ROOT / "server.py").read_text(encoding="utf-8")
            + (ROOT / "py/tool_hooks.py").read_text(encoding="utf-8")
  + (ROOT / "py" / "approval_exec.py").read_text(encoding="utf-8"))
-    assert srv.count("browser_policy_report") == 6  # 2 imports + 2 hook 行(键+值)
-    assert srv.count('"browser_policy_report": browser_policy_report') == 2
+    assert srv.count("browser_policy_report") == 3  # 1 import + 1 hook 行(键+值)——S356b approval_exec 副本表已删（原 2+2*2=6）
+    assert srv.count('"browser_policy_report": browser_policy_report') == 1  # S356b 单源（副本行已删）

@@ -146,9 +146,10 @@ def test_server_wiring_pins():
           + _src("py/stream_engine.py") + _src("py/complete_engine.py")
           + _src("py/stream_response.py") + _src("py/approval_exec.py"))  # S304：响应装配/批复执行域迁出，合并面守恒（体逐字未动）  # S303：complete 引擎域迁出，合并面守恒（体逐字未动）  # S302a：流式域迁 stream_prep/stream_engine，文本钉合并扫描（体逐字未动）
     assert sv.count("websearch_with_fallback(") >= 2
-    assert sv.count('"browser_lookup": browser_search') == 2
-    assert sv.count("make_engine_with_fallback as _fb") == 2
-    assert sv.count("_fb(") >= 20
+    # S356b：approval_exec 副本表已删，hook 行/导入计数 2→1（主表唯一事实源）
+    assert sv.count('"browser_lookup": browser_search') == 1
+    assert sv.count("make_engine_with_fallback as _fb") == 1
+    assert sv.count("_fb(") >= 10
     assert sv.count("tools.append(browser_search_tool)") == 2
     assert "make_engine_with_fallback" in _src("py/web_search.py")
 

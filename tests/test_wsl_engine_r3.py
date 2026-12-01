@@ -69,7 +69,8 @@ class TestServerWiring:
                     + _read("py/approval_exec.py") + _read("py/stream_response.py"))  # S304：stream 分支随装配层迁出，跨域计数合并守恒  # S304：响应装配/批复执行域迁出，合并面守恒（体逐字未动）
 
     def test_hooks_registered_both_domains(self):
-        assert self.src.count('"shell_tool_wsl": shell_tool_wsl,') >= 2
+        # S356b：审批执行副本表删除（直连 _srv()._TOOL_HOOKS），注册只在主表一处
+        assert self.src.count('"shell_tool_wsl": shell_tool_wsl,') >= 1
 
     def test_generator_specialcase_both_domains(self):
         assert self.src.count('("shell_tool_local", "docker_sandbox", "shell_tool_wsl")') >= 2
