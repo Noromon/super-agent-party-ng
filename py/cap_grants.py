@@ -205,11 +205,14 @@ def _last_user_hash(messages) -> Optional[str]:
 
 # ==================== 管理（面板/测试） ====================
 
-def list_active() -> List[dict]:
+def list_active(peer: str = "") -> List[dict]:
+    """peer 非空=只列该 peer（chat 提示词注入用）；空=全量（面板用）。"""
     out = []
-    for (plat, peer), lst in list(_GRANTS.items()):
-        for e in _active_entries((plat, peer)):
-            out.append({"platform": plat, "peer": peer, "cap": e["cap"],
+    for (plat, peer_id), lst in list(_GRANTS.items()):
+        if peer and peer_id != peer:
+            continue
+        for e in _active_entries((plat, peer_id)):
+            out.append({"platform": plat, "peer": peer_id, "cap": e["cap"],
                         "kind": e["kind"], "target": e["target"], "tier": e["tier"]})
     return out
 

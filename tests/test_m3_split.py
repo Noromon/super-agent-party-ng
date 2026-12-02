@@ -106,7 +106,7 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3115,  # S361a: 时效授权身份归一+turn 窗接线 +3（S359 后现值）
+        "server.py": 3118,  # S361a+b: 时效授权身份归一/turn 窗/批复端点会话锚 +6（S359 后现值）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1792,   # S360c: +usage 断供显性化 WARNING（1786→1792）；S357: 三档阶梯/刹车
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）

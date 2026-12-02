@@ -75,10 +75,21 @@ def note_cap_turn(request) -> None:
     turn 窗开启期间末用户消息变化=新任务开始=收回 turn 档时效授权。"""
     try:
         from py import cap_grants
+        peer = (getattr(request, "peer_id", "")
+                or getattr(request, "conversation_id", ""))
         cap_grants.note_turn_messages(
-            getattr(request, "platform", "") or "web",
-            getattr(request, "peer_id", "") or getattr(request, "conversation_id", ""),
+            getattr(request, "platform", "") or "web", peer,
             getattr(request, "messages", None))
+        # S361b: 生效中的时效授权注入动态尾（模型与用户同见，防"静默授权"遗忘）
+        items = cap_grants.list_active(peer=peer) if peer else []
+        if items:
+            from py.prompt_builders import append_dynamic_block
+            lines = [f"- [{g['tier']}] {g['cap']} {g['kind']}:{g['target']}"
+                     for g in items[:20]]
+            append_dynamic_block(
+                request,
+                "\n[生效授权] 用户在时效窗内已批准以下动作（同动作同对象免弹窗）：\n"
+                + "\n".join(lines))
     except Exception:
         pass
 

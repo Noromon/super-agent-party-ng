@@ -14,7 +14,32 @@ Object.assign(vue_methods, {
         // S329：全局区（插件域，与 cwd 无关）
         this.permGlobalPool = d.global_pool || [];
         this.permGlobalAllowed = d.global_allowed_tools || [];
+        if (d.approval_ttl_minutes) this.permTtlMinutes = d.approval_ttl_minutes;
+        this.loadActiveGrants();
       } catch { /* 面板保持原状 */ }
+    },
+    // S361b：生效中的时效授权（turn/session/ttl，内存态，重启即清）
+    async loadActiveGrants() {
+      try {
+        const r = await fetch('/api/permissions/active_grants');
+        if (!r.ok) return;
+        const d = await r.json();
+        this.permActiveGrants = d.grants || [];
+      } catch { /* ignore */ }
+    },
+    async revokeAllGrants() {
+      try {
+        const r = await fetch('/api/permissions/active_grants/clear', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        this.loadActiveGrants();
+        showNotification(this.t('settingsSaved'), 'success');
+      } catch (e) {
+        showNotification(String(e.message || e), 'error');
+      }
     },
     async setToolPerm(name, allowed) {
       try {

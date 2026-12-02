@@ -294,5 +294,76 @@ class TestPanelHelpers:
         CG.register_cap_grant("list_files_tool_local", {"path": ext}, ws, "session")
         items = CG.list_active()
         assert items and items[0]["tier"] == "session"
+        assert CG.list_active(peer="peerA") and not CG.list_active(peer="nope")
         assert CG.clear_peer("xmpp", "peerA") == 1
         assert CG.list_active() == []
+
+
+# ==================== S361b: IM 指令 / payload / 面板端点 / 注入 ====================
+
+class TestIMCommandsS361b:
+    def test_tier_aliases(self):
+        from py.approval_im import parse_approval_command as P
+        assert P("/y1") == ("turn", "")
+        assert P("/y2 顺便快点") == ("session", "顺便快点")
+        assert P("/y3") == ("ttl", "")
+        assert P("/y") == ("approve", "")
+        assert P("/a") == ("always", "")
+        assert P("/yolo") is None  # 既有指令不误伤
+
+    def test_decision_reply_covers_tiers(self):
+        from py.approval_im import _decision_reply
+        for d in ("approve", "always", "turn", "session", "ttl"):
+            assert _decision_reply("t", d)
+
+    def test_web_panel_accepts_tiers(self, monkeypatch):
+        import asyncio
+        from py import approval_im as AI
+
+        async def _deny_hook(*a, **k):
+            return {"result": "ran"}
+        AI.set_executor(_deny_hook)
+        ok, msg = asyncio.run(AI.resolve_by_id_web("no-such-id", "session"))
+        assert not ok and "已失效" in msg  # 白名单通过(非 decision 拒绝)=记录不存在
+        ok, msg = asyncio.run(AI.resolve_by_id_web("no-such-id", "bogus"))
+        assert not ok and "decision" in msg
+
+
+class TestPayloadTtlS361b:
+    def test_payload_carries_ttl_minutes(self):
+        from py.tool_dispatch import _approval_payload
+        import json
+        p = json.loads(_approval_payload("edit_file_tool_local", {}, "default", "c:\\x"))
+        assert p["ttl_minutes"] == 10  # 无 server 宿主时兜底
+
+
+class TestPanelEndpointsS361b:
+    def test_active_grants_list_and_clear(self, dirs):
+        import asyncio
+        from py.routers.permissions import clear_active_grants, get_active_grants
+        from py.routers.permissions import PeerReq
+        ws, ext = dirs
+        CG.register_cap_grant("list_files_tool_local", {"path": ext}, ws, "session")
+        d = asyncio.run(get_active_grants())
+        assert d["grants"] and d["grants"][0]["tier"] == "session"
+        r = asyncio.run(clear_active_grants(PeerReq(platform="xmpp", peer="peerA")))
+        assert r["cleared"] == 1
+        assert CG.list_active() == []
+
+
+class TestDynamicTailInjectionS361b:
+    def test_note_cap_turn_injects_active_grants(self, dirs):
+        from types import SimpleNamespace
+        from py.chat_endpoint_helpers import note_cap_turn
+        ws, ext = dirs
+        req = SimpleNamespace(platform="xmpp", peer_id="peerA",
+                              messages=[{"role": "system", "content": "s"},
+                                        {"role": "user", "content": "干活"}])
+        n0 = len(req.messages)
+        note_cap_turn(req)
+        assert len(req.messages) == n0  # 无授权=不注入
+        CG.register_cap_grant("list_files_tool_local", {"path": ext}, ws, "session")
+        note_cap_turn(req)
+        assert len(req.messages) > n0  # 有授权=注入 runtime note/system
+        blob = "\n".join(str(m.get("content") or "") for m in req.messages)
+        assert PS.path_norm(ext) in PS.path_norm(blob) and "生效授权" in blob

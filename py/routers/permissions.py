@@ -27,6 +27,11 @@ class DirPermReq(BaseModel):
     allowed: bool
 
 
+class PeerReq(BaseModel):
+    platform: str = ""
+    peer: str = ""
+
+
 async def _cwd_or_400() -> str:
     s = await load_settings()
     cwd = (s.get("CLISettings") or {}).get("cc_path") or ""
@@ -58,11 +63,33 @@ async def get_allowlist():
     pool = list(dict.fromkeys(ws_pool + [t for t in allowed if t not in ws_pool]))
     g_pool = list(dict.fromkeys(list(GLOBAL_APPROVAL_TOOLS) +
                                 [t for t in global_allowed if t not in GLOBAL_APPROVAL_TOOLS]))
-    # S361 v2：dict 项按 path 展示（caps 明细 UI 在 S361b）；撤销传 path 即可
-    _dirs = [(e.get("path") if isinstance(e, dict) else e) for e in (data["allowed_dirs"] or [])]
+    # S361 v2：dict 项带 caps 明细（撤销仍按 path）
+    _dirs = [{"dir": (e.get("path") if isinstance(e, dict) else e),
+              "caps": (str(e.get("caps") or "rwd") if isinstance(e, dict) else "rwd")}
+             for e in (data["allowed_dirs"] or [])]
     return {"cwd": cwd, "allowed_tools": allowed, "allowed_dirs": _dirs,
+            "approval_ttl_minutes": ((s.get("systemSettings") or {}).get("approvalTtlMinutes", 10)),
             "tools_pool": pool,
             "global_allowed_tools": global_allowed, "global_pool": g_pool}
+
+
+@router.get("/active_grants")
+async def get_active_grants():
+    """S361b：生效中的时效授权（turn/session/ttl，内存态重启即清）。"""
+    from py import cap_grants
+    return {"grants": cap_grants.list_active()}
+
+
+@router.post("/active_grants/clear")
+async def clear_active_grants(req: PeerReq):
+    """撤销某 peer 的全部时效授权（peer 空=所有会话）。"""
+    from py import cap_grants
+    if req.peer:
+        n = cap_grants.clear_peer(req.platform, req.peer)
+    else:
+        n = sum(len(v) for v in cap_grants._GRANTS.values())
+        cap_grants.clear_all()
+    return {"cleared": n}
 
 
 @router.post("/allowlist/tool")

@@ -20,6 +20,8 @@ from py.tool_dispatch import _APPROVAL_PREFIX
 _APPROVE_ALIASES = {"/y", "/yes", "/批准", "/同意", "/批准"}
 _DENY_ALIASES = {"/n", "/no", "/拒绝", "/否决"}
 _ALWAYS_ALIASES = {"/a", "/always", "/总是", "/一直允许"}
+# S361b 时效档（不落盘，重启失效）：本轮 /y1 · 本会话 /y2 · N分钟 /y3
+_TIER_ALIASES = {"/y1": "turn", "/y2": "session", "/y3": "ttl"}
 
 _EXECUTOR: Optional[Callable] = None  # server 注入：execute_approved_tool
 
@@ -46,6 +48,8 @@ def parse_approval_command(text: str):
         return "deny", note
     if first in _ALWAYS_ALIASES:
         return "always", note
+    if first in _TIER_ALIASES:  # S361b
+        return _TIER_ALIASES[first], note
     return None
 
 
@@ -68,8 +72,27 @@ def build_notice(record: dict, lang: str = "zh") -> str:
     mode = record.get("permission_mode")
     if mode:
         lines.append(f"权限模式：{mode}")
-    lines.append("回复 /y 批准本次 · /a 批准并加入白名单 · /n 拒绝；指令后可附批语（仅记入日志与模型上下文）。")
+    try:
+        from py.cap_grants import _ttl_minutes
+        from py.srv_ref import srv as _srv
+        _mins = _ttl_minutes(_srv().settings)
+    except Exception:
+        _mins = 10
+    lines.append(
+        "回复 /y 批准本次 · /y1 本轮内允许 · /y2 本会话允许 · /y3 限时"
+        f"{_mins}分钟 · /a 批准并加入白名单(永久) · /n 拒绝；指令后可附批语（仅记入日志与模型上下文）。"
+        "后三档均不落盘，后端重启即失效。")
     return "\n".join(lines)
+
+
+def _decision_reply(tool_name: str, decision: str) -> str:
+    if decision == "approve":
+        return f"✅ 已按批准执行 `{tool_name}`，继续任务…"
+    if decision == "always":
+        return f"✅ 已执行 `{tool_name}` 并将其加入项目白名单（永久，可在授权面板撤销），继续任务…"
+    _tier_cn = {"turn": "本轮（本次生成任务）内允许", "session": "本会话内允许", "ttl": "限时内允许"}
+    return (f"✅ 已执行 `{tool_name}` 并授权：{_tier_cn.get(decision, decision)}"
+            "（时效授权不落盘，重启失效；同动作同对象在窗口内免弹窗），继续任务…")
 
 
 def denied_text(tool_name: str, note: str = "") -> str:
@@ -185,21 +208,23 @@ async def resolve_and_resume(platform: str, peer_id: str, decision: str,
     tool = record.get("tool_name", "?")
     result_text = ""
     reply = ""
-    if decision in ("approve", "always"):
+    if decision in ("approve", "always", "turn", "session", "ttl"):
         if _EXECUTOR is None:
             return "⚠️ 审批执行器未就绪（服务未完成初始化），请稍后重试。"
+        # S361: 时效授权登记锚（IM 消息任务不经 chat wrapper）
+        approval_store.set_current_im_ctx(record.get("platform") or "",
+                                          record.get("peer_id") or "")
         try:
             res = await _EXECUTOR(tool, record.get("tool_params") or {}, decision, None)
         except Exception as e:
             res = {"result": f"Error executing {tool}: {e}"}
         result_text = str((res or {}).get("result", res))
-        if decision == "approve":  # S330→S350: 一次性通行绑定本次靶子，防重试双弹且不外溢
+        if decision != "always":  # S330→S350: 一次性通行绑定本次靶子，防重试双弹且不外溢
             approval_store.grant_oneshot(record.get("platform"),
                                          record.get("peer_id"), tool,
                                          record.get("tool_params") or {},
                                          record.get("cwd") or "")
-        reply = (f"✅ 已按批准执行 `{tool}`，继续任务…" if decision == "approve"
-                 else f"✅ 已执行 `{tool}` 并将其加入项目白名单，继续任务…")
+        reply = _decision_reply(tool, decision)
     elif decision == "deny":
         result_text = denied_text(tool, note)
         reply = "🚫 已拒绝，正在告知模型并继续收尾…"
@@ -222,22 +247,25 @@ async def resolve_by_id_web(aid: str, decision: str, note: str = "") -> Tuple[bo
     本机 Web 主人，不走 IM approver 名录门禁；decision 用 approve/always/deny。
     """
     from py import approval_store
-    if decision not in ("approve", "always", "deny"):
-        return False, "decision 需为 approve/always/deny"
+    if decision not in ("approve", "always", "deny", "turn", "session", "ttl"):
+        return False, "decision 需为 approve/always/deny/turn/session/ttl"
     record, err = await approval_store.resolve_by_id(aid)
     if record is None:
         return False, err
     tool = record.get("tool_name", "?")
     result_text = ""
-    if decision in ("approve", "always"):
+    if decision in ("approve", "always", "turn", "session", "ttl"):
         if _EXECUTOR is None:
             return False, "审批执行器未就绪（服务未完成初始化）"
+        # S361: 同 resolve_and_resume——登记锚（面板批复任务无 chat 上下文）
+        approval_store.set_current_im_ctx(record.get("platform") or "",
+                                          record.get("peer_id") or "")
         try:
             res = await _EXECUTOR(tool, record.get("tool_params") or {}, decision, None)
         except Exception as e:
             res = {"result": f"Error executing {tool}: {e}"}
         result_text = str((res or {}).get("result", res))
-        if decision == "approve":  # S330→S350: 同 resolve_and_resume（靶子绑定）
+        if decision != "always":  # S330→S350: 同 resolve_and_resume（靶子绑定）
             approval_store.grant_oneshot(record.get("platform"),
                                          record.get("peer_id"), tool,
                                          record.get("tool_params") or {},

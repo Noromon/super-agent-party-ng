@@ -1120,7 +1120,8 @@ Object.assign(vue_methods, {
                     tool_name: name, 
                     tool_params: params,
                     approval_type: type,
-                    stream_id: streamId || null
+                    stream_id: streamId || null,
+                    conversation_id: this.stringifyEntityId(this.conversationId) // S361b: 时效授权会话锚
                 })
             });
             const json = await res.json();

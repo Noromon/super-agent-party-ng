@@ -1743,6 +1743,9 @@ async def execute_tool_manually(request: Request):
     前端点击审批按钮后调用的接口
     """
     data = await request.json()
+    # S361b: 时效授权登记需要会话锚（本请求任务上下文，与 chat wrapper 同法）
+    from py.approval_store import set_current_im_ctx as _sc
+    _sc("web", str(data.get("conversation_id") or ""))
     result = await execute_approved_tool(
         data.get("tool_name"), data.get("tool_params"),
         data.get("approval_type"), data.get("stream_id"))

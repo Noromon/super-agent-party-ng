@@ -35,6 +35,13 @@ def _approval_payload(tool_name, tool_params, permission_mode, cwd,
         obj["scope"] = scope
     if reason:
         obj["reason"] = reason
+    # S361b: 限时档按钮的实际分钟数随卡下发（前端不猜默认值）
+    try:
+        from py.cap_grants import _ttl_minutes
+        from py.srv_ref import srv as _srv
+        obj["ttl_minutes"] = _ttl_minutes(_srv().settings)
+    except Exception:
+        obj["ttl_minutes"] = 10
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 

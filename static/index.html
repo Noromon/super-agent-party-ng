@@ -533,6 +533,9 @@ function updateElement(el, rawMarkdown, formatFn) {
             <div class="notif-msg">{{ item.msg }}</div>
             <div v-if="notifIsPending(item) && (item.extra || {}).source === 'im'" class="notif-buttons">
               <el-button size="small" type="primary" @click="notifDecision(item, 'approve')">{{ t('notifApprove') }}</el-button>
+              <el-button size="small" @click="notifDecision(item, 'turn')">{{ t('notifApproveTurn') }}</el-button>
+              <el-button size="small" @click="notifDecision(item, 'session')">{{ t('notifApproveSession') }}</el-button>
+              <el-button size="small" @click="notifDecision(item, 'ttl')">{{ (item.ttl_minutes || 10) + ' ' + t('notifApproveMinutes') }}</el-button>
               <el-button size="small" @click="notifDecision(item, 'always')">{{ t('notifApproveAlways') }}</el-button>
               <el-button size="small" type="danger" @click="notifDecision(item, 'deny')">{{ t('notifDeny') }}</el-button>
             </div>

@@ -225,7 +225,9 @@ async def _fire(record, decision, note, result_text):
             from py import notification_center
             label = {"approve": "已批准", "always": "已批准并加白名单", "deny": "已拒绝",
                      "timeout": "超时未批", "stop": "已取消",
-                     "answers": "已答复"}.get(decision, decision)
+                     "answers": "已答复",
+                     "turn": "已批准(本轮)", "session": "已批准(本会话)",
+                     "ttl": "已批准(限时)"}.get(decision, decision)
             _subject = (f"提问卡{label}（{record.get('platform')}）" if _is_ask
                         else f"审批{label}：{record.get('tool_name')}（{record.get('platform')}）")
             notification_center.emit(

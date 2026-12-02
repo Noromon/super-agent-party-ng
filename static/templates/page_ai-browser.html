@@ -319,6 +319,9 @@
                                                 <pre class="sp-code-box">{{ JSON.stringify(block.data.tool_params, null, 2) }}</pre>
                                                 <div class="sp-actions">
                                                     <button @click="processToolApproval(block.id, 'deny')" class="sp-btn ghost">{{ t('Deny') }}</button>
+                                                    <button @click="processToolApproval(block.id, 'turn')" class="sp-btn outline">{{ t('AllowTurn') }}</button>
+                                                    <button @click="processToolApproval(block.id, 'session')" class="sp-btn outline">{{ t('AllowSession') }}</button>
+                                                    <button @click="processToolApproval(block.id, 'ttl')" class="sp-btn outline">{{ t('AllowMinutes').replace('{n}', block.data.ttl_minutes || 10) }}</button>
                                                     <button @click="processToolApproval(block.id, 'always')" class="sp-btn outline">{{ t('AllowAlways') }}</button>
                                                     <button @click="processToolApproval(block.id, 'once')" class="sp-btn primary">{{ t('AllowOnce') }}</button>
                                                 </div>

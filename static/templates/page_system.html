@@ -617,6 +617,12 @@
                   <div class="form-tip" style="width: 100%;">{{ t('dynamicTailHint') }}</div>
                 </el-form-item>
 
+                <!-- S361b：限时授权档位时长（审批「N分钟」按钮的实际分钟数） -->
+                <el-form-item :label="t('approvalTtlMinutes')" class="form-item-align" label-position="left">
+                  <el-input-number v-model="systemSettings.approvalTtlMinutes" :min="1" :max="240" @change="autoSaveSettings"></el-input-number>
+                  <div class="form-tip" style="width: 100%;">{{ t('approvalTtlMinutesHint') }}</div>
+                </el-form-item>
+
                 <el-form-item :label="t('contentSafety')" class="form-item-align" label-position="left">
                   <el-switch v-model="systemSettings.contentSafety" @change="autoSaveSettings"></el-switch>
                 </el-form-item>
@@ -984,9 +990,25 @@
               </div>
               <el-divider content-position="left">{{ tf('permDirsTitle') }}</el-divider>
               <div v-if="!permAllowedDirs.length" style="opacity:.6;font-size:12px;">{{ tf('permNoItems') }}</div>
-              <div v-for="pdir in permAllowedDirs" :key="pdir" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                <el-button size="small" type="danger" plain @click="setDirPerm(pdir, false)">{{ tf('permRevoke') }}</el-button>
-                <code style="font-size:11px;flex:1;word-break:break-all;">{{ pdir }}</code>
+              <div v-for="pdir in permAllowedDirs" :key="pdir.dir" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                <el-button size="small" type="danger" plain @click="setDirPerm(pdir.dir, false)">{{ tf('permRevoke') }}</el-button>
+                <el-tag v-if="pdir.caps && pdir.caps !== 'rwd'" size="small" type="warning">{{ pdir.caps }}</el-tag>
+                <code style="font-size:11px;flex:1;word-break:break-all;">{{ pdir.dir }}</code>
+              </div>
+              <!-- S361b：生效中的时效授权（turn/session/ttl，内存态） -->
+              <el-divider content-position="left">{{ tf('activeGrantsTitle') }}</el-divider>
+              <el-alert type="info" :closable="false" class="mb-2">
+                <div class="alert-content">{{ tf('activeGrantsTip') }}</div>
+              </el-alert>
+              <div v-if="!permActiveGrants.length" style="opacity:.6;font-size:12px;">{{ tf('permNoItems') }}</div>
+              <div v-else style="margin-bottom:6px;">
+                <el-button size="small" type="danger" plain @click="revokeAllGrants">{{ tf('revokeAllGrants') }}</el-button>
+              </div>
+              <div v-for="(g, gi) in permActiveGrants" :key="'ag'+gi" style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                <el-tag size="small">{{ g.tier }}</el-tag>
+                <el-tag size="small" type="warning">{{ g.cap }}</el-tag>
+                <code style="font-size:11px;flex:1;word-break:break-all;">{{ g.kind }}:{{ g.target }}</code>
+                <span style="opacity:.5;font-size:11px;">{{ g.platform }}/{{ g.peer }}</span>
               </div>
             </div>
           </div>

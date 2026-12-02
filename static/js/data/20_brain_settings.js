@@ -144,6 +144,7 @@ Object.assign(vue_data, {
     enableShortcuts: true,
     stopTraceWriteback: true,
     dynamicTail: true,
+    approvalTtlMinutes: 10,  // S361b：审批「限时」档时长（重启后时效授权全失效）
       backupIncludeUploads: true,
       backupAutoItems: null,  // S281：自动备份内容项（null=按遗留开关推导）
       islandFetchRace: true,  // S284：灵动岛外联并发竞速（false=回退逐路串行）
@@ -381,6 +382,7 @@ Object.assign(vue_data, {
     permToolsPool: [],           // S324：可授权工具池（SENSITIVE ∪ 已授权）
     permAllowedTools: [],        // S324：已「总是允许」的工具
         permAllowedDirs: [],         // S324：已「总是允许」的目录
+        permActiveGrants: [],        // S361b：生效中的时效授权（turn/session/ttl）
         permGlobalPool: [],          // S329：全局层工具池（插件域，与 cwd 无关）
         permGlobalAllowed: [],       // S329：全局层已「总是允许」项
 
