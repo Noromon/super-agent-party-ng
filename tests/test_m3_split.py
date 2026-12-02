@@ -108,7 +108,7 @@ def _pb_funcs():
 FILE_LINE_BUDGETS = {
         "server.py": 3112,  # S359: 关停流取消/遗留软通知接线 +6（S358a 后现值）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
-    "py/stream_engine.py": 1786,   # S360b: usage_event 挂账撤销收紧（1797→1786）；S357: 三档阶梯/刹车；S336: 接管自查
+    "py/stream_engine.py": 1792,   # S360c: +usage 断供显性化 WARNING（1786→1792）；S357: 三档阶梯/刹车
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1549,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
     "py/complete_engine.py": 1010,

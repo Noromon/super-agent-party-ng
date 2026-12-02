@@ -1674,6 +1674,12 @@ async def _stream_usage_event(request, settings, usage_info, _ctx_peak, tools):
             "reasoner_model": settings.get("reasoner", {}).get("model", "") if settings.get("reasoner", {}).get("enabled") else "",
         }
         yield f"data: {json.dumps(_usage_evt, ensure_ascii=False)}\n\n"
+        if not _usage_evt["prompt_tokens"]:
+            # S360c：断供显性化——provider 不回流式 usage 时校准回灌与 /ctx
+            # 在途实测均静默降级估算已一天无感（本地引擎实证），须喊出来
+            logging.getLogger("app").warning(
+                "[Context] provider 未返回流式 usage（stream_options.include_usage"
+                " 不被支持？）——token 校准与 /ctx 在途读数已降级为估算口径")
         logging.getLogger("app").info(f"[Context] usage: prompt={_usage_evt['prompt_tokens']} peak={_usage_evt['peak_prompt_tokens']} est_total={_usage_evt['est_total']} calib={_calib_k} window={_usage_evt['window']}")
     except Exception as _ue:
         logging.getLogger("app").info(f"[Context] usage 事件生成异常（跳过）: {_ue}")

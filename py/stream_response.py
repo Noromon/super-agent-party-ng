@@ -179,7 +179,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             yield _c
         usage_info = _st["usage_info"]
         _usage_acc = accumulate_usage(_usage_acc, usage_info)
-        note_stream_usage(usage_info, _st.get("_ctx_peak"))  # S360b: /ctx 在途真值（每请求刷新）
+        note_stream_usage(usage_info, _st.get("_ctx_peak"), request, tools)  # S360b/c: 在途真值（实测或估算降级）
         _ctx_peak = _st["_ctx_peak"]
         is_tool_call = _st["is_tool_call"]
         full_content = _st["full_content"]
@@ -288,7 +288,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             tool_calls = _st["tc_round"]
             usage_info = _st["usage_info"]
             _usage_acc = accumulate_usage(_usage_acc, usage_info)
-            note_stream_usage(usage_info, _st.get("_ctx_peak"))  # S360b: /ctx 在途真值（每工具轮刷新）
+            note_stream_usage(usage_info, _st.get("_ctx_peak"), request, tools)  # S360b/c: 在途真值（实测或估算降级）
             _ctx_peak = _st["_ctx_peak"]
             full_content = _st["fc"]
             in_reasoning = _st["in_reasoning"]

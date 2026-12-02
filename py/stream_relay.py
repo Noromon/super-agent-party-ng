@@ -214,16 +214,28 @@ async def cancel_all_streams_for_shutdown(timeout: float = 5.0):
     return len(entries), not_stopped
 
 
-def note_stream_usage(usage_info, peak=None) -> None:
-    """S360b: 每次 LLM 请求实测 usage 挂账到现任流 entry（/ctx 在途真值）。
+def note_stream_usage(usage_info, peak=None, request=None, tools=None) -> None:
+    """S360b: 每次 LLM 请求 usage 挂账到现任流 entry（/ctx 在途真值）。
 
     挂点=accumulate_usage 两处（首轮+每工具轮）——每请求刷新（ts 前进=即时性
-    契约；轮内 L1/L2 效果只有引擎实测能看到，memoryList 原料轮内会虚高）。
-    无 entry/无 prompt_tokens 静默跳过（观测面零侵入，随流生死无残留）。"""
-    if not (usage_info or {}).get("prompt_tokens"):
-        return
+    契约；轮内 L1/L2 效果只有此处可见，memoryList 原料轮内会虚高）。
+    S360c: provider 支持 stream_options.include_usage 时用实测 prompt_tokens；
+    不回传（本地引擎等）则降级为 estimate_tokens(request.messages, tools)——
+    与 [Context] 管线日志同一把尺的当次实际发送量估算（request.messages 此刻
+    =本轮实发拷贝，L1/L2 已生效）。无 entry 静默跳过（观测面零侵入）。"""
     entry = _current_stream_entry.get()
     if not isinstance(entry, dict):
         return
-    entry["last_usage"] = {"prompt_tokens": usage_info["prompt_tokens"],
+    pt = (usage_info or {}).get("prompt_tokens")
+    est = None
+    if not pt:
+        try:
+            from py.context_manager import estimate_tokens
+            if request is not None and getattr(request, "messages", None):
+                est = estimate_tokens(request.messages, tools)
+        except Exception:
+            est = None
+        if not est:
+            return
+    entry["last_usage"] = {"prompt_tokens": pt, "est": est,
                            "peak": peak, "ts": time.time()}

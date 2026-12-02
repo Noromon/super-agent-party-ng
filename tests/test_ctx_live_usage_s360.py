@@ -40,6 +40,15 @@ def test_live_usage_line_rendered():
     assert "218.3k" in out and "262.1k" in out and "222.8k" in out
 
 
+def test_est_fallback_line_rendered():
+    # S360c：provider 无实测（本地引擎实证）→ 估算降级行
+    out = _render({"stream_id": "abcdef12345", "queued": 0, "held": 0,
+                   "last_usage": {"prompt_tokens": None, "est": 180000,
+                                  "ts": __import__("time").time()}})
+    assert "在途估算" in out and "在途实测" not in out
+    assert "≈180.0k" in out and "provider 未返回实测" in out
+
+
 def test_no_usage_no_line():
     out = _render({"stream_id": "abcdef12345", "queued": 0, "held": 0})
     assert "在途生成" in out and "在途实测" not in out
@@ -129,6 +138,43 @@ def test_note_stream_usage_silent_skips():
     asyncio.run(_run())
 
 
+def test_note_stream_usage_est_fallback():
+    # provider 不回 usage（本地引擎实证）→ 降级落 est（与管线同尺估算）
+    from types import SimpleNamespace
+    from py.stream_relay import _current_stream_entry, note_stream_usage
+
+    entry = {}
+    req = SimpleNamespace(messages=[{"role": "user", "content": "x" * 8000}])
+
+    async def _run():
+        tok = _current_stream_entry.set(entry)
+        try:
+            note_stream_usage(None, None, req, [])
+            lu = entry["last_usage"]
+            assert lu["prompt_tokens"] is None and lu["est"] > 0
+            assert lu["est"] >= 500  # 8000 字符 ASCII 估算量级
+        finally:
+            _current_stream_entry.reset(tok)
+
+    asyncio.run(_run())
+
+
+def test_note_stream_usage_no_usage_no_request_skips():
+    from py.stream_relay import _current_stream_entry, note_stream_usage
+
+    entry = {}
+
+    async def _run():
+        tok = _current_stream_entry.set(entry)
+        try:
+            note_stream_usage(None, None, None, None)  # 两源皆无 → 不落账
+            assert "last_usage" not in entry
+        finally:
+            _current_stream_entry.reset(tok)
+
+    asyncio.run(_run())
+
+
 # ---------------- 接线钉 ----------------
 
 def _src(path):
@@ -142,6 +188,9 @@ def test_wiring_pins():
     sr = _src("py/stream_response.py")
     assert sr.count("note_stream_usage(usage_info,") == 2
     assert sr.index("note_stream_usage(usage_info,") < sr.index("async for _c in _stream_second_round")
-    # 轮末 usage_event 不再挂账（单源）
-    assert "_en_u" not in _src("py/stream_engine.py")
+    # 轮末 usage_event 不再挂账（单源）；断供显性化 WARNING 在位（S360c）
+    se = _src("py/stream_engine.py")
+    assert "_en_u" not in se
+    assert "provider 未返回流式 usage" in se
     assert "在途实测" in _src("py/shortcut_commands.py")
+    assert "在途估算" in _src("py/shortcut_commands.py")
