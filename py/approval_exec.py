@@ -31,6 +31,12 @@ async def record_always_allow(tool_name, settings, cwd, save_fn, tool_params=Non
         return True, None
     if not cwd:
         return False, "[System Error] No working directory found to save config."
+    # S361：r 类（读族）的永续语义=目录项(allowed_dirs caps=r)——工具名条目对
+    # 非 SENSITIVE 工具毫无判定作用，不再落库（历史事故：always 一次 list 写进
+    # allowed_tools 的废条目误导授权面板）。
+    from py.tool_taxonomy import perm_cap
+    if perm_cap(tool_name) == "r":
+        return True, None
     from py import shell_prefix
     if tool_name in shell_prefix.SHELL_TOOLS:
         _pfx = shell_prefix.command_prefixes_for((tool_params or {}).get("command", ""))
@@ -70,10 +76,13 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
     if approval_type == "always":
         # S153: 路径门类"不再询问"→ allowed_dirs 目录白名单（与 allowed_tools 隔离，
         # 工具白名单永远绕不过路径门）
+        # S361: v2 caps 化——目录项按被批工具的能力记（r 批 list 不再连写权一并
+        # 永久授予；旧事故形态=always 一次整目录全能力）
         if _ps_grants:
             try:
                 from py.agent import add_dirs_to_project_config
-                add_dirs_to_project_config(cwd, _ps_grants)
+                from py.tool_taxonomy import perm_cap
+                add_dirs_to_project_config(cwd, _ps_grants, caps=perm_cap(tool_name) or "rwd")
                 logging.getLogger("app").info(f"[PathScope] allowed_dirs += {_ps_grants} ({cwd})")
             except Exception as e:
                 return {"result": f"[System Error] Failed to save dir permission: {str(e)}"}
@@ -87,6 +96,19 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
                 f"({'global' if tool_name in GLOBAL_APPROVAL_TOOLS else 'project:' + str(cwd)})")
         except Exception as e:
             return {"result": f"[System Error] Failed to save permission: {str(e)}"}
+
+    # S361: 时效能力授权档（turn/session/ttl）——登记后执行：本次直连执行，
+    # 登记项在生命周期内使同 (动作,对象) 过闸（C4/路径门），不落盘重启失效。
+    if approval_type in ("turn", "session", "ttl"):
+        try:
+            from py import cap_grants
+            _made = cap_grants.register_cap_grant(
+                tool_name, tool_params or {}, cwd or "", approval_type, settings)
+            if not _made:
+                logging.getLogger("app").info(
+                    f"[CapGrant] S361 {approval_type} 无可用靶子({tool_name})，按 once 处理")
+        except Exception as e:
+            return {"result": f"[System Error] Failed to register cap grant: {str(e)}"}
 
     # ==================== 1/2. 执行：单一事实源主表（S356b 删屠入副本表） ====================
     return await _run_approved_hook(tool_name, tool_params or {})

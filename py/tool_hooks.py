@@ -444,6 +444,14 @@ def _sensitive_approval(tool_name, tool_params, settings):
             except Exception:
                 pass
 
+        # --- 规则 C4: 能力分级时效授权 (S361 turn/session/ttl) ---
+        if not is_allowed:
+            from py import cap_grants
+            if cap_grants.call_cap_active(tool_name, tool_params or {}, cwd or ""):
+                is_allowed = True
+                logging.getLogger("app").info(
+                    f"[Permission] Tool '{tool_name}' allowed by cap-grant.")
+
         # --- 规则 D: 项目级白名单覆盖 (Project Config Override) ---
         # 如果以上规则未通过，检查 .agent/config.json
         # 如果用户之前点击过 "Allow Always"，这里会返回 True

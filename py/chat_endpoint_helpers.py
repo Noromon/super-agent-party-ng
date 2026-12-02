@@ -70,6 +70,19 @@ def find_agent(agents_map, model):
     return None
 
 
+def note_cap_turn(request) -> None:
+    """S361: turn 延续窗锚点——身份归一化与 set_current_im_ctx 同步；本 peer
+    turn 窗开启期间末用户消息变化=新任务开始=收回 turn 档时效授权。"""
+    try:
+        from py import cap_grants
+        cap_grants.note_turn_messages(
+            getattr(request, "platform", "") or "web",
+            getattr(request, "peer_id", "") or getattr(request, "conversation_id", ""),
+            getattr(request, "messages", None))
+    except Exception:
+        pass
+
+
 _STALE_NOTIFIED: set = set()
 
 

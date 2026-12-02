@@ -1816,8 +1816,11 @@ async def chat_endpoint(request: ChatRequest, fastapi_request: Request):
     handler 全程计入繁忙信号；日记自调用（platform=diary）不计，防触发暂停自锁。
     流式任务由 stream_relay._active_streams 覆盖，不依赖本计数。"""
     # S330：(platform, peer) 绑入本请求任务上下文——hook 审批门消费 one-shot grant 用
+    # S361：web 侧并入 conversation_id（时效授权的会话锚点；IM 语义不变）
     from py.approval_store import set_current_im_ctx as _sc
-    _sc(getattr(request, "platform", ""), getattr(request, "peer_id", ""))
+    _sc(getattr(request, "platform", "") or "web",
+        getattr(request, "peer_id", "") or getattr(request, "conversation_id", ""))
+    _ceh.note_cap_turn(request)  # S361：turn 延续窗锚点（新任务消息=收回 turn 档）
     await _ceh.note_restart_leftover(request)  # S359：上一进程重启遗留=模型软通知（每 peer 一次性）
     _counted = (getattr(request, "platform", "") or "") != "diary"
     if _counted:

@@ -154,9 +154,13 @@ def _remove_from_project_config(cwd: str, field: str, value: str) -> bool:
         except Exception:
             return False
         items = data.get(field) or []
-        if value not in items:
+        def _hit(v, item):
+            # S361 v2：dict 项按 path 字段匹配；旧串项按值匹配
+            ip = item.get("path") if isinstance(item, dict) else item
+            return str(ip or "") == str(value)
+        if not any(_hit(value, it) for it in items):
             return False
-        data[field] = [v for v in items if v != value]
+        data[field] = [v for v in items if not _hit(value, v)]
         tmp_path = str(config_path) + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=4, ensure_ascii=False)
@@ -177,8 +181,17 @@ def remove_dir_from_project_config(cwd: str, target_dir: str) -> bool:
 # ==================== S153: 目录级白名单（allowed_dirs） ====================
 # 与 allowed_tools 相互独立：工具"总是允许"永远绕不过路径门（opencode
 # external_directory 语义）。匹配=前缀+分隔符边界（path_within，normcase）。
+# S361 v2：项=旧串（全能力 rwd，向后兼容）或 {"path":..., "caps":"r|w|d"}。
 
-def is_dir_allowed_by_project_config(cwd: str, target_dir: str) -> bool:
+def _dir_entry_path(e):
+    return e.get("path") if isinstance(e, dict) else e
+
+
+def _dir_entry_caps(e):
+    return str(e.get("caps") or "rwd") if isinstance(e, dict) else "rwd"
+
+
+def is_dir_allowed_by_project_config(cwd: str, target_dir: str, cap: str = None) -> bool:
     if not cwd or not target_dir:
         return False
     from py.path_scope import path_within
@@ -189,14 +202,17 @@ def is_dir_allowed_by_project_config(cwd: str, target_dir: str) -> bool:
         with open(config_path, "r", encoding="utf-8") as f:
             data = json.load(f)
             allowed_dirs = data.get("allowed_dirs", []) or []
-        return any(path_within(target_dir, d) for d in allowed_dirs)
+        return any(path_within(target_dir, _dir_entry_path(d))
+                   and (cap is None or cap in _dir_entry_caps(d))
+                   for d in allowed_dirs)
     except Exception as e:
         logging.getLogger("app").info(f"[Config Error] Failed to read .party config: {e}")
         return False
 
 
-def add_dirs_to_project_config(cwd: str, dirs):
-    """把目录（str 或 list[str]）永久加入项目 allowed_dirs（读-改-写同一临界区+原子替换，T-10 同款）。"""
+def add_dirs_to_project_config(cwd: str, dirs, caps: str = "rwd"):
+    """把目录（str 或 list[str]）永久加入项目 allowed_dirs（读-改-写同一临界区+原子替换，T-10 同款）。
+    S361：新项写 v2 形态 {path, caps}；同 path 的旧 v1 串项存在则不重复追加。"""
     if not cwd or not dirs:
         return
     if isinstance(dirs, str):
@@ -221,10 +237,12 @@ def add_dirs_to_project_config(cwd: str, dirs):
             except Exception:
                 pass
         allowed = data.setdefault("allowed_dirs", [])
+        have = {str(_dir_entry_path(x) or "") for x in allowed}
         for d in dirs:
             dn = path_norm(d)
-            if dn and dn not in allowed:
-                allowed.append(dn)
+            if dn and dn not in have:
+                allowed.append({"path": dn, "caps": caps or "rwd"})
+                have.add(dn)
         tmp_path = str(config_path) + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=4, ensure_ascii=False)

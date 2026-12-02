@@ -118,6 +118,44 @@ def label(category: str) -> str:
     return _CATEGORY_LABELS.get(category, "external & misc" if category in ("external", OTHER) else category)
 
 
+# ==================== S361 权限能力域（r/w/d/x，授权与闸门单一事实源） ====================
+# 与能力分类（classify）正交：本域只覆盖权限世界（SENSITIVE/PATH_SCOPED），返回
+# None=不在能力授权体系（沿用工具名白名单）。delete 独立成 d（比可留 .bak 的 w 危险）。
+
+_D_TOOLS = frozenset({"delete_file_tool_local"})
+_X_TOOLS = frozenset({
+    "shell_tool_local", "shell_tool_wsl", "docker_sandbox",
+    "kill_process_tool", "docker_manage_ports_tool", "local_net_tool",
+    "list_processes_tool", "get_process_logs_tool",
+    "start_extension_node_tool_local", "acpx_agent", "update_workspace_settings",
+})
+_R_EXTRA = frozenset({
+    "get_image_content", "secondhand_describe_image", "secondhand_review_image",
+    "secondhand_describe_images", "view_images", "get_file_content", "custom_llm_tool",
+})
+
+
+def perm_cap(name: str):
+    """工具名 -> 能力 'r'|'w'|'d'|'x'；None=不在能力授权域。"""
+    if not name:
+        return None
+    try:
+        from py.tool_registry import COMPUTER_USE_EXEC_TOOLS
+        if name in COMPUTER_USE_EXEC_TOOLS:
+            return "x"
+    except Exception:
+        pass
+    if name in _X_TOOLS:
+        return "x"
+    if name in _D_TOOLS:
+        return "d"
+    if classify(name) in ("file_edit", "file_write"):
+        return "w"
+    if classify(name) == "file_read" or name in _R_EXTRA:
+        return "r"
+    return None
+
+
 def group(declared: List[str]) -> Dict[str, List[str]]:
     """声明集 -> {类别: [去重后的名字...]}，按 CATEGORY_ORDER 稳定排序。"""
     buckets: Dict[str, List[str]] = {}

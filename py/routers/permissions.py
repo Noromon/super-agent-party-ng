@@ -58,7 +58,9 @@ async def get_allowlist():
     pool = list(dict.fromkeys(ws_pool + [t for t in allowed if t not in ws_pool]))
     g_pool = list(dict.fromkeys(list(GLOBAL_APPROVAL_TOOLS) +
                                 [t for t in global_allowed if t not in GLOBAL_APPROVAL_TOOLS]))
-    return {"cwd": cwd, "allowed_tools": allowed, "allowed_dirs": data["allowed_dirs"],
+    # S361 v2：dict 项按 path 展示（caps 明细 UI 在 S361b）；撤销传 path 即可
+    _dirs = [(e.get("path") if isinstance(e, dict) else e) for e in (data["allowed_dirs"] or [])]
+    return {"cwd": cwd, "allowed_tools": allowed, "allowed_dirs": _dirs,
             "tools_pool": pool,
             "global_allowed_tools": global_allowed, "global_pool": g_pool}
 

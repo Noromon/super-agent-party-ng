@@ -125,9 +125,14 @@ def _finalize(p, cwd) -> dict:
     except Exception:
         exists = False
     try:
-        resolved = os.path.normpath(os.path.abspath(prim))
+        # S361: realpath 解析 symlink/junction（区内链接指向区外曾判区内直通）；
+        # 异常退回 abspath（不阻断判定主流程）。
+        resolved = os.path.normpath(os.path.realpath(prim))
     except Exception:
-        resolved = str(prim)
+        try:
+            resolved = os.path.normpath(os.path.abspath(prim))
+        except Exception:
+            resolved = str(prim)
     return {"kind": "path", "resolved": resolved, "exists": exists}
 
 
@@ -244,12 +249,17 @@ def evaluate(tool_name: str, tool_params: dict, settings: dict):
     if mode in ("yolo", "cowork"):
         return Decision(grants="*")
     from py.agent import is_dir_allowed_by_project_config
+    from py import cap_grants
+    from py.tool_taxonomy import perm_cap
+    cap = perm_cap(tool_name) or ("r" if kind == "read" else "w")
     dirs = []
     pending = False
     for e in need:
         g = grant_dir_for(tool_name, e["resolved"])
         dirs.append(g)
-        if not (cwd and is_dir_allowed_by_project_config(cwd, g)):
+        # S361：永久(按 caps) ∪ 时效授权(turn/session/ttl 的 dir 项) 任一命中即放行
+        if not (cwd and is_dir_allowed_by_project_config(cwd, g, cap)) \
+                and not cap_grants.dir_cap_active(g, cap):
             pending = True
     if not pending:
         return Decision(grants=tuple(dict.fromkeys(path_norm(d) for d in dirs)))
