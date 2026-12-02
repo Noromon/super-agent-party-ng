@@ -212,3 +212,18 @@ async def cancel_all_streams_for_shutdown(timeout: float = 5.0):
         logger.warning("[S359] 关停取消活跃流: total=%d not_stopped=%d",
                        len(entries), not_stopped)
     return len(entries), not_stopped
+
+
+def note_stream_usage(usage_info, peak=None) -> None:
+    """S360b: 每次 LLM 请求实测 usage 挂账到现任流 entry（/ctx 在途真值）。
+
+    挂点=accumulate_usage 两处（首轮+每工具轮）——每请求刷新（ts 前进=即时性
+    契约；轮内 L1/L2 效果只有引擎实测能看到，memoryList 原料轮内会虚高）。
+    无 entry/无 prompt_tokens 静默跳过（观测面零侵入，随流生死无残留）。"""
+    if not (usage_info or {}).get("prompt_tokens"):
+        return
+    entry = _current_stream_entry.get()
+    if not isinstance(entry, dict):
+        return
+    entry["last_usage"] = {"prompt_tokens": usage_info["prompt_tokens"],
+                           "peak": peak, "ts": time.time()}

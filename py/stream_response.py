@@ -52,7 +52,8 @@ from py.stream_prep import (_run_context_pipeline, length_note,
                              _stream_reasoner_prep, _stream_web_search_pre,
                              append_resume_nudge, get_drs_stage)
 from py.stream_relay import (_current_stream_entry, _st_cancelled,
-                             _stream_consumer_generator, _stream_producer_wrapper)
+                             _stream_consumer_generator, _stream_producer_wrapper,
+                             note_stream_usage)
 from py.token_guard import apply_eos_guard
 from py.token_guard import neutralize as _neutralize
 from py.tool_assembly import build_llm_tools
@@ -178,6 +179,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             yield _c
         usage_info = _st["usage_info"]
         _usage_acc = accumulate_usage(_usage_acc, usage_info)
+        note_stream_usage(usage_info, _st.get("_ctx_peak"))  # S360b: /ctx 在途真值（每请求刷新）
         _ctx_peak = _st["_ctx_peak"]
         is_tool_call = _st["is_tool_call"]
         full_content = _st["full_content"]
@@ -286,6 +288,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             tool_calls = _st["tc_round"]
             usage_info = _st["usage_info"]
             _usage_acc = accumulate_usage(_usage_acc, usage_info)
+            note_stream_usage(usage_info, _st.get("_ctx_peak"))  # S360b: /ctx 在途真值（每工具轮刷新）
             _ctx_peak = _st["_ctx_peak"]
             full_content = _st["fc"]
             in_reasoning = _st["in_reasoning"]

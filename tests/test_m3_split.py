@@ -108,13 +108,13 @@ def _pb_funcs():
 FILE_LINE_BUDGETS = {
         "server.py": 3112,  # S359: 关停流取消/遗留软通知接线 +6（S358a 后现值）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
-    "py/stream_engine.py": 1797,   # S360: +在途实测 usage 挂账（/ctx 真值）（1784→1797）；S357: 三档阶梯/刹车；S336: 接管自查
+    "py/stream_engine.py": 1786,   # S360b: usage_event 挂账撤销收紧（1797→1786）；S357: 三档阶梯/刹车；S336: 接管自查
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1549,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
     "py/complete_engine.py": 1010,
     "py/prompt_builders.py": 1054,  # S358a: +runtime_note/dynamic_block 三 helper 与 todos/affection 移尾（994→1054）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
-    "py/stream_response.py": 605,  # S356b3: 装配/帧构造抽 stream_gen_helpers+死码清除（S352/S354 曾顶格 658）
+    "py/stream_response.py": 608,  # S360b: +每请求 note_stream_usage 挂账×2+import（S356b3 后现值）
     "py/vision_tools.py": 600,
     # S330：one-shot grant 规则 C3 +6
     "py/tool_hooks.py": 642,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行

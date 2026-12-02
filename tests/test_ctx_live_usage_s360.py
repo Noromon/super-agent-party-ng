@@ -79,52 +79,52 @@ def test_ctx_state_no_stream_no_usage(monkeypatch):
     assert not st.get("last_usage")
 
 
-# ---------------- usage_event 挂账 ----------------
+# ---------------- 每请求挂账（S360b：轮内即时） ----------------
 
-def test_usage_event_writes_entry():
-    from py.stream_relay import _current_stream_entry
-    from py.stream_engine import _stream_usage_event
+def test_note_stream_usage_writes_and_refreshes():
+    import time
+    from py.stream_relay import _current_stream_entry, note_stream_usage
 
     entry = {}
 
     async def _run():
         tok = _current_stream_entry.set(entry)
         try:
-            frames = []
-            async for f in _stream_usage_event(
-                    SimpleNamespaceREQ(), {}, {"prompt_tokens": 123456,
-                                               "completion_tokens": 5},
-                    None, []):
-                frames.append(f)
-            assert frames  # 事件帧照常产出
+            note_stream_usage({"prompt_tokens": 123456, "completion_tokens": 5}, 130000)
+            first = dict(entry["last_usage"])
+            assert first["prompt_tokens"] == 123456 and first["peak"] == 130000
+            await asyncio.sleep(0.01)
+            # 即时性契约：每请求调用一次，ts 必须前进（工具轮循环内逐次刷新）
+            note_stream_usage({"prompt_tokens": 200000, "completion_tokens": 9}, 210000)
+            second = entry["last_usage"]
+            assert second["prompt_tokens"] == 200000 and second["ts"] > first["ts"]
         finally:
             _current_stream_entry.reset(tok)
-
-    from types import SimpleNamespace
-    def SimpleNamespaceREQ():
-        return SimpleNamespace(messages=[{"role": "user", "content": "hi"}])
+        assert time.time() - second["ts"] < 5
 
     asyncio.run(_run())
-    assert entry["last_usage"]["prompt_tokens"] == 123456
-    assert "est_total" in entry["last_usage"] and "ts" in entry["last_usage"]
 
 
-def test_usage_event_without_entry_no_crash():
-    from py.stream_relay import _current_stream_entry
-    from py.stream_engine import _stream_usage_event
-    from types import SimpleNamespace
+def test_note_stream_usage_silent_skips():
+    from py.stream_relay import _current_stream_entry, note_stream_usage
 
     async def _run():
         tok = _current_stream_entry.set(None)
         try:
-            n = 0
-            async for _f in _stream_usage_event(
-                    SimpleNamespace(messages=[{"role": "user", "content": "hi"}]),
-                    {}, {"prompt_tokens": 1}, None, []):
-                n += 1
-            assert n >= 1
+            note_stream_usage({"prompt_tokens": 1}, None)   # 无 entry 不炸
+            note_stream_usage(None, None)                   # 无 usage 不炸
+            note_stream_usage({}, None)                     # 无 prompt_tokens 不炸
         finally:
             _current_stream_entry.reset(tok)
+        entry = {}
+        tok2 = _current_stream_entry.set(entry)
+        try:
+            note_stream_usage({"completion_tokens": 3}, None)  # 缺 prompt 不落账
+            assert "last_usage" not in entry
+            note_stream_usage({"prompt_tokens": 7}, None)
+            assert entry["last_usage"]["prompt_tokens"] == 7
+        finally:
+            _current_stream_entry.reset(tok2)
 
     asyncio.run(_run())
 
@@ -138,5 +138,10 @@ def _src(path):
 
 def test_wiring_pins():
     assert 'entry.get("last_usage")' in _src("py/interject.py")
-    assert '_en_u["last_usage"]' in _src("py/stream_engine.py")
+    # S360b：挂点=每 LLM 请求必经的两处 accumulate_usage 之后（首轮+工具轮）
+    sr = _src("py/stream_response.py")
+    assert sr.count("note_stream_usage(usage_info,") == 2
+    assert sr.index("note_stream_usage(usage_info,") < sr.index("async for _c in _stream_second_round")
+    # 轮末 usage_event 不再挂账（单源）
+    assert "_en_u" not in _src("py/stream_engine.py")
     assert "在途实测" in _src("py/shortcut_commands.py")

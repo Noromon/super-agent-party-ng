@@ -1656,19 +1656,8 @@ async def _stream_usage_event(request, settings, usage_info, _ctx_peak, tools):
         _est_raw = _esttok(request.messages, tools)
         # S335：实测回灌；S354：按主模型分桶（跨模型模板差异互不污染）
         _calib_k = _upd_calib(_est_raw, (usage_info or {}).get("prompt_tokens"), _mmk(settings))
-        # S360：实测值挂到本流 entry（/ctx 在途真值——回合内 L1/L2 效果只有
-        # 引擎实测能看到；memoryList 是未修剪原料，轮内会显著虚高）
-        try:
-            from py.stream_relay import _current_stream_entry
-            _en_u = _current_stream_entry.get()
-            if isinstance(_en_u, dict) and (usage_info or {}).get("prompt_tokens"):
-                import time as _time_u
-                _en_u["last_usage"] = {
-                    "prompt_tokens": usage_info["prompt_tokens"],
-                    "est_total": _est_raw,
-                    "ts": _time_u.time()}
-        except Exception:
-            pass
+        # S360b：entry 挂账已挪至 stream_response 每请求挂点（本函数在轮末
+        # 才执行一次，轮内 /ctx 拿不到——S360 挂点错位已修）
         _usage_evt = {
             "type": "context_usage",
             "prompt_tokens": (usage_info or {}).get("prompt_tokens"),
