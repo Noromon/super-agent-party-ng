@@ -182,3 +182,33 @@ async def _cleanup_stream(stream_id: str, delay: float = 30.0):
                 task.cancel()
             _active_streams.pop(stream_id, None)
             logger.info(f"Stream {stream_id} cache cleaned up")
+
+
+async def cancel_all_streams_for_shutdown(timeout: float = 5.0):
+    """S359: 优雅关停第一步——并发取消全部活跃生产者流。
+
+    与 S185 cancel_all 同围栏语义（置 cancelled/done + task.cancel），差异：
+    并发等待+总超时（关停不容忍逐条 1.5s 串行累加）；不调度延迟清理
+    （进程将退，缓存随之自灭，反避 "Task was destroyed but it is pending"）。
+    价值：引擎连接在循环内及时关闭 → LM Studio 立即 abort 推理，根治
+    后端重启后孤儿推理对半开 TCP 黑洞空转；也消除流对象异步清理漏到
+    loop 关闭之后的 Event loop is closed 残渣。"""
+    async with _active_streams_lock:
+        entries = list(_active_streams.items())
+        for _sid, entry in entries:
+            entry["cancelled"] = True
+            entry["done"] = True
+    tasks = [e.get("task") for _sid, e in entries
+             if e.get("task") and not e["task"].done()]
+    for _t in tasks:
+        _t.cancel()
+    if tasks:
+        try:
+            await asyncio.wait(tasks, timeout=timeout)
+        except Exception as e:
+            logger.warning("[S359] 关停等待流取消异常: %r", e)
+    not_stopped = sum(1 for t in tasks if not t.done())
+    if entries:
+        logger.warning("[S359] 关停取消活跃流: total=%d not_stopped=%d",
+                       len(entries), not_stopped)
+    return len(entries), not_stopped

@@ -348,6 +348,56 @@ async def _sync_rows(db, conversations):
     return len(snap), len(existing)
 
 
+# S359: 本进程启动时刻——updated_at 早于它的 bot:*#inflight 行=上一个进程
+# 遗留的未闭合轮检查点（重启打断事实的唯一持久痕迹）。
+PROCESS_START_TS = time.time()
+
+
+async def list_stale_inflight(since_ts: float) -> list:
+    """S359: 列出重启遗留检查点 [(platform, peer_id, n_tool_steps)]。
+
+    n_tool_steps=data 内 role=tool 消息数（已完成工具步粗估）；payload
+    坏损记 0 仍上报（中断事实优先于进度数字）。"""
+    out = []
+    try:
+        async with aiosqlite.connect(COVS_PATH) as db:
+            cur = await db.execute(
+                "SELECT conv_id, data FROM conversation_rows "
+                "WHERE conv_id LIKE 'bot:%#inflight' AND updated_at < ?",
+                (since_ts,))
+            rows = await cur.fetchall()
+    except Exception as e:
+        logging.info("[Covs] list_stale_inflight 跳过: %r", e)
+        return out
+    for conv_id, data in rows or []:
+        body = str(conv_id)[len(BOT_CONV_PREFIX):-len("#inflight")]
+        platform, _, peer_id = body.partition(":")
+        if not platform or not peer_id:
+            continue
+        n_steps = 0
+        try:
+            msgs = json.loads(data)
+            n_steps = sum(1 for m in msgs
+                          if isinstance(m, dict) and m.get("role") == "tool")
+        except Exception:
+            pass
+        out.append((platform, peer_id, n_steps))
+    return out
+
+
+async def touch_inflight(conv_id: str) -> None:
+    """S359: 已通知的遗留行刷新 updated_at（同进程防轰炸；S331 GC 年龄
+    口径容忍度 24h，不受影响）。"""
+    try:
+        async with aiosqlite.connect(COVS_PATH) as db:
+            await db.execute(
+                "UPDATE conversation_rows SET updated_at = ? WHERE conv_id = ?",
+                (time.time(), str(conv_id)))
+            await db.commit()
+    except Exception as e:
+        logging.info("[Covs] touch_inflight 跳过: %r", e)
+
+
 async def gc_stale_inflight(max_age: float = 86400.0) -> int:
     """S331: 崩溃轮遗留的 bot:*#inflight 检查点行——对端不再回来则永无 GC；
     启动期清扫超龄孤儿（正常轮闭合自删，见 xmpp_client._clear_inflight）。"""

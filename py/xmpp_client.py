@@ -283,6 +283,29 @@ class XmppClient:
                 manager.is_running = True
         if self._ready_future and not self._ready_future.done():
             self._ready_future.set_result(True)
+        # S359: 会话就绪后主动交代重启遗留的未闭合轮（用户不该对着沉默猜）
+        asyncio.create_task(self._notify_restart_leftover())
+
+    async def _notify_restart_leftover(self):
+        """S359: 扫描上一进程遗留的 #inflight 检查点（updated_at 早于本进程
+        启动=重启打断事实的唯一持久痕迹），向对端硬通知；发后 touch
+        updated_at 防轰炸（同进程重连不再重发）。"""
+        try:
+            from py.get_setting import (PROCESS_START_TS, list_stale_inflight,
+                                        touch_inflight)
+            stale = await list_stale_inflight(PROCESS_START_TS)
+        except Exception as e:
+            logging.warning("[S359] xmpp 遗留扫描失败: %r", e)
+            return
+        for platform, peer, n_steps in stale:
+            if platform != "xmpp":
+                continue
+            try:
+                await self._send_text(peer, build_restart_notice(n_steps))
+                await touch_inflight(f"bot:xmpp:{peer}#inflight")
+                logging.info("[S359] xmpp 遗留已通知: %s (n=%d)", peer, n_steps)
+            except Exception as e:
+                logging.warning("[S359] xmpp 遗留通知失败 %s: %r", peer, e)
 
     def _on_disconnected(self, _event):
         self._is_ready = False
@@ -1457,3 +1480,13 @@ class XmppClient:
             return prompt or None
         except Exception:
             return None
+
+
+def build_restart_notice(n_steps: int) -> str:
+    """S359: 重启遗留硬通知文案（xmpp=唯一有 _merge_inflight 进度回补的平台，
+    措辞可以承诺继续；其他平台走服务端软通知见 chat_endpoint_helpers）。"""
+    if n_steps > 0:
+        return (f"⚠️ 上一轮被后端重启打断：已完成约 {n_steps} 步工具调用的进度已保留，"
+                "发任意消息即可在已有进度上继续。")
+    return ("⚠️ 上一轮被后端重启打断（未完成部分无进度保留），"
+            "发任意消息可重新开始。")

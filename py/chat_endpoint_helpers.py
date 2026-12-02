@@ -68,3 +68,38 @@ def find_agent(agents_map, model):
         if (a or {}).get('name') == model:
             return a
     return None
+
+
+_STALE_NOTIFIED: set = set()
+
+
+async def note_restart_leftover(request) -> None:
+    """S359: 重启遗留软通知——该 peer 存在早于本进程启动的 #inflight 检查点
+    （上一进程被重启打断的事实）时注入动态块，模型首条回复自然交代。
+
+    每 peer 每进程至多注入一次（消耗式，DB 查询同样至多一次）；xmpp 跳过
+    （bot 会话就绪已硬通知，避免双重交代）；容错——遗留扫描失败绝不阻塞
+    聊天主流程。"""
+    try:
+        if not (getattr(request, "is_app_bot", False) and getattr(request, "platform", "")
+                and getattr(request, "peer_id", "") and request.platform != "xmpp"):
+            return
+        key = (request.platform, str(request.peer_id))
+        if key in _STALE_NOTIFIED:
+            return
+        _STALE_NOTIFIED.add(key)
+        from py.get_setting import PROCESS_START_TS, list_stale_inflight
+        stale = [s for s in await list_stale_inflight(PROCESS_START_TS)
+                 if s[0] == request.platform and s[1] == str(request.peer_id)]
+        if not stale:
+            return
+        n_steps = stale[0][2]
+        from py.prompt_builders import append_dynamic_block
+        note = "\n\n[重启遗留] 本会话上一轮曾被后端重启打断"
+        if n_steps:
+            note += f"（此前约 {n_steps} 步工具调用未完成收尾）"
+        note += ("；本平台不自动恢复会话进度。请先简要告知用户上次中断情况，"
+                 "再结合本条消息继续处理。\n")
+        append_dynamic_block(request, note)
+    except Exception:
+        pass

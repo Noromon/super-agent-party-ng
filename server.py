@@ -338,7 +338,11 @@ def get_client_class(config, provider_id):
 
 from py.node_runner import node_mgr
 async def _t10_shutdown(temp_sweep_task, tool_output_task=None):
-    """T-10（D4）：统一关停钩子——bot 渠道 → MCP 长连接 → 周期清扫任务。"""
+    """T-10（D4）：统一关停钩子——活跃推理流 → bot 渠道 → MCP 长连接 → 周期清扫。"""
+    try:  # S359：先掐活跃流（引擎连接及时关闭止损，杜绝孤儿推理与 loop 关闭后清理残渣）
+        await cancel_all_streams_for_shutdown()
+    except Exception as e:
+        logging.getLogger("app").warning(f"S359: 关停流取消异常: {e}")
     try:
         await asyncio.wait_for(asyncio.to_thread(BotContainer.stop_all), timeout=90)
     except Exception as e:
@@ -786,6 +790,7 @@ from py.stream_relay import (
     _active_streams, _active_streams_lock, _current_stream_entry,
     _st_cancelled, _stream_producer_wrapper, _stream_consumer_generator,
     _stream_ttl_loop, _cleanup_stream,
+    cancel_all_streams_for_shutdown,  # S359：关停前置流取消
 )
 
 from py import interject as _interject  # S188：插话队列（轮边界注入/审批挂起区）
@@ -1813,6 +1818,7 @@ async def chat_endpoint(request: ChatRequest, fastapi_request: Request):
     # S330：(platform, peer) 绑入本请求任务上下文——hook 审批门消费 one-shot grant 用
     from py.approval_store import set_current_im_ctx as _sc
     _sc(getattr(request, "platform", ""), getattr(request, "peer_id", ""))
+    await _ceh.note_restart_leftover(request)  # S359：上一进程重启遗留=模型软通知（每 peer 一次性）
     _counted = (getattr(request, "platform", "") or "") != "diary"
     if _counted:
         _agent_activity.begin()

@@ -248,7 +248,13 @@ class _SlottedStream:
         try:
             r = self._s.close()
             if asyncio.iscoroutine(r):
-                asyncio.ensure_future(r)
+                try:
+                    _t = asyncio.ensure_future(r)
+                    # S359：清理任务异常自吞（never-retrieved 噪音）；循环已关
+                    # 则直接丢弃协程——槽释放走 finally 不受影响
+                    _t.add_done_callback(lambda t: t.cancelled() or t.exception())
+                except RuntimeError:
+                    r.close()
         finally:
             self._rel()
 
