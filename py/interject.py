@@ -155,7 +155,9 @@ def ctx_state(platform: str, peer: str) -> Dict[str, Any]:
         _IM_TARGETS.pop(key, None)
         return {"stream_id": "", "queued": 0, "held": held}
     return {"stream_id": sid, "queued": len(entry.get("_interjections") or []),
-            "held": held}
+            "held": held,
+            # S360：引擎实测 usage（有则透传给 /ctx 渲染在途真值）
+            "last_usage": entry.get("last_usage")}
 
 
 def take_held(key: Tuple[str, str]) -> List[str]:

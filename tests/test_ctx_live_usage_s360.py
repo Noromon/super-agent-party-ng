@@ -1,0 +1,142 @@
+# -*- coding: utf-8 -*-
+"""S360：/ctx 在途实测行（引擎真实负载 vs 下轮重放原料）。
+
+症状：连续生成轮内 /ctx 报 255k/400k 超窗值。口径根因=/ctx 显示的是
+memoryList flatten 的"下轮重放原料"（L1 修剪永不回写、L2 摘要轮末才
+写回）+calibrated 放大——数字诚实，但回合内引擎实际 prompt（实测
+usage）远低于此，用户无从对照。修复=每请求实测 usage 写本流 entry，
+/ctx 在途段追加"在途实测"行。
+"""
+import asyncio
+import os
+import sys
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _ROOT)
+if "py" in sys.modules and not hasattr(sys.modules["py"], "__path__"):
+    del sys.modules["py"]
+
+os.environ.setdefault("SAP_DATA_DIR", os.path.join(os.environ.get("TEMP", "/tmp"), "sap-s360g"))
+
+from py import interject, shortcut_commands  # noqa: E402
+
+_CS = {"enabled": True, "context_window": 262144, "compact_ratio": 0.85}
+
+
+def _render(running=None, lang="zh"):
+    return shortcut_commands.render_ctx_text(
+        [{"role": "user", "content": "q"}],
+        [{"role": "user", "content": "q"}],
+        dict(_CS), running=running, lang=lang)
+
+
+# ---------------- render ----------------
+
+def test_live_usage_line_rendered():
+    out = _render({"stream_id": "abcdef12345", "queued": 0, "held": 0,
+                   "last_usage": {"prompt_tokens": 218300, "est_total": 200000,
+                                  "ts": __import__("time").time()}})
+    assert "在途实测" in out
+    assert "218.3k" in out and "262.1k" in out and "222.8k" in out
+
+
+def test_no_usage_no_line():
+    out = _render({"stream_id": "abcdef12345", "queued": 0, "held": 0})
+    assert "在途生成" in out and "在途实测" not in out
+    out2 = _render(None)
+    assert "在途" not in out2
+
+
+def test_en_variant():
+    out = _render({"stream_id": "ab12", "queued": 0, "held": 0,
+                   "last_usage": {"prompt_tokens": 150000, "est_total": 140000,
+                                  "ts": __import__("time").time()}},
+                  lang="en")
+    assert "In-flight actual" in out and "150.0k" in out
+
+
+# ---------------- ctx_state 透传 ----------------
+
+def test_ctx_state_passes_last_usage(monkeypatch):
+    from py.stream_relay import _active_streams
+    entry = {"last_usage": {"prompt_tokens": 42, "est_total": 40, "ts": 1.0}}
+    monkeypatch.setattr(interject, "_alive", lambda e: True)
+    key = ("xmpp", "u@s360")
+    interject._IM_TARGETS[key] = "sid-s360"
+    _active_streams["sid-s360"] = entry
+    try:
+        st = interject.ctx_state("xmpp", "u@s360")
+        assert st["stream_id"] == "sid-s360"
+        assert st["last_usage"]["prompt_tokens"] == 42
+    finally:
+        interject._IM_TARGETS.pop(key, None)
+        _active_streams.pop("sid-s360", None)
+
+
+def test_ctx_state_no_stream_no_usage(monkeypatch):
+    st = interject.ctx_state("xmpp", "ghost@s360")
+    assert st["stream_id"] == ""
+    assert not st.get("last_usage")
+
+
+# ---------------- usage_event 挂账 ----------------
+
+def test_usage_event_writes_entry():
+    from py.stream_relay import _current_stream_entry
+    from py.stream_engine import _stream_usage_event
+
+    entry = {}
+
+    async def _run():
+        tok = _current_stream_entry.set(entry)
+        try:
+            frames = []
+            async for f in _stream_usage_event(
+                    SimpleNamespaceREQ(), {}, {"prompt_tokens": 123456,
+                                               "completion_tokens": 5},
+                    None, []):
+                frames.append(f)
+            assert frames  # 事件帧照常产出
+        finally:
+            _current_stream_entry.reset(tok)
+
+    from types import SimpleNamespace
+    def SimpleNamespaceREQ():
+        return SimpleNamespace(messages=[{"role": "user", "content": "hi"}])
+
+    asyncio.run(_run())
+    assert entry["last_usage"]["prompt_tokens"] == 123456
+    assert "est_total" in entry["last_usage"] and "ts" in entry["last_usage"]
+
+
+def test_usage_event_without_entry_no_crash():
+    from py.stream_relay import _current_stream_entry
+    from py.stream_engine import _stream_usage_event
+    from types import SimpleNamespace
+
+    async def _run():
+        tok = _current_stream_entry.set(None)
+        try:
+            n = 0
+            async for _f in _stream_usage_event(
+                    SimpleNamespace(messages=[{"role": "user", "content": "hi"}]),
+                    {}, {"prompt_tokens": 1}, None, []):
+                n += 1
+            assert n >= 1
+        finally:
+            _current_stream_entry.reset(tok)
+
+    asyncio.run(_run())
+
+
+# ---------------- 接线钉 ----------------
+
+def _src(path):
+    with open(os.path.join(_ROOT, path), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def test_wiring_pins():
+    assert 'entry.get("last_usage")' in _src("py/interject.py")
+    assert '_en_u["last_usage"]' in _src("py/stream_engine.py")
+    assert "在途实测" in _src("py/shortcut_commands.py")

@@ -592,6 +592,20 @@ def render_ctx_text(entries_raw, flat, cs, running=None, lang="zh",
                       f"（排队插话 {running.get('queued', 0)}）" if zh else
                       f"In-flight: stream {running['stream_id'][:8]}"
                       f" (queued interjections {running.get('queued', 0)})"))
+        _lu = running.get("last_usage") or {}
+        if _lu.get("prompt_tokens"):
+            # S360：在途流引擎实测=真值（重放预估行是下轮原料，轮内未修剪会虚高）
+            import time
+            _pt = int(_lu["prompt_tokens"])
+            _win = int(cs.get("context_window", 0))
+            _bud = int(cs.get("context_window", 0) * cs.get("compact_ratio", 0))
+            _age = max(0, int(time.time() - float(_lu.get("ts") or 0)))
+            if zh:
+                lines.append(f"在途实测: prompt {_fmt_k(_pt)} tok / 窗口 {_fmt_k(_win)}"
+                             f"（预算 {_fmt_k(_bud)}，{_age}s 前的请求）")
+            else:
+                lines.append(f"In-flight actual: prompt {_fmt_k(_pt)} tok / window"
+                             f" {_fmt_k(_win)} (budget {_fmt_k(_bud)}, {_age}s ago)")
     if running and running.get("held"):
         lines.append((f"审批挂起消息: {running['held']}" if zh
                       else f"Held (awaiting approval): {running['held']}"))
