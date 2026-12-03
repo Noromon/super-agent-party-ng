@@ -106,15 +106,15 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3118,  # S361a+b: 时效授权身份归一/turn 窗/批复端点会话锚 +6（S359 后现值）
+        "server.py": 3119,  # S362: +note_reap_alert 接线（S361a+b 后现值）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
-    "py/stream_engine.py": 1792,   # S360c: +usage 断供显性化 WARNING（1786→1792）；S357: 三档阶梯/刹车
+    "py/stream_engine.py": 1794,   # S362: +tool_exec_exempt with 包裹+import（1792→1794）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1549,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
     "py/complete_engine.py": 1010,
     "py/prompt_builders.py": 1054,  # S358a: +runtime_note/dynamic_block 三 helper 与 todos/affection 移尾（994→1054）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
-    "py/stream_response.py": 608,  # S360b: +每请求 note_stream_usage 挂账×2+import（S356b3 后现值）
+    "py/stream_response.py": 610,  # S362: +entry last_activity/tool_exec 字段×2（S360b 后现值）
     "py/vision_tools.py": 600,
     # S330：one-shot grant 规则 C3 +6
     "py/tool_hooks.py": 650,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权

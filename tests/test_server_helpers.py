@@ -111,7 +111,9 @@ class TestStreamTtlSweep:
     def ns(self):
         import logging
         import time as _time
-        ns = _extract(["_stream_ttl_sweep", "_STREAM_TTL_DONE", "_STREAM_TTL_HARD"],
+        ns = _extract(["_stream_ttl_sweep", "_STREAM_TTL_DONE", "_STREAM_TTL_HARD",
+                       "_STREAM_TTL_IDLE", "_REAP_ALERTS", "pop_reap_alert",
+                       "_reap_finalize", "_reap_kill"],  # S362: 活性制收割拆出，提取面守恒
                       rel="py/stream_relay.py")
         ns["time"] = _time
         ns["logger"] = logging.getLogger("t")

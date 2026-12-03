@@ -45,6 +45,7 @@ from py.stream_prep import (GATE_MAX, _approval_pending_event_chunk,
                             parse_tool_arguments, sanitize_tool_chains_logged,
                             truncate_tool_result)
 from py.stream_relay import _st_cancelled
+from py.stream_relay import tool_exec_exempt as _tool_exec_exempt
 from py.token_guard import neutralize as _neutralize
 from py.tool_call_guard import neutralize_leaked_blocks as _tcg_neutralize
 from py.tool_dispatch import _is_approval_result
@@ -839,12 +840,13 @@ async def _stream_tool_round(_st, request, settings, user_prompt, full_content, 
                 _st["w1_cancel"] = True
                 yield "data: [DONE]\n\n"
                 return
-            try:
-                await asyncio.sleep(0)  # 让出控制权，确保心跳/ping能及时发送
-                results = await dispatch_tool(response_content.name, args_dict, settings)
-                await asyncio.sleep(0)  # 工具调用完成后再次让出，防止事件循环饥饿
-            except Exception as e:
-                results = TOOL_EXC_TMPL.format(type=type(e).__name__, exc=e)
+            with _tool_exec_exempt(_st):  # S362: 工具/审批执行期间一律豁免 TTL 收割
+                try:
+                    await asyncio.sleep(0)  # 让出控制权，确保心跳/ping能及时发送
+                    results = await dispatch_tool(response_content.name, args_dict, settings)
+                    await asyncio.sleep(0)  # 工具调用完成后再次让出，防止事件循环饥饿
+                except Exception as e:
+                    results = TOOL_EXC_TMPL.format(type=type(e).__name__, exc=e)
 
         if results is None:
             none_text = NONE_TEXT

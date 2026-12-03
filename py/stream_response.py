@@ -542,6 +542,8 @@ async def generate_stream_response(client, reasoner_client, request: ChatRequest
                 "error": None,
                 "cancelled": False,
                 "created_at": time.time(),
+                "last_activity": time.time(),  # S362: 活性制收割原料
+                "tool_exec": 0,                # S362: 工具执行引用计数（执行中一律豁免收割）
                 "consumer_count": 1,
                 "task": None,
             }

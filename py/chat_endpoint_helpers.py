@@ -127,3 +127,26 @@ async def note_restart_leftover(request) -> None:
         append_dynamic_block(request, note)
     except Exception:
         pass
+
+
+def note_reap_alert(request) -> None:
+    """S362: 进程内流回收交代——该会话上一条任务流被清道夫回收（超硬龄且持续
+    无活动）时注入动态块，模型首条回复主动交代中断点并核对 todo。
+
+    消耗式（pop）：每事故仅交代一次；全平台生效（xmpp 无重启硬通知覆盖此场景）。
+    容错——交代失败绝不阻塞聊天主流程。"""
+    try:
+        from py import stream_relay
+        from py.engine_gate import conv_key
+        alert = stream_relay.pop_reap_alert(conv_key(request))
+        if not alert:
+            return
+        from py.prompt_builders import append_dynamic_block
+        append_dynamic_block(
+            request,
+            "\n\n[任务中断] 本会话上一条任务流因长时间无活动被系统回收"
+            f"（原因：{alert.get('reason', 'unknown')}），执行中的工具副作用可能已中断。"
+            "请先向用户简要说明中断情况并提醒核查进行中的操作，再根据本条消息继续；"
+            "同时核对 todo 列表，如实交代未完成项。\n")
+    except Exception:
+        pass

@@ -7,6 +7,7 @@ SSE chunk 写入 buffer；消费者（首次连接与 resume 端点）按下标�
 消费方：server.py 引擎与端点注册、py/routers/tasks.py（resume/cancel/status）。
 """
 import asyncio
+import contextlib
 import contextvars
 import logging
 import time
@@ -56,6 +57,7 @@ async def _stream_producer_wrapper(stream_id: str, gen):
             # S131/F2: 取消后停止写入 buffer（消费者已退，写入只会无界堆积）
             if not entry.get("cancelled"):
                 entry["buffer"].append(sse_chunk)
+                entry["last_activity"] = time.time()  # S362: 活性打点（收割判据原料）
             await asyncio.sleep(0)
         entry["done"] = True
     except GeneratorExit:
@@ -140,20 +142,96 @@ def _release_consumer(stream_id: str) -> None:
 _STREAM_TTL_DONE = 1800.0
 _STREAM_TTL_HARD = 21600.0
 _STREAM_TTL_INTERVAL = 300.0
+# S362: 硬龄只对持续静默的流生效——last_activity 距今超 idle_ttl 才够格收割；
+# 事故定性（通宵任务）：旧判据按 created_at 龄一律杀，把正在生成
+# 10,574 tok 的活流当 stale 强杀且全程静默（用户三"没"）。
+_STREAM_TTL_IDLE = 1800.0
+
+# S362: 收割告警表（conv_key -> alert dict），消耗式供下一条消息注入交代块
+_REAP_ALERTS = {}
+
+
+def pop_reap_alert(conv_key: str):
+    """S362: 弹出式取回收告警（一次性，无则 None）。"""
+    return _REAP_ALERTS.pop(conv_key, None)
+
+
+def _reap_finalize(sid: str, entry: dict, reason: str) -> None:
+    """S362 收割前收尾：围栏置位 → buffer 写中断收尾帧 → 通知中心 → 回收告警表。
+    用户主动取消/已完成的流不写收尾文案（非异常终局）。整体容错，收割不因收尾失败而失败。"""
+    if entry.get("done") or entry.get("cancelled"):
+        return
+    entry["cancelled"] = True  # 激活 _st_cancelled 围栏：cancel 传播到位前不再产生工具副作用
+    entry["error"] = reason
+    conv = entry.get("_conv336") or ""
+    try:
+        import json
+        text = ("\u26a0\ufe0f 任务流因长时间无活动被系统回收（超过硬龄上限且窗口内无输出）。"
+                "若有长任务在执行，其结果可能未落盘；重发消息即可继续。\n")
+        entry["buffer"].append(
+            f"data: {json.dumps({'choices': [{'delta': {'content': text}}]}, ensure_ascii=False)}\n\n")
+        entry["buffer"].append("data: [DONE]\n\n")
+    except Exception:
+        pass
+    if conv:
+        _REAP_ALERTS[conv] = {"reason": reason, "ts": time.time(), "sid": sid}
+    try:
+        from py import notification_center
+        notification_center.emit(
+            "error",
+            f"任务流被回收：会话 {conv or '未知'}（超硬龄且 {int(_STREAM_TTL_IDLE // 60)} 分钟无活动）",
+            level="error", extra={"sid": sid, "conv": conv, "reason": reason})
+    except Exception:
+        pass
+
+
+@contextlib.contextmanager
+def tool_exec_exempt(_st=None):
+    """S362: 工具执行期间豁免收割（含 dispatch_tool 栈内的审批等待）。
+
+    entry 取用 _st["_entry"] 优先、contextvar 兜底（与 _st_cancelled 同规则）；
+    无 entry 纯直通零副作用。进入/退出各打一次活性点。"""
+    entry = (_st or {}).get("_entry") or _current_stream_entry.get()
+    on = isinstance(entry, dict)
+    if on:
+        entry["tool_exec"] = entry.get("tool_exec", 0) + 1
+        entry["last_activity"] = time.time()
+    try:
+        yield
+    finally:
+        if on:
+            entry["tool_exec"] = max(0, entry.get("tool_exec", 1) - 1)
+            entry["last_activity"] = time.time()
+
+
+def _reap_kill(sid: str, entry: dict) -> None:
+    task = entry.get("task")
+    if task and not task.done():
+        task.cancel()
+    entry["done"] = True
+    _active_streams.pop(sid, None)
 
 
 def _stream_ttl_sweep(now: float = None, done_ttl: float = _STREAM_TTL_DONE,
-                      hard_ttl: float = _STREAM_TTL_HARD) -> list:
-    """TTL 清扫纯函数：done 且超过 done_ttl、或任意流超过 hard_ttl → 移除并取消生产者任务。"""
+                      hard_ttl: float = _STREAM_TTL_HARD,
+                      idle_ttl: float = _STREAM_TTL_IDLE) -> list:
+    """TTL 清扫：done 超 done_ttl → 清理；活流超 hard_ttl 且无工具在执行
+    （tool_exec==0，长工具/审批等待一律放过）且距最后活动超 idle_ttl →
+    收割并留收尾（S362 活性制）。旧 entry 无新字段=按 created_at 兜底（行为兼容）。"""
     now = time.time() if now is None else now
     reaped = []
     for sid, entry in list(_active_streams.items()):
         age = now - entry.get("created_at", now)
-        if (entry.get("done") and age > done_ttl) or age > hard_ttl:
-            task = entry.get("task")
-            if task and not task.done():
-                task.cancel()
-            _active_streams.pop(sid, None)
+        if entry.get("done"):
+            if age > done_ttl:
+                _reap_kill(sid, entry)
+                reaped.append(sid)
+            continue
+        if age > hard_ttl and not entry.get("tool_exec") and \
+                now - (entry.get("last_activity")
+                       or entry.get("created_at", now)) > idle_ttl:
+            _reap_finalize(sid, entry, "idle-timeout-reaped")
+            _reap_kill(sid, entry)
             reaped.append(sid)
     return reaped
 
