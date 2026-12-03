@@ -32,6 +32,16 @@ def _main_param(*a, **k):
     return _srv()._main_param(*a, **k)
 
 
+def _sampling_into(extra, settings, role_key=None):
+    """S364: 采样六参数集中装配——数值=SAP决定显式下发，null=引擎决定不发。"""
+    from py.stream_gen_helpers import apply_role_sampling
+    from py.model_params import effective_main_params, effective_role_params
+    if role_key:
+        apply_role_sampling(extra, effective_role_params(settings, settings.get(role_key) or {}))
+    else:
+        apply_role_sampling(extra, effective_main_params(settings))
+
+
 def _role_param(*a, **k):
     from py.srv_ref import srv as _srv
     return _srv()._role_param(*a, **k)
@@ -61,8 +71,7 @@ async def get_image_content(image_url: str) -> str:
             
             extra = {}
 
-            if _role_param(settings, 'vision', 'temperature') !=1:
-                extra['temperature'] = _role_param(settings, 'vision', 'temperature')
+            _sampling_into(extra, settings, 'vision')  # S364
             
             response = await acreate(
                 lambda: client.chat.completions.create(
@@ -84,8 +93,7 @@ async def get_image_content(image_url: str) -> str:
             
             extra = {}
 
-            if _main_param(settings, 'temperature') != 1:
-                extra['temperature'] = _main_param(settings, 'temperature')
+            _sampling_into(extra, settings, None)  # S364
             
             response = await acreate(
                 lambda: client.chat.completions.create(
@@ -108,8 +116,7 @@ async def analyze_image(image_url: str, prompt: str) -> str:
     if settings['vision']['enabled'] and not settings.get('unifiedModel'):
         client = AsyncOpenAI(api_key=settings['vision']['api_key'], base_url=settings['vision']['base_url'])
         extra = {}
-        if _role_param(settings, 'vision', 'temperature') != 1:
-            extra['temperature'] = _role_param(settings, 'vision', 'temperature')
+        _sampling_into(extra, settings, 'vision')  # S364
         
         response = await acreate(
             lambda: client.chat.completions.create(
@@ -121,8 +128,7 @@ async def analyze_image(image_url: str, prompt: str) -> str:
     else:
         client = AsyncOpenAI(api_key=settings['api_key'], base_url=settings['base_url'])
         extra = {}
-        if _main_param(settings, 'temperature') != 1:
-            extra['temperature'] = _main_param(settings, 'temperature')
+        _sampling_into(extra, settings, None)  # S364
         response = await acreate(
             lambda: client.chat.completions.create(
             model=settings['model'],
@@ -146,8 +152,7 @@ async def analyze_images(image_urls: list, prompt: str) -> str:
     if settings['vision']['enabled'] and not settings.get('unifiedModel'):
         client = AsyncOpenAI(api_key=settings['vision']['api_key'], base_url=settings['vision']['base_url'])
         extra = {}
-        if _role_param(settings, 'vision', 'temperature') != 1:
-            extra['temperature'] = _role_param(settings, 'vision', 'temperature')
+        _sampling_into(extra, settings, 'vision')  # S364
         response = await acreate(
             lambda: client.chat.completions.create(
             model=settings['vision']['model'],
@@ -158,8 +163,7 @@ async def analyze_images(image_urls: list, prompt: str) -> str:
     else:
         client = AsyncOpenAI(api_key=settings['api_key'], base_url=settings['base_url'])
         extra = {}
-        if _main_param(settings, 'temperature') != 1:
-            extra['temperature'] = _main_param(settings, 'temperature')
+        _sampling_into(extra, settings, None)  # S364
         response = await acreate(
             lambda: client.chat.completions.create(
             model=settings['model'],
@@ -403,8 +407,7 @@ async def review_image(image_url: str, prompt: str) -> str:
     if settings['vision']['enabled'] and not settings.get('unifiedModel'):
         client = AsyncOpenAI(api_key=settings['vision']['api_key'], base_url=settings['vision']['base_url'])
         extra = {}
-        if _role_param(settings, 'vision', 'temperature') != 1:
-            extra['temperature'] = _role_param(settings, 'vision', 'temperature')
+        _sampling_into(extra, settings, 'vision')  # S364
         response = await acreate(
             lambda: client.chat.completions.create(
             model=settings['vision']['model'],
@@ -415,8 +418,7 @@ async def review_image(image_url: str, prompt: str) -> str:
     else:
         client = AsyncOpenAI(api_key=settings['api_key'], base_url=settings['base_url'])
         extra = {}
-        if _main_param(settings, 'temperature') != 1:
-            extra['temperature'] = _main_param(settings, 'temperature')
+        _sampling_into(extra, settings, None)  # S364
         response = await acreate(
             lambda: client.chat.completions.create(
             model=settings['model'],
@@ -515,8 +517,7 @@ async def images_add_in_messages(request_messages: List[Dict], images: List[Dict
                             
                             extra = {}
 
-                            if _role_param(settings, 'vision', 'temperature') !=1:
-                                extra['temperature'] = _role_param(settings, 'vision', 'temperature')
+                            _sampling_into(extra, settings, 'vision')  # S364
 
                             response = await acreate(
                                 lambda: client.chat.completions.create(

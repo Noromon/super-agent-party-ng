@@ -114,7 +114,7 @@
     model: '',
     base_url: '',
     api_key: '',
-    temperature: 0.7,
+    temperature: null,  // S364：null=推理引擎决定（0.7 私设默认废除）
     max_tokens: 4096,
     max_rounds: 0,
     contextManagement: function () {
@@ -145,7 +145,11 @@
     },
     selectedProvider: '',
     unifiedModel: false,
-    top_p: 1,
+    top_p: null,
+    presence_penalty: null,
+    top_k: null,
+    min_p: null,
+    repetition_penalty: null,
     reasoning_effort: null,
     enableOmniTTS: false,
     omniVoice: 'Cherry',
@@ -171,12 +175,21 @@
     }
   }
 
+  // S364：采样六键 null=引擎决定、0=显式，都是合法值——恢复时按 in 判定，不走 truthy
+  const NULLABLE_SAMPLING = new Set([
+    'temperature', 'top_p', 'presence_penalty', 'top_k', 'min_p', 'repetition_penalty'
+  ]);
+
   // 恢复：重建 settings 展开对象（等价原逐字段 `data.data.X || 默认`）
   function buildSettingsFromWire(d) {
     const out = {};
     Object.keys(SETTINGS_DEFAULTS).forEach(function (key) {
       const dft = SETTINGS_DEFAULTS[key];
-      out[key] = d[key] || (typeof dft === 'function' ? dft() : dft);
+      if (NULLABLE_SAMPLING.has(key)) {
+        out[key] = (key in d) ? d[key] : dft;
+      } else {
+        out[key] = d[key] || (typeof dft === 'function' ? dft() : dft);
+      }
     });
     return out;
   }

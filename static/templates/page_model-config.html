@@ -178,6 +178,10 @@
                         <div class="param-row card-param-row" v-for="row in [
                           { key: 'temperature', label: t('temperature'), min: 0, max: 2, step: 0.01 },
                           { key: 'top_p', label: t('top_p'), min: 0, max: 1, step: 0.01 },
+                          { key: 'presence_penalty', label: t('presencePenalty'), min: -2, max: 2, step: 0.05 },
+                          { key: 'top_k', label: t('top_k'), min: 0, max: 400, step: 1 },
+                          { key: 'min_p', label: t('min_p'), min: 0, max: 1, step: 0.01 },
+                          { key: 'repetition_penalty', label: t('repetitionPenalty'), min: 0.5, max: 2, step: 0.01 },
                           { key: 'max_tokens', label: t('outputLength'), min: 1024, max: 1048576, step: 1024 }
                         ]" :key="row.key">
                           <span class="card-param-name">{{ row.label }}</span>
@@ -453,25 +457,16 @@
                       </div>
                     </div>
                     <div class="tool-content">
-                      <el-form-item :label="t('temperature')" class="form-item-align">
-                        <el-slider
-                          v-model="settings.temperature"
-                          :min="0"
-                          :max="2"
-                          :step="0.01"
-                          show-input
-                          @input="autoSaveSettings"
-                        />
-                      </el-form-item>
-                      <el-form-item :label="t('top_p')" class="form-item-align">
-                        <el-slider
-                          v-model="settings.top_p"
-                          :min="0"
-                          :max="1"
-                          :step="0.01"
-                          show-input
-                          @input="autoSaveSettings"
-                        />
+                      <!-- S364：采样六参数——开关开=SAP决定显式下发，关=null=推理引擎决定 -->
+                      <el-form-item v-for="row in samplingRows()" :key="row.key" :label="row.label" class="form-item-align">
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                          <el-switch :model-value="samplingOn(settings, row.key)" @change="v => setSamplingValue(settings, row.key, v)" size="small"></el-switch>
+                          <span style="font-size:12px;color:var(--el-text-color-secondary);">{{ samplingOn(settings, row.key) ? t('sapDecides') : t('engineDecides') }}</span>
+                          <el-input-number v-if="samplingOn(settings, row.key)" :model-value="settings[row.key]" :min="row.min" :max="row.max" :step="row.step" size="small" controls-position="right" @update:model-value="v => setSamplingNumber(settings, row.key, v)"></el-input-number>
+                        </div>
+                        <div v-if="row.ext && samplingOn(settings, row.key)" style="font-size:12px;color:var(--el-text-color-secondary);line-height:1.5;">
+                          {{ t('samplingExtHint') }}
+                        </div>
                       </el-form-item>
                       <el-form-item :label="t('outputLength')" class="form-item-align">
                         <el-slider
@@ -813,25 +808,16 @@
                       </div>
                     </div>
                     <div class="tool-content">
-                      <el-form-item :label="t('temperature')" class="form-item-align">
-                        <el-slider
-                          v-model="fastSettings.temperature"
-                          :min="0"
-                          :max="2"
-                          :step="0.01"
-                          show-input
-                          @input="autoSaveSettings"
-                        />
-                      </el-form-item>
-                      <el-form-item :label="t('top_p')" class="form-item-align">
-                        <el-slider
-                          v-model="fastSettings.top_p"
-                          :min="0"
-                          :max="1"
-                          :step="0.01"
-                          show-input
-                          @input="autoSaveSettings"
-                        />
+                      <!-- S364：采样六参数——开关开=SAP决定显式下发，关=null=推理引擎决定 -->
+                      <el-form-item v-for="row in samplingRows()" :key="row.key" :label="row.label" class="form-item-align">
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                          <el-switch :model-value="samplingOn(fastSettings, row.key)" @change="v => setSamplingValue(fastSettings, row.key, v)" size="small"></el-switch>
+                          <span style="font-size:12px;color:var(--el-text-color-secondary);">{{ samplingOn(fastSettings, row.key) ? t('sapDecides') : t('engineDecides') }}</span>
+                          <el-input-number v-if="samplingOn(fastSettings, row.key)" :model-value="fastSettings[row.key]" :min="row.min" :max="row.max" :step="row.step" size="small" controls-position="right" @update:model-value="v => setSamplingNumber(fastSettings, row.key, v)"></el-input-number>
+                        </div>
+                        <div v-if="row.ext && samplingOn(fastSettings, row.key)" style="font-size:12px;color:var(--el-text-color-secondary);line-height:1.5;">
+                          {{ t('samplingExtHint') }}
+                        </div>
                       </el-form-item>
                       <el-form-item :label="t('outputLength')" class="form-item-align">
                         <el-slider
@@ -1116,15 +1102,16 @@
                       </div>
                     </div>
                     <div class="tool-content">
-                      <el-form-item :label="t('temperature')" class="form-item-align">
-                        <el-slider
-                          v-model="reasonerSettings.temperature"
-                          :min="0"
-                          :max="2"
-                          :step="0.1"
-                          show-input
-                          @input="autoSaveSettings"
-                        />
+                      <!-- S364：采样六参数——开关开=SAP决定显式下发，关=null=推理引擎决定 -->
+                      <el-form-item v-for="row in samplingRows()" :key="row.key" :label="row.label" class="form-item-align">
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                          <el-switch :model-value="samplingOn(reasonerSettings, row.key)" @change="v => setSamplingValue(reasonerSettings, row.key, v)" size="small"></el-switch>
+                          <span style="font-size:12px;color:var(--el-text-color-secondary);">{{ samplingOn(reasonerSettings, row.key) ? t('sapDecides') : t('engineDecides') }}</span>
+                          <el-input-number v-if="samplingOn(reasonerSettings, row.key)" :model-value="reasonerSettings[row.key]" :min="row.min" :max="row.max" :step="row.step" size="small" controls-position="right" @update:model-value="v => setSamplingNumber(reasonerSettings, row.key, v)"></el-input-number>
+                        </div>
+                        <div v-if="row.ext && samplingOn(reasonerSettings, row.key)" style="font-size:12px;color:var(--el-text-color-secondary);line-height:1.5;">
+                          {{ t('samplingExtHint') }}
+                        </div>
                       </el-form-item>
                       <el-form-item :label="t('outputLength')" class="form-item-align">
                         <el-slider
@@ -1267,15 +1254,16 @@
                       </div>
                     </div>
                     <div class="tool-content">
-                      <el-form-item :label="t('temperature')" class="form-item-align">
-                        <el-slider
-                          v-model="visionSettings.temperature"
-                          :min="0"
-                          :max="2"
-                          :step="0.1"
-                          show-input
-                          @input="autoSaveSettings"
-                        />
+                      <!-- S364：采样六参数——开关开=SAP决定显式下发，关=null=推理引擎决定 -->
+                      <el-form-item v-for="row in samplingRows()" :key="row.key" :label="row.label" class="form-item-align">
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                          <el-switch :model-value="samplingOn(visionSettings, row.key)" @change="v => setSamplingValue(visionSettings, row.key, v)" size="small"></el-switch>
+                          <span style="font-size:12px;color:var(--el-text-color-secondary);">{{ samplingOn(visionSettings, row.key) ? t('sapDecides') : t('engineDecides') }}</span>
+                          <el-input-number v-if="samplingOn(visionSettings, row.key)" :model-value="visionSettings[row.key]" :min="row.min" :max="row.max" :step="row.step" size="small" controls-position="right" @update:model-value="v => setSamplingNumber(visionSettings, row.key, v)"></el-input-number>
+                        </div>
+                        <div v-if="row.ext && samplingOn(visionSettings, row.key)" style="font-size:12px;color:var(--el-text-color-secondary);line-height:1.5;">
+                          {{ t('samplingExtHint') }}
+                        </div>
                       </el-form-item>
                     </div>
                   </div>

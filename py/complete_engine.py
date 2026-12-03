@@ -41,6 +41,7 @@ from py.stream_prep import (_bound_tool_output, _cm_context_enabled,
                             get_role, parse_tool_arguments,
                             truncate_tool_result)
 from py.stream_relay import _current_stream_entry
+from py.stream_gen_helpers import apply_role_sampling, apply_sampling_params
 from py.token_guard import apply_eos_guard, neutralize as _neutralize, neutralize_deep
 from py.tool_dispatch import _is_approval_result, pending_approval_at_tail
 from py.tool_assembly import build_llm_tools
@@ -300,13 +301,13 @@ async def _complete_reasoner_prep(request, reasoner_client, settings, chat_vendo
         extra['reasoning_effort'] = request.reasoning_effort or _eff_main.get('reasoning_effort')
     if _eff_reasoner.get('reasoning_effort') is not None:
         reasoner_extra['reasoning_effort'] = _eff_reasoner.get('reasoning_effort') 
+    apply_role_sampling(reasoner_extra, _eff_reasoner)  # S364：reasoner 六参数集中装配
     if vendor == 'Ollama':
         reasoner_response = await acreate(
             lambda: reasoner_client.chat.completions.create(
             model=settings['reasoner']['model'],
             messages=msg,
             stream=False,
-            temperature=_srv()._role_param(settings, 'reasoner', 'temperature'),
             **reasoner_extra
         ), attempts=llm_retry_cfg(settings)[0], base_delay=llm_retry_cfg(settings)[1], label="s207-_complete_reasoner_prep")
         reasoning_buffer = reasoner_response.model_dump()['choices'][0]['message']['reasoning_content']
@@ -334,7 +335,6 @@ async def _complete_reasoner_prep(request, reasoner_client, settings, chat_vendo
             messages=msg,
             stream=False,
             stop=settings['reasoner']['stop_words'],
-            temperature=_srv()._role_param(settings, 'reasoner', 'temperature'),
             **reasoner_extra
         ), attempts=llm_retry_cfg(settings)[0], base_delay=llm_retry_cfg(settings)[1], label="s207-_complete_reasoner_prep")
         reasoning_buffer = reasoner_response.model_dump()['choices'][0]['message']['reasoning_content']
@@ -609,7 +609,6 @@ async def _ns_reasoner_pass(request, reasoner_client, reasoner_messages, setting
             model=settings['reasoner']['model'],
             messages=msg,
             stream=False,
-            temperature=_srv()._role_param(settings, 'reasoner', 'temperature'),
             **reasoner_extra
         ), attempts=llm_retry_cfg(settings)[0], base_delay=llm_retry_cfg(settings)[1], label="s207-_ns_reasoner_pass")
         # 将推理结果中的思考内容提取出来
@@ -629,7 +628,6 @@ async def _ns_reasoner_pass(request, reasoner_client, reasoner_messages, setting
             messages=msg,
             stream=False,
             stop=settings['reasoner']['stop_words'],
-            temperature=_srv()._role_param(settings, 'reasoner', 'temperature'),
             **reasoner_extra
         ), attempts=llm_retry_cfg(settings)[0], base_delay=llm_retry_cfg(settings)[1], label="s207-_ns_reasoner_pass")
         content_prepend(request.messages, 'assistant', reasoner_response.model_dump()['choices'][0]['message']['reasoning_content']) # 可参考的推理过程
@@ -907,14 +905,12 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
             })
         msg = await images_add_in_messages(request.messages, images,settings)
         _attach_screen_image_for_behavior(msg, request, settings)  # S225：旁观发言附截图（仅改 deepcopy，主模型原生读图，不入 request.messages/落盘）
-        if request.top_p != 1 or _eff_main.get('top_p') != 1:
-            extra['top_p'] = request.top_p or _eff_main.get('top_p')
+        apply_sampling_params(extra, request, _eff_main, extra_params)  # S364：六参数集中装配
         if tools:
             response = await acreate(
                 lambda: client.chat.completions.create(
                 model=model,
                 messages=msg,  # 添加图片信息到消息
-                temperature=request.temperature or _eff_main.get('temperature'),
                 tools=tools,
                 stream=False,
                 extra_body = extra_params, # 其他参数
@@ -925,7 +921,6 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                 lambda: client.chat.completions.create(
                 model=model,
                 messages=msg,  # 添加图片信息到消息
-                temperature=request.temperature or _eff_main.get('temperature'),
                 stream=False,
                 extra_body = extra_params, # 其他参数
                 **extra
@@ -968,15 +963,13 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                 vendor = await _ns_reasoner_pass(request, reasoner_client, reasoner_messages, settings, images, reasoner_extra, open_tag, close_tag, tools, vendor)
             images = await _maybe_inject_browser_vision(request, settings, images, fastapi_base_url)  # S228：浏览器截图直注主模型
             msg = await images_add_in_messages(request.messages, images,settings)
-            if request.top_p != 1 or _eff_main.get('top_p') != 1:
-                extra['top_p'] = request.top_p or _eff_main.get('top_p')
+            apply_sampling_params(extra, request, _eff_main, extra_params)  # S364：六参数集中装配
             if tools and not ns_force_no_tools:
                 response = await acreate(
                     lambda: client.chat.completions.create(
                     model=model,
                     messages=msg,  # 添加图片信息到消息
-                    temperature=request.temperature or _eff_main.get('temperature'),
-                    tools=tools,
+                        tools=tools,
                     stream=False,
                     extra_body = extra_params, # 其他参数
                     **extra
@@ -986,8 +979,7 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                     lambda: client.chat.completions.create(
                     model=model,
                     messages=msg,  # 添加图片信息到消息
-                    temperature=request.temperature or _eff_main.get('temperature'),
-                    stream=False,
+                        stream=False,
                     extra_body = extra_params, # 其他参数
                     **extra
                 ), attempts=llm_retry_cfg(settings)[0], base_delay=llm_retry_cfg(settings)[1], label="s207-_generate_complete_impl")

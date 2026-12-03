@@ -104,8 +104,9 @@ class TestServerWiring:
     def test_reasoner_vision_use_role_param(self):
         # S299：vision 参数读取随视觉域迁至 py/vision_tools.py，存在性/缺席性双面合并
         _vt = (_ROOT / "py" / "vision_tools.py").read_text(encoding="utf-8")
-        assert "_role_param(settings, 'reasoner', 'temperature')" in SERVER
-        assert "_role_param(settings, 'vision', 'temperature')" in _vt
+        # S364：reasoner/vision 采样读取集中装配（哨兵 !=1 块已废除）
+        assert "apply_role_sampling(reasoner_extra, _eff_reasoner)" in SERVER
+        assert "_sampling_into(extra, settings, 'vision')" in _vt
         assert "settings['reasoner']['temperature']" not in SERVER
         assert "settings['vision']['temperature']" not in SERVER
         assert "settings['vision']['temperature']" not in _vt

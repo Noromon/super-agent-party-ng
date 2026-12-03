@@ -2103,9 +2103,25 @@ async def simple_chat_endpoint(request: ChatRequest):
             current_settings[key] = value
         # S206：每模型推理参数（卡片级覆盖 > 角色默认）
         _f_eff = effective_role_params(current_settings, fast_cfg)
-        for _k in ('temperature', 'top_p', 'max_tokens'):
+        for _k in ('temperature', 'top_p', 'max_tokens', 'presence_penalty', 'top_k', 'min_p', 'repetition_penalty'):
             if _f_eff.get(_k) is not None:
                 current_settings[_k] = _f_eff[_k]
+
+    # S364：fast 采样六参数装配——数值=SAP决定显式下发；null=引擎决定不发（原 0.7 私设兜底废除）
+    _samp = {}
+    _ft = request.temperature
+    if not isinstance(_ft, (int, float)) or isinstance(_ft, bool):
+        _ft = current_settings.get('temperature')
+    if isinstance(_ft, (int, float)) and not isinstance(_ft, bool):
+        _samp['temperature'] = _ft
+    for _k in ('top_p', 'presence_penalty'):
+        _v = current_settings.get(_k)
+        if isinstance(_v, (int, float)) and not isinstance(_v, bool):
+            _samp[_k] = _v
+    _fext = {_k: _v for _k in ('top_k', 'min_p', 'repetition_penalty')
+             if isinstance(_v := current_settings.get(_k), (int, float)) and not isinstance(_v, bool)}
+    if _fext:
+        _samp['extra_body'] = _fext
 
     # --------------- 调用大模型（T-5: 入 llm_gate 闸门，mem0 防撞不再失明） ---------------
     llm_gate.enter()
@@ -2116,7 +2132,7 @@ async def simple_chat_endpoint(request: ChatRequest):
                 model=current_settings['model'],
                 messages=request.messages,
                 stream=request.stream,
-                temperature=request.temperature or settings.get('temperature', 0.7),
+                **_samp,
             ), attempts=llm_retry_cfg(settings)[0],
             base_delay=llm_retry_cfg(settings)[1], label="fast")
     except BaseException:

@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
 """S206 每模型推理参数覆盖：provider 卡片 params → 角色有效值合并。
 
-数据：settings.modelProviders[i].params = {temperature?, top_p?, max_tokens?,
-reasoning_effort?, contextWindow?, extra_params?}，字段缺省/null/空串=继承角色默认。
-语义（用户定稿）：卡片参数作用于所有选中该卡片的角色；extra_params 模型级整体替换
-角色级列表；优先级 请求级 > 模型卡片级 > 角色默认（请求级由调用方处理）。
+数据：settings.modelProviders[i].params = {temperature?, top_p?, presence_penalty?,
+top_k?, min_p?, repetition_penalty?, max_tokens?, reasoning_effort?, contextWindow?,
+extra_params?}，字段缺省/null/空串=继承角色默认（角色也 null=引擎决定，不发该键）。
+语义（S364 v4 定稿）：采样六参数全一等公民——数值=SAP 决定显式下发（含 1.0，
+旧 "值==1=不发" 哨兵已废除）；null=让推理引擎决定。卡片参数作用于所有选中该
+卡片的角色；extra_params 模型级整体替换角色级列表；优先级 请求级 > 模型卡片级 >
+角色默认（装配见 stream_gen_helpers.apply_sampling_params）。
 """
 from __future__ import annotations
 
-_PARAM_KEYS = ("temperature", "top_p", "max_tokens", "reasoning_effort")
+_PARAM_KEYS = ("temperature", "top_p", "max_tokens", "reasoning_effort",
+               "presence_penalty", "top_k", "min_p", "repetition_penalty")
 
 
 def provider_overrides(settings, selected_provider_id) -> dict:
@@ -51,9 +55,14 @@ def provider_overrides(settings, selected_provider_id) -> dict:
 def effective_main_params(settings) -> dict:
     """主角色有效参数：角色默认 + 卡片覆盖。"""
     settings = settings or {}
+    # S364：采样参数 null=引擎决定（不发）；默认不再是数字 1（旧哨兵会强制下发）
     eff = {
-        "temperature": settings.get("temperature", 1),
-        "top_p": settings.get("top_p", 1),
+        "temperature": settings.get("temperature"),
+        "top_p": settings.get("top_p"),
+        "presence_penalty": settings.get("presence_penalty"),
+        "top_k": settings.get("top_k"),
+        "min_p": settings.get("min_p"),
+        "repetition_penalty": settings.get("repetition_penalty"),
         "max_tokens": settings.get("max_tokens"),
         "reasoning_effort": settings.get("reasoning_effort"),
         "extra_params": list(settings.get("extra_params") or []),

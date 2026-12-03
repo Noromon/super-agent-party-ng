@@ -1437,8 +1437,7 @@ async def _stream_reasoner_prep(_st, request, reasoner_client, settings, images,
             break
     msg = await images_add_in_messages(reasoner_messages, images,settings)
     if vendor == 'Ollama':
-        if _srv()._role_param(settings, 'reasoner', 'temperature') !=1:
-            reasoner_extra['temperature'] = _srv()._role_param(settings, 'reasoner', 'temperature')
+        # S364: reasoner 采样六参数已集中装配于 build_stream_extras.apply_role_sampling
 
         # 流式调用推理模型
         reasoner_stream = await acreate(
@@ -1511,8 +1510,7 @@ async def _stream_reasoner_prep(_st, request, reasoner_client, settings, images,
                                 buffer = ""
                             break  # 等待更多内容
     else:
-        if _srv()._role_param(settings, 'reasoner', 'temperature') !=1:
-            reasoner_extra['temperature'] = _srv()._role_param(settings, 'reasoner', 'temperature')
+        # S364: reasoner 采样六参数已集中装配于 build_stream_extras.apply_role_sampling
         # 流式调用推理模型
         reasoner_stream = await acreate(
             lambda: reasoner_client.chat.completions.create(

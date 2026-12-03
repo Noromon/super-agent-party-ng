@@ -564,9 +564,35 @@ Object.assign(vue_methods, {
       if (inherit) {
         delete p[key];
       } else {
-        const defaults = { temperature: 1, top_p: 1, max_tokens: 8192, reasoning_effort: null, contextWindow: 32000 };
+        const defaults = { temperature: 1, top_p: 1, max_tokens: 8192, reasoning_effort: null, contextWindow: 32000, presence_penalty: 0, top_k: 40, min_p: 0, repetition_penalty: 1 };
         p[key] = defaults[key];
       }
+      this.autoSaveSettings();
+    },
+
+    // ===== S364：采样六参数一等公民（开关=谁决定：SAP 发值 / null=引擎决定；0 是合法值） =====
+    samplingRows() {
+      return [
+        { key: 'temperature', label: this.t('temperature'), min: 0, max: 2, step: 0.01 },
+        { key: 'top_p', label: this.t('top_p'), min: 0, max: 1, step: 0.01 },
+        { key: 'presence_penalty', label: this.t('presencePenalty'), min: -2, max: 2, step: 0.05 },
+        { key: 'top_k', label: this.t('top_k'), min: 0, max: 400, step: 1, ext: true },
+        { key: 'min_p', label: this.t('min_p'), min: 0, max: 1, step: 0.01, ext: true },
+        { key: 'repetition_penalty', label: this.t('repetitionPenalty'), min: 0.5, max: 2, step: 0.01, ext: true }
+      ];
+    },
+    samplingOn(obj, key) {
+      return typeof obj[key] === 'number';
+    },
+    samplingDefaults() {
+      return { temperature: 1, top_p: 0.95, presence_penalty: 0, top_k: 20, min_p: 0, repetition_penalty: 1 };
+    },
+    setSamplingValue(obj, key, on) {
+      obj[key] = on ? this.samplingDefaults()[key] : null;
+      this.autoSaveSettings();
+    },
+    setSamplingNumber(obj, key, v) {
+      obj[key] = (typeof v === 'number' && !isNaN(v)) ? v : null;
       this.autoSaveSettings();
     },
 

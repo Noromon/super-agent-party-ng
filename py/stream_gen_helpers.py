@@ -36,6 +36,8 @@ def build_stream_extras(request, settings, chat_vendor, reasoner_vendor, reasone
         reasoner_extra['reasoning_effort'] = _eff_reasoner.get('reasoning_effort')
     # S160 L0a：本地推理引擎软压制（eosGuard.enabled 且 base_url 为回环时生效）
     apply_eos_guard(reasoner_extra, settings, str(getattr(reasoner_client, "base_url", "") or ""))
+    # S364：reasoner 六参数装配（原调用方 !=1 温度块废除；create(**reasoner_extra) 透传）
+    apply_role_sampling(reasoner_extra, _eff_reasoner)
     return extra, reasoner_extra, _eff_main
 
 
@@ -48,12 +50,45 @@ def collect_enabled_kbs(settings):
             if kb["enabled"] and kb["processingStatus"] == "completed"]
 
 
-def apply_sampling_params(extra, request, eff_main):
-    """top_p/temperature 注入口（入口与每轮工具后两处共用）。"""
-    if request.top_p != 1 or eff_main.get('top_p') != 1:
-        extra['top_p'] = request.top_p or eff_main.get('top_p')
-    if eff_main.get('temperature') != 1:
-        extra['temperature'] = eff_main.get('temperature')
+# S364：OpenAI 标准采样键（具名下发）与事实扩展键（extra_body 顶层合并，
+# llama.cpp/LM Studio API/vLLM/SGLang 接受；OpenAI 官方云拒绝未知键）
+SAMPLING_STD = ("temperature", "top_p", "presence_penalty")
+SAMPLING_EXT = ("top_k", "min_p", "repetition_penalty")
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def apply_sampling_params(extra, request, eff_main, extra_body=None):
+    """S364 v4：六参数装配（入口与每轮工具后两处共用）。
+    数值=SAP 决定→显式下发（含 1.0）；null=引擎决定→键缺席（永不发 null）。
+    请求级 temperature/top_p 数值优先；扩展键写 extra_body——开关 ON 覆盖用户
+    手动同名 extra_params 条目（显式优先），OFF 时手动条目原样保留。"""
+    for key in SAMPLING_STD:
+        req_v = getattr(request, key, None)
+        v = req_v if _num(req_v) else eff_main.get(key)
+        if _num(v):
+            extra[key] = v
+    if extra_body is not None:
+        for k in SAMPLING_EXT:
+            v = eff_main.get(k)
+            if _num(v):
+                extra_body[k] = v
+
+
+def apply_role_sampling(extra, eff_role):
+    """角色层（reasoner/fast/vision）六参数装配：标准键具名；扩展键并入
+    extra 自带的 "extra_body" 键（create(**extra) 透传给 SDK）。"""
+    for k in SAMPLING_STD:
+        v = eff_role.get(k)
+        if _num(v):
+            extra[k] = v
+    ext = {k: eff_role[k] for k in SAMPLING_EXT if _num(eff_role.get(k))}
+    if ext:
+        eb = extra.setdefault("extra_body", {})
+        if isinstance(eb, dict):
+            eb.update(ext)
 
 
 def error_frame(e) -> str:

@@ -160,7 +160,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
         if _compact_event_payload:
             yield f"data: {json.dumps(_compact_event_payload, ensure_ascii=False)}\n\n"
         msg = await images_add_in_messages(request.messages, images,settings)
-        _gen_helpers.apply_sampling_params(extra, request, _eff_main)  # S356b：两处注入合一
+        _gen_helpers.apply_sampling_params(extra, request, _eff_main, extra_params)  # S356b：两处注入合一
         if tools:
             extra['tools'] = tools
 
@@ -279,7 +279,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
                 images = await _stream_regrab(request, settings, results, images, fastapi_base_url)
             images = await _maybe_inject_browser_vision(request, settings, images, fastapi_base_url)  # S228：浏览器截图直注主模型
             msg = await images_add_in_messages(request.messages, images, settings)
-            _gen_helpers.apply_sampling_params(extra, request, _eff_main)
+            _gen_helpers.apply_sampling_params(extra, request, _eff_main, extra_params)
 
             async for _c in _stream_second_round(_st, client, model, msg, extra, extra_params, settings, request, tools, force_no_tools, usage_info, _ctx_peak, in_reasoning, content_buffer, reasoning_buffer, open_tag, close_tag):
                 yield _c

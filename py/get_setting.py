@@ -729,6 +729,8 @@ async def load_settings():
                     has_changes[0] = True
                 if _migrate_agent_robustness_v2(user_settings):  # S309：llmRetryMax 2→4 一次性迁移
                     has_changes[0] = True
+                if _migrate_sampling_control_v1(user_settings):  # S364：哨兵温度 1→null 一次性迁移
+                    has_changes[0] = True
                 if has_changes[0] and parse_ok:
                     # 引导/迁移回写：走行写不取 RMW（load 可能被持 RMW 的事务调用，避免自锁）
                     await _write_settings_row(user_settings)  # B8(b03e7c0e): 火忘任务改 await，防与后续保存竞态
@@ -764,6 +766,43 @@ def _migrate_agent_robustness_v2(settings):
         if ar.get("llmRetryMax") == 2:
             ar["llmRetryMax"] = 4
         ar["llmRetryMigratedV2"] = True
+        return True
+    except Exception:
+        return False
+
+
+_SAMPLING_ROLES = ("reasoner", "fast", "vision")
+
+
+def _migrate_sampling_control_v1(settings):
+    """S364 v4：废除 "值==1=不发" 哨兵，一次性把存量恰为 1 的 temperature/top_p 置 null。
+
+    旧协议 1=不发（引擎默认）与新协议 null=引擎决定语义等价，行为零变化；此后
+    用户再填 1.0 = 显式下发。仅迁移数值 1（bool/其他值不动），缺省键不新增。
+    仅一次：写 samplingControlMigratedV1 标记后永不再动。纯函数，返回是否改动。"""
+    def _is_num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    try:
+        if settings.get("samplingControlMigratedV1"):
+            return False
+        changed = [False]
+
+        def _sanitize(d):
+            if not isinstance(d, dict):
+                return
+            for k in ("temperature", "top_p"):
+                if k in d and _is_num(d[k]) and d[k] == 1:
+                    d[k] = None
+                    changed[0] = True
+
+        _sanitize(settings)
+        for role in _SAMPLING_ROLES:
+            _sanitize(settings.get(role))
+        for p in settings.get("modelProviders") or []:
+            if isinstance(p, dict):
+                _sanitize(p.get("params"))
+        settings["samplingControlMigratedV1"] = True
         return True
     except Exception:
         return False
