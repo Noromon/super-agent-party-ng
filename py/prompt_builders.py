@@ -414,7 +414,8 @@ async def _append_todos_context(request, cwd):
                 "pending": "⏳", 
                 "in_progress": "🔄", 
                 "done": "✅", 
-                "cancelled": "❌"
+                "cancelled": "❌",
+                "paused": "⏸️"
             }
                 
             priority_order = {"high": 0, "medium": 1, "low": 2}
@@ -427,14 +428,18 @@ async def _append_todos_context(request, cwd):
             )
                 
             # S358a：指令句=稳定内容留 system，待办清单=每轮变化移动态尾块
-            _todo_rule = "\n\n当你完成一个事项后，请记得使用todo_write_tool更新项目待办事项，所有事项结束后，可以删除本事项文件\n"
+            _todo_rule = "\n\n当你完成一个事项后，请记得使用todo_write_tool更新项目待办事项，所有事项结束后，可以删除本事项文件。用户明确叫停某些事项时用 pause 动作标记（paused 项不阻塞收尾），用户示意继续时用 resume 恢复\n"
             todo_lines = ["\n\n📋 **当前项目待办事项**（.agent/ai_todos.json）：\n"]
             pending_count = 0
+            paused_count = 0
                 
             for todo in todos_sorted:
                 status = todo.get('status', 'pending')
                 if status != 'done':
-                    pending_count += 1
+                    if status != 'paused':
+                        pending_count += 1
+                    else:
+                        paused_count += 1
                     icon = status_icons.get(status, "⏳")
                     priority = priority_icons.get(todo.get('priority', 'medium'), "🟡")
                     content_text = todo.get('content', '无内容')[:50]
@@ -443,8 +448,11 @@ async def _append_todos_context(request, cwd):
                         
                     todo_lines.append(f"{icon} {priority} [{todo.get('id', 'unknown')}] {content_text}")
                 
-            if pending_count == 0:
+            if pending_count == 0 and paused_count == 0:
                 todo_lines.append("✨ 当前没有待办事项，所有任务已完成！")
+            elif pending_count == 0:
+                todo_lines.append(f"\n*剩余 {paused_count} 项均为用户指示暂停（paused 不阻塞收尾；"
+                                  "用户示意继续时用 resume 动作恢复）*")
             else:
                 todo_lines.append(f"\n*共有 {pending_count} 个未完成任务*")
                 

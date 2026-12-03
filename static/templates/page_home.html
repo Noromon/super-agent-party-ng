@@ -674,7 +674,7 @@
                         <div v-if="todoHover && !todoPanelPinned" class="ctx-hover-pop ctx-pop-wide" :style="todoPopStyle">
                           <div class="ctx-pop-title">{{ t('todoPanelTitle') }} · {{ todoUsage().done }}/{{ todoUsage().total }}</div>
                           <div v-for="item in todoUsage().items" :key="'h'+item.id" class="todo-row" :class="{ 'todo-done': item.status === 'done' }">
-                            <span class="todo-icon">{{ item.status === 'done' ? '✅' : '⏳' }}</span>
+                            <span class="todo-icon">{{ item.status === 'done' ? '✅' : (item.status === 'paused' ? '⏸️' : '⏳') }}</span>
                             <span class="todo-dot" :style="{ background: item.priority === 'high' ? '#f56c6c' : (item.priority === 'low' ? '#67c23a' : '#e6a23c') }"></span>
                             <span class="todo-text">{{ item.content }}</span>
                           </div>
@@ -690,7 +690,7 @@
                             </div>
                             <div class="todo-list">
                               <div v-for="item in todoUsage().items" :key="item.id" class="todo-row" :class="{ 'todo-done': item.status === 'done' }">
-                                <span class="todo-icon">{{ item.status === 'done' ? '✅' : '⏳' }}</span>
+                                <span class="todo-icon">{{ item.status === 'done' ? '✅' : (item.status === 'paused' ? '⏸️' : '⏳') }}</span>
                                 <span class="todo-dot" :style="{ background: item.priority === 'high' ? '#f56c6c' : (item.priority === 'low' ? '#67c23a' : '#e6a23c') }"></span>
                                 <span class="todo-text">{{ item.content }}</span>
                               </div>

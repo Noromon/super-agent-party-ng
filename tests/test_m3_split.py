@@ -110,9 +110,9 @@ FILE_LINE_BUDGETS = {
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1794,   # S362: +tool_exec_exempt with 包裹+import（1792→1794）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
-    "py/stream_prep.py": 1549,  # S342: +完成闸门在途移交结构放行分支；S345: +闸门存活进程-票据核查/_gate_live_processes
+    "py/stream_prep.py": 1551,  # S363: +闸门 pause 出口句/paused 豁免注释（1549→1551）
     "py/complete_engine.py": 1010,
-    "py/prompt_builders.py": 1054,  # S358a: +runtime_note/dynamic_block 三 helper 与 todos/affection 移尾（994→1054）
+    "py/prompt_builders.py": 1062,  # S363: +digest paused 图标/计数/尾行与指令句（1054→1062）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
     "py/stream_response.py": 610,  # S362: +entry last_activity/tool_exec 字段×2（S360b 后现值）
     "py/vision_tools.py": 600,

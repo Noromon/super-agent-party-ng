@@ -825,7 +825,8 @@ async def read_todo_snapshot() -> list:
 
 
 async def todo_write_tool(action: str, id: str = None, content: str = None, 
-                          priority: str = "medium", status: str = None) -> str:
+                          priority: str = "medium", status: str = None,
+                          note: str = None) -> str:
     """[Docker] 待办任务管理工具 - 使用3位数字有序ID"""
     try:
         real_cwd = await _get_current_cwd()
@@ -873,15 +874,30 @@ async def todo_write_tool(action: str, id: str = None, content: str = None,
             if not todos: 
                 return "[Info] No todos yet. If the task has multiple steps, create them with action='create' first, then immediately start executing the first one."
             
-            pending_n = sum(1 for _t in todos if _t.get("status") != "done")
-            lines = [f"**Todo list**: {pending_n} pending / {len(todos) - pending_n} done (higher id = created later). If pending > 0, work the first pending item NOW - do not end your turn."]
+            # S363: 三分口径（open/paused/done），与完成闸门 _todo_open_items 对齐
+            open_n = sum(1 for _t in todos if _t.get("status") in ("pending", "in_progress"))
+            paused_n = sum(1 for _t in todos if _t.get("status") == "paused")
+            done_n = len(todos) - open_n - paused_n
+            if open_n:
+                _head = (f"**Todo list**: {open_n} open / {paused_n} paused / {done_n} done "
+                         "(higher id = created later). If open > 0, work the first open item NOW - "
+                         "do not end your turn.")
+            elif paused_n:
+                _head = (f"**Todo list**: {paused_n} paused / {done_n} done (higher id = created later). "
+                         "Every remaining item is paused at the user's instruction - you may wrap up "
+                         "cleanly now. Use action='resume' only when the user says to continue.")
+            else:
+                _head = f"**Todo list**: 0 open / {done_n} done (higher id = created later)."
+            lines = [_head]
             sorted_todos = sorted(todos, key=lambda x: int(x['id']) if x['id'].isdigit() else 0)
             
             for t in sorted_todos:
-                icon = "✅" if t.get('status') == 'done' else "⏳"
+                _st = t.get('status')
+                icon = "✅" if _st == 'done' else ("⏸️" if _st == 'paused' else "⏳")
                 priority_map = {"high": "🔴", "medium": "🟡", "low": "🟢"}
                 p_icon = priority_map.get(t.get('priority', 'medium'), "⚪")
-                lines.append(f"{icon} [{t['id']}] {p_icon} {t['content'][:40]} - {'DONE' if t.get('status') == 'done' else 'STILL PENDING'}")
+                _label = {'done': 'DONE', 'paused': 'PAUSED'}.get(_st, 'STILL PENDING')
+                lines.append(f"{icon} [{t['id']}] {p_icon} {t['content'][:40]} - {_label}")
             return "\n".join(lines)
 
         elif action == "complete":
@@ -900,6 +916,45 @@ async def todo_write_tool(action: str, id: str = None, content: str = None,
                 target['completed_at'] = datetime.now().isoformat()
                 msg = f"[Info] Todo #{id} marked done. Before ANY summary: run action='list' - if any item is still pending, start the next pending item with a tool call NOW. Do not end your turn while pending items exist."
 
+        elif action == "pause":
+            """S363: 用户明示叫停→paused（合法收尾态，不再阻塞结束回合）"""
+            if not id: 
+                return "[Error] action='pause' requires 'id' - get it from action='list'."
+            
+            target = next((t for t in todos if t['id'] == id), None)
+            if not target: 
+                return f"[Error] Todo #{id} does not exist. Call action='list' to see the valid ids, then retry."
+            
+            if target.get('status') == 'paused':
+                msg = f"[Info] Todo #{id} was already paused. No change."
+            else:
+                target['status'] = 'paused'
+                target['completed_at'] = None
+                target['paused_at'] = datetime.now().isoformat()
+                if note:
+                    target['pause_note'] = note
+                msg = (f"[Info] Todo #{id} paused. Paused items do NOT block ending your turn - when every "
+                       "remaining item is paused or done, wrap up cleanly. Only pause on the user's explicit "
+                       "instruction, never to dodge unfinished work.")
+
+        elif action == "resume":
+            """S363: 用户示意继续→恢复（paused → pending）"""
+            if not id: 
+                return "[Error] action='resume' requires 'id' - get it from action='list'."
+            
+            target = next((t for t in todos if t['id'] == id), None)
+            if not target: 
+                return f"[Error] Todo #{id} does not exist. Call action='list' to see the valid ids, then retry."
+            
+            if target.get('status') != 'paused':
+                msg = f"[Info] Todo #{id} is not paused (status={target.get('status', '?')}). No change."
+            else:
+                target['status'] = 'pending'
+                target.pop('paused_at', None)
+                target.pop('pause_note', None)
+                msg = (f"[Info] Todo #{id} resumed as pending. Start working on it NOW with a tool call - "
+                       "do not end your turn while it stays open.")
+
         elif action == "toggle":
             """切换完成状态"""
             if not id: 
@@ -909,7 +964,13 @@ async def todo_write_tool(action: str, id: str = None, content: str = None,
             if not target: 
                 return f"[Error] Todo #{id} does not exist. Call action='list' to see the valid ids, then retry."
             
-            if target.get('status') != 'done':
+            if target.get('status') == 'paused':
+                target['status'] = 'pending'
+                target['completed_at'] = None
+                target.pop('paused_at', None)
+                target.pop('pause_note', None)
+                msg = f"[Info] Todo #{id} resumed as pending (was paused). Work on it now before anything else."
+            elif target.get('status') != 'done':
                 target['status'] = 'done'
                 target['completed_at'] = datetime.now().isoformat()
                 msg = f"[Info] Todo #{id} marked done. Before ANY summary: run action='list' - if any item is still pending, start the next pending item with a tool call NOW. Do not end your turn while pending items exist."
@@ -937,6 +998,13 @@ async def todo_write_tool(action: str, id: str = None, content: str = None,
                     target['completed_at'] = datetime.now().isoformat()
                 elif status != "done" and target.get('status') == "done":
                     target['completed_at'] = None
+                if status == "paused" and target.get('status') != "paused":
+                    target['paused_at'] = datetime.now().isoformat()
+                    if note:
+                        target['pause_note'] = note
+                elif target.get('status') == "paused" and status != "paused":
+                    target.pop('paused_at', None)
+                    target.pop('pause_note', None)
                 target['status'] = status
             
             target['updated_at'] = datetime.now().isoformat()
@@ -955,7 +1023,7 @@ async def todo_write_tool(action: str, id: str = None, content: str = None,
             msg = f"[Info] Todo #{id} deleted. Continue with the current task step."
 
         else:
-            return f"[Error] Unknown action '{action}'. Valid actions: create, list, complete, toggle, update, delete. Pick one and retry."
+            return f"[Error] Unknown action '{action}'. Valid actions: create, list, complete, pause, resume, toggle, update, delete. Pick one and retry."
 
         # 写回 Docker 容器
         with tempfile.NamedTemporaryFile(mode='w', delete=False, encoding='utf-8') as tmp:
@@ -2270,7 +2338,8 @@ async def ask_user_question_tool(questions=None) -> str:
 
 
 async def todo_write_tool_local(action: str, id: str = None, content: str = None, 
-                                priority: str = "medium", status: str = None) -> str:
+                                priority: str = "medium", status: str = None,
+                                note: str = None) -> str:
     """本地待办任务管理工具 - 使用3位数字有序ID"""
     try:
         cwd = await _get_current_cwd()
@@ -2325,16 +2394,31 @@ async def todo_write_tool_local(action: str, id: str = None, content: str = None
             if not todos: 
                 return "[Info] No todos yet. If the task has multiple steps, create them with action='create' first, then immediately start executing the first one."
             
-            pending_n = sum(1 for _t in todos if _t.get("status") != "done")
-            lines = [f"**Todo list**: {pending_n} pending / {len(todos) - pending_n} done (higher id = created later). If pending > 0, work the first pending item NOW - do not end your turn."]
+            # S363: 三分口径（open/paused/done），与完成闸门 _todo_open_items 对齐
+            open_n = sum(1 for _t in todos if _t.get("status") in ("pending", "in_progress"))
+            paused_n = sum(1 for _t in todos if _t.get("status") == "paused")
+            done_n = len(todos) - open_n - paused_n
+            if open_n:
+                _head = (f"**Todo list**: {open_n} open / {paused_n} paused / {done_n} done "
+                         "(higher id = created later). If open > 0, work the first open item NOW - "
+                         "do not end your turn.")
+            elif paused_n:
+                _head = (f"**Todo list**: {paused_n} paused / {done_n} done (higher id = created later). "
+                         "Every remaining item is paused at the user's instruction - you may wrap up "
+                         "cleanly now. Use action='resume' only when the user says to continue.")
+            else:
+                _head = f"**Todo list**: 0 open / {done_n} done (higher id = created later)."
+            lines = [_head]
             # 按ID数字排序，确保展示有序性
             sorted_todos = sorted(todos, key=lambda x: int(x['id']) if x['id'].isdigit() else 0)
             
             for t in sorted_todos:
-                status_icon = "✅" if t.get('status') == 'done' else "⏳"
+                _st = t.get('status')
+                status_icon = "✅" if _st == 'done' else ("⏸️" if _st == 'paused' else "⏳")
                 priority_map = {"high": "🔴", "medium": "🟡", "low": "🟢"}
                 p_icon = priority_map.get(t.get('priority', 'medium'), "⚪")
-                lines.append(f"{status_icon} [{t['id']}] {p_icon} {t['content'][:40]} - {'DONE' if t.get('status') == 'done' else 'STILL PENDING'}")
+                _label = {'done': 'DONE', 'paused': 'PAUSED'}.get(_st, 'STILL PENDING')
+                lines.append(f"{status_icon} [{t['id']}] {p_icon} {t['content'][:40]} - {_label}")
             return "\n".join(lines)
 
         elif action == "complete":
@@ -2353,6 +2437,45 @@ async def todo_write_tool_local(action: str, id: str = None, content: str = None
                 target['completed_at'] = datetime.now().isoformat()
                 msg = f"[Info] Todo #{id} marked done. Before ANY summary: run action='list' - if any item is still pending, start the next pending item with a tool call NOW. Do not end your turn while pending items exist."
 
+        elif action == "pause":
+            """S363: 用户明示叫停→paused（合法收尾态，不再阻塞结束回合）"""
+            if not id: 
+                return "[Error] action='pause' requires 'id' - get it from action='list'."
+            
+            target = next((t for t in todos if t['id'] == id), None)
+            if not target: 
+                return f"[Error] Todo #{id} does not exist. Call action='list' to see the valid ids, then retry."
+            
+            if target.get('status') == 'paused':
+                msg = f"[Info] Todo #{id} was already paused. No change."
+            else:
+                target['status'] = 'paused'
+                target['completed_at'] = None
+                target['paused_at'] = datetime.now().isoformat()
+                if note:
+                    target['pause_note'] = note
+                msg = (f"[Info] Todo #{id} paused. Paused items do NOT block ending your turn - when every "
+                       "remaining item is paused or done, wrap up cleanly. Only pause on the user's explicit "
+                       "instruction, never to dodge unfinished work.")
+
+        elif action == "resume":
+            """S363: 用户示意继续→恢复（paused → pending）"""
+            if not id: 
+                return "[Error] action='resume' requires 'id' - get it from action='list'."
+            
+            target = next((t for t in todos if t['id'] == id), None)
+            if not target: 
+                return f"[Error] Todo #{id} does not exist. Call action='list' to see the valid ids, then retry."
+            
+            if target.get('status') != 'paused':
+                msg = f"[Info] Todo #{id} is not paused (status={target.get('status', '?')}). No change."
+            else:
+                target['status'] = 'pending'
+                target.pop('paused_at', None)
+                target.pop('pause_note', None)
+                msg = (f"[Info] Todo #{id} resumed as pending. Start working on it NOW with a tool call - "
+                       "do not end your turn while it stays open.")
+
         elif action == "toggle":
             """切换完成状态 - pending↔done"""
             if not id: 
@@ -2362,7 +2485,13 @@ async def todo_write_tool_local(action: str, id: str = None, content: str = None
             if not target: 
                 return f"[Error] Todo #{id} does not exist. Call action='list' to see the valid ids, then retry."
             
-            if target.get('status') != 'done':
+            if target.get('status') == 'paused':
+                target['status'] = 'pending'
+                target['completed_at'] = None
+                target.pop('paused_at', None)
+                target.pop('pause_note', None)
+                msg = f"[Info] Todo #{id} resumed as pending (was paused). Work on it now before anything else."
+            elif target.get('status') != 'done':
                 target['status'] = 'done'
                 target['completed_at'] = datetime.now().isoformat()
                 msg = f"[Info] Todo #{id} marked done. Before ANY summary: run action='list' - if any item is still pending, start the next pending item with a tool call NOW. Do not end your turn while pending items exist."
@@ -2390,6 +2519,13 @@ async def todo_write_tool_local(action: str, id: str = None, content: str = None
                     target['completed_at'] = datetime.now().isoformat()
                 elif status != "done" and target.get('status') == "done":
                     target['completed_at'] = None
+                if status == "paused" and target.get('status') != "paused":
+                    target['paused_at'] = datetime.now().isoformat()
+                    if note:
+                        target['pause_note'] = note
+                elif target.get('status') == "paused" and status != "paused":
+                    target.pop('paused_at', None)
+                    target.pop('pause_note', None)
                 target['status'] = status
             
             target['updated_at'] = datetime.now().isoformat()
@@ -2408,7 +2544,7 @@ async def todo_write_tool_local(action: str, id: str = None, content: str = None
             msg = f"[Info] Todo #{id} deleted. Continue with the current task step."
 
         else:
-            return f"[Error] Unknown action '{action}'. Valid actions: create, list, complete, toggle, update, delete. Pick one and retry."
+            return f"[Error] Unknown action '{action}'. Valid actions: create, list, complete, pause, resume, toggle, update, delete. Pick one and retry."
 
         # 保存到本地文件
         async with aiofiles.open(todo_file, 'w', encoding='utf-8') as f:
@@ -2734,14 +2870,14 @@ TOOLS_REGISTRY = {
         "type": "function",
         "function": {
             "name": "todo_write_tool",
-            "description": "[Docker sandbox] Todo list manager. The list is a contract with the user: the overall task is NOT complete while any item is still pending. After marking one done, immediately start the next pending item. Never mark done what was not actually executed and verified.",
+            "description": "[Docker sandbox] Todo list manager. The list is a contract with the user: the overall task is NOT complete while any item is still pending. After marking one done, immediately start the next pending item. Never mark done what was not actually executed and verified. When the user pauses or holds the work, mark the affected items with action='pause' (paused items do NOT block ending your turn - wrap up cleanly); bring them back with action='resume' once the user says go.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["create", "list", "complete", "toggle", "update", "delete"],
-                        "description": "Operation: create | list (show all ids and states) | complete (mark done, idempotent - prefer this) | toggle (flips state in whichever direction) | update | delete."
+                        "enum": ["create", "list", "complete", "pause", "resume", "toggle", "update", "delete"],
+                        "description": "Operation: create | list (show all ids and states) | complete (mark done, idempotent - prefer this) | pause (ONLY when the user explicitly pauses/holds this work - paused items no longer block ending your turn; never pause to dodge unfinished work) | resume (paused -> pending, when the user says to continue) | toggle (flips state in whichever direction) | update | delete."
                     },
                     "id": {
                         "type": "string",
@@ -2758,8 +2894,12 @@ TOOLS_REGISTRY = {
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["pending", "done"],
-                        "description": "[update only] Force the status field: pending | done. Prefer the complete action for normal completion."
+                        "enum": ["pending", "paused", "done"],
+                        "description": "[update only] Force the status field: pending | paused | done. Prefer the complete/pause/resume actions over this."
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "[pause/update only] Optional one-line reason for the pause, kept on the item while paused so progress can be explained on resume."
                     }
                 },
                 "required": ["action"]
@@ -3037,14 +3177,14 @@ LOCAL_TOOLS_REGISTRY = {
         "type": "function",
         "function": {
             "name": "todo_write_tool_local",
-            "description": "[Host workspace] Todo list manager. The list is a contract with the user: the overall task is NOT complete while any item is still pending. After marking one done, immediately start the next pending item. Never mark done what was not actually executed and verified.",
+            "description": "[Host workspace] Todo list manager. The list is a contract with the user: the overall task is NOT complete while any item is still pending. After marking one done, immediately start the next pending item. Never mark done what was not actually executed and verified. When the user pauses or holds the work, mark the affected items with action='pause' (paused items do NOT block ending your turn - wrap up cleanly); bring them back with action='resume' once the user says go.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["create", "list", "complete", "toggle", "update", "delete"],
-                        "description": "Operation: create | list (show all ids and states) | complete (mark done, idempotent - prefer this) | toggle (flips state in whichever direction) | update | delete."
+                        "enum": ["create", "list", "complete", "pause", "resume", "toggle", "update", "delete"],
+                        "description": "Operation: create | list (show all ids and states) | complete (mark done, idempotent - prefer this) | pause (ONLY when the user explicitly pauses/holds this work - paused items no longer block ending your turn; never pause to dodge unfinished work) | resume (paused -> pending, when the user says to continue) | toggle (flips state in whichever direction) | update | delete."
                     },
                     "id": {
                         "type": "string",
@@ -3061,8 +3201,12 @@ LOCAL_TOOLS_REGISTRY = {
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["pending", "done"],
-                        "description": "[update only] Force the status field: pending | done. Prefer the complete action for normal completion."
+                        "enum": ["pending", "paused", "done"],
+                        "description": "[update only] Force the status field: pending | paused | done. Prefer the complete/pause/resume actions over this."
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "[pause/update only] Optional one-line reason for the pause, kept on the item while paused so progress can be explained on resume."
                     }
                 },
                 "required": ["action"]

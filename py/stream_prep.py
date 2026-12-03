@@ -346,6 +346,7 @@ def _gate_note_text(open_items, nth):
     ids = ", ".join(f"#{t.get('id')}[{t.get('status', '?')}]" for t in open_items[:8])
     return (f"【完成闸门 {nth}/{GATE_MAX}】todo 列表仍有 {len(open_items)} 项未完成：{ids}。"
             "若确有未做完的步骤：立即继续调用工具执行；若某项实际已完成：现在更新其状态。"
+            "若用户已叫停某些项：先用 todo 工具的 pause 动作标记（paused 不阻塞收尾），再干净收尾。"
             "本轮回复只针对当前任务，不得复述已回答过的旧话题。")
 
 
@@ -354,11 +355,12 @@ def _anchor_note_text(todos):
     from py.cli_tool import format_todo_snapshot_line
     return ("【系统再锚】当前以工具推进中的任务进度快照：" + (format_todo_snapshot_line(todos) or "(空)")
             + "。纪律：只汇报当前任务；已回答过的旧话题不得复述；"
-              "存在 pending/in_progress 项时不得结束回合。")
+              "存在 pending/in_progress 项时不得结束回合（paused 项=用户指示暂停，不阻塞收尾）。")
 
 
 def _todo_open_items(todos):
-    """未完成项（pending/in_progress）；结构异常项忽略。"""
+    """未完成项（pending/in_progress）；结构异常项忽略。
+    S363：paused 为用户指示暂停的合法收尾态，刻意排除在拦截面外——勿并入。"""
     return [t for t in (todos or [])
             if isinstance(t, dict) and t.get("status") in ("pending", "in_progress")]
 
