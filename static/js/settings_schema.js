@@ -171,6 +171,11 @@
     for (let i = 0; i < PAIRS.length; i++) {
       const wire = PAIRS[i][0];
       if (RESTORE_SPECIAL.has(wire)) continue;
+      // S364b：modelProviders 驱动 renderer 的深度 watcher（会触发保存）。
+      // 广播内容等值时 JSON 引用不同也会触发 watcher，多客户端互 broadcast 会
+      // 形成保存回声风暴——等值即跳过，不产生新引用。
+      if (wire === 'modelProviders' && d[wire] && vm.modelProviders &&
+          JSON.stringify(d[wire]) === JSON.stringify(vm.modelProviders)) continue;
       if (d[wire]) vm[PAIRS[i][1]] = d[wire];
     }
   }

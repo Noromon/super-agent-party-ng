@@ -1371,6 +1371,7 @@ const app = Vue.createApp({
       deep: true,
       handler(newProviders) {
         const existingIds = new Set(newProviders.map(p => p.id));
+        let mpDirty = false;  // S364b：本 watcher 是否改动了角色配置（原先靠 sync 无条件保存兜底，改条件化后需自标记）
         // 自动清理无效的 selectedProvider
         [this.settings, this.reasonerSettings,this.visionSettings,
           this.KBSettings,this.text2imgSettings,this.ccSettings,
@@ -1382,11 +1383,14 @@ const app = Vue.createApp({
             config.model = '';
             config.base_url = '';
             config.api_key = '';
+            mpDirty = true;
           }
           if (!config.selectedProvider && newProviders.length > 0) {
             config.selectedProvider = newProviders[0].id;
+            mpDirty = true;
           }
         });
+        if (mpDirty) this.autoSaveSettings();  // S364b：清理/自动选中是真实变化，落盘一次
         [this.settings, this.reasonerSettings,this.visionSettings,
           this.KBSettings,this.text2imgSettings,this.ccSettings,
           this.qcSettings,this.fastSettings

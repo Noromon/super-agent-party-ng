@@ -489,6 +489,7 @@ Object.assign(vue_methods, {
             targetConfig.base_url = targetUrl || ''; // 赋值 targetUrl
             targetConfig.api_key = provider.apiKey || '';
             console.log(`已同步 ${provider.vendor} 配置 (CC模式: ${targetConfig === this.ccSettings})`);
+            await this.autoSaveSettings();  // S364b：仅真实变化才落盘
           }
         } else {
           // ... (保持原本的清理逻辑不变)
@@ -497,8 +498,11 @@ Object.assign(vue_methods, {
           targetConfig.model = '';
           targetConfig.base_url = '';
           targetConfig.api_key = '';
+          await this.autoSaveSettings();  // S364b：重置也是一种变化
         }
-        await this.autoSaveSettings();
+        // S364b：原先此处无条件 autoSaveSettings——settings_update 广播重触发
+        // modelProviders 深度 watcher 时，多客户端互发消息互相触发保存形成
+        // ~200ms/轮的保存回声风暴（落盘+代理热切+行为引擎热更猛刷）。无变化不保存。
       }
     },
 
