@@ -18,6 +18,9 @@ async openBotConversation(c) {
     if (json.success) {
       this.xmppSessionDetail = (json.messages || []).filter(m => !(m && m.name === 'system_note'));  // S166：注记不入人线时间线
       this.xmppSessionTitle = c.peer || c.conv_id;
+      this.botDetailMode = 'active';  // S365：每次打开回到当前会话视图
+      this.botDetailFull = [];
+      this.botDetailConvId = c.conv_id;
       this.xmppSessionOpen = true;
     } else {
       showNotification(json.message || '会话读取失败', 'error');
@@ -104,6 +107,29 @@ async activateBotConversation(row) {
   } catch (e) {
     showNotification('网络错误', 'error');
   }
+},
+
+async switchBotDetailMode(mode) {
+  if (mode === 'full') {
+    try {
+      const res = await fetch('/bot_conversation/transcript?id=' + encodeURIComponent(this.botDetailConvId));
+      const json = await res.json();
+      if (!json.success) {
+        showNotification(json.message || '完整记录读取失败', 'error');
+        return;
+      }
+      this.botDetailFull = json.messages || [];
+    } catch {
+      showNotification('网络错误：完整记录读取失败', 'error');
+      return;
+    }
+  }
+  this.botDetailMode = mode;
+},
+
+botConvRecovered(row) {
+  const id = (row && row.conv_id) || '';
+  return id.includes('::restored-') || id.includes('::recovered-');
 },
 
 formatBotTime(ts) {

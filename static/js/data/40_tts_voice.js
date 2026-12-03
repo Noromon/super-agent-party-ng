@@ -636,6 +636,12 @@ Object.assign(vue_data, {
 
     xmppSessionTitle: '',
 
+    botDetailMode: 'active',
+
+    botDetailFull: [],
+
+    botDetailConvId: '',
+
     discordBotConfig: {
       auto_connect: false,
       token: '',

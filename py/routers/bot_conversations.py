@@ -114,6 +114,18 @@ async def bot_conversation(id: str):
             "messages": redact_messages_for_view(msgs)}
 
 
+@router.get("/bot_conversation/transcript")
+async def bot_conversation_transcript(id: str):
+    """S365 影子完整记录（append-only，压缩/覆盖不回删）。"""
+    from py.bot_transcript import load_bot_transcript
+    from py.get_setting import redact_messages_for_view
+    if not str(id).startswith("bot:"):
+        return JSONResponse(status_code=400, content={"success": False, "message": "id 需以 bot: 开头"})
+    msgs = await load_bot_transcript(id)
+    return {"success": True, "conv_id": id, **_bot_conv_meta(id),
+            "messages": redact_messages_for_view(msgs)}
+
+
 @router.delete("/bot_conversation")
 async def delete_bot_conversation(id: str):
     from py.get_setting import delete_bot_conv
@@ -126,10 +138,14 @@ async def delete_bot_conversation(id: str):
 
 @router.post("/bot_conversation/clear")
 async def clear_bot_conversation(data: dict):
-    from py.get_setting import save_bot_conv
+    from py.get_setting import archive_bot_conv, save_bot_conv
     conv_id = str(data.get("id", ""))
     try:
-        await save_bot_conv(conv_id, [])
+        # S365：活动会话清空=先归档再清（清空不再毁数据）；归档行仍为真清空
+        if "::" in conv_id:
+            await save_bot_conv(conv_id, [])
+        else:
+            await archive_bot_conv(conv_id)
         if BotContainer._xmpp is not None and getattr(BotContainer._xmpp, "bot_client", None):
             jid = _bot_conv_meta(conv_id)["peer"] if conv_id.startswith("bot:xmpp:") else ""
             if jid and jid in BotContainer._xmpp.bot_client.memoryList:

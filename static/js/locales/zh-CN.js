@@ -1,4 +1,7 @@
 window.lang_zhCN = {
+        'xmppSessRecovered': '恢复件',
+        'xmppSessViewActive': '当前会话',
+        'xmppSessViewFull': '完整记录',
         'chat': '对话',
         'allowAiStartExtension': '允许AI主动拉起该插件',
         'allowAiStartExtensionTip': '拉起仍需审批',

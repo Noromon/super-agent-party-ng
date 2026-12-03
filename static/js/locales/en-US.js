@@ -1,4 +1,7 @@
 window.lang_enUS = {
+        'xmppSessRecovered': 'restored',
+        'xmppSessViewActive': 'Active',
+        'xmppSessViewFull': 'Full transcript',
         'chat': 'Chat',
         'allowAiStartExtension': 'Allow AI to actively start this extension',
         'allowAiStartExtensionTip': 'Starts still need your approval',

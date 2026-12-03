@@ -1358,6 +1358,7 @@
                                     <b>{{ row.peer }}</b>
                                     <el-tag v-if="row.live" size="small" type="success">live</el-tag>
                                     <el-tag v-if="row.archived" size="small" type="info">{{ t('xmppSessArchived') }}</el-tag>
+                                    <el-tag v-if="botConvRecovered(row)" size="small" type="warning">{{ t('xmppSessRecovered') }}</el-tag>
                                   </template>
                                 </el-table-column>
                                 <el-table-column prop="count" label="Msg" width="60" />
@@ -1384,8 +1385,12 @@
                             </div>
 
                             <el-dialog destroy-on-close v-model="xmppSessionOpen" :title="'📱 ' + xmppSessionTitle" width="640px" append-to-body>
+                              <div style="margin-bottom:6px;">
+                                <el-button size="small" :type="botDetailMode === 'full' ? 'default' : 'primary'" @click="switchBotDetailMode('active')">{{ t('xmppSessViewActive') }}</el-button>
+                                <el-button size="small" :type="botDetailMode === 'full' ? 'primary' : 'default'" @click="switchBotDetailMode('full')">{{ t('xmppSessViewFull') }}</el-button>
+                              </div>
                               <div style="max-height:60vh; overflow-y:auto;">
-                                <div v-for="(m, i) in xmppSessionDetail" :key="i"
+                                <div v-for="(m, i) in (botDetailMode === 'full' ? botDetailFull : xmppSessionDetail)" :key="i"
                                      :style="'margin:6px 0; padding:8px 10px; border-radius:8px; font-size:13px; white-space:pre-wrap; word-break:break-word;'
                                              + (m.role==='user' ? '; background:var(--el-color-primary-light-8)' : '; background:var(--el-fill-color)')">
                                   <b style="font-size:11px; color:#999;">{{ m.role }}</b><br>{{ botMsgText(m) }}

@@ -349,6 +349,9 @@ STOP_NONE_ZH = "未找到进行中的生成（可能已结束）。"
 STOP_NONE_EN = "No ongoing generation found (it may have already finished)."
 RESET_MSG_ZH = "对话记录已重置。"
 RESET_MSG_EN = "Conversation history has been reset."
+# S365：xmpp 有持久化，/new 语义=先归档再清空（补 M5 接线遗漏）
+RESET_ARCHIVED_MSG_ZH = "旧会话已归档，开始新话题吧。"
+RESET_ARCHIVED_MSG_EN = "Previous conversation archived; starting a new one."
 
 
 def is_shortcuts_enabled(settings) -> bool:

@@ -419,6 +419,26 @@ class XmppClient:
                                        self.memoryList.get(chat_jid, []))
         except Exception:
             logging.warning("XMPP 会话持久化失败（本回合仅内存）", exc_info=True)
+        try:
+            # S365 影子完整记录：只追加新原始消息，压缩/覆盖永不回删
+            from py import bot_transcript
+            await bot_transcript.maintain(self._conv_key(chat_jid),
+                                          self.memoryList.get(chat_jid, []))
+        except Exception:
+            logging.debug("XMPP 影子记录旁路失败（忽略）", exc_info=True)
+
+    async def _archive_and_reset(self, chat_jid: str) -> bool:
+        """S365：/new 语义修正——旧会话先归档（:: 行），再清空内存行。
+        返回是否真有内容被归档（空会话/归档失败=退回纯清空）。"""
+        archived = None
+        try:
+            archived = await gs_mod.archive_bot_conv(self._conv_key(chat_jid))
+        except Exception:
+            logging.warning("XMPP 归档旧会话失败（退回纯清空）", exc_info=True)
+        self.memoryList[chat_jid] = []
+        if archived is None:
+            await self._persist_conv(chat_jid)
+        return archived is not None
 
     # S191：轮内 inflight 检查点——server 每 5 工具轮把服务端消息视图写入
     # "<conv_key>#inflight" 行；正常回合结束即清除；进程崩溃后下一轮并入历史尾
@@ -693,9 +713,12 @@ class XmppClient:
             return
 
         if self.quickRestart and text in {"/restart", "/重启", "/new"}:
-            self.memoryList[frm] = []
-            await self._persist_conv(frm)
-            await self._send_text(frm, "对话记录已重置，开始新话题吧！")
+            # S365：先归档再清空（M5 归档功能当时漏接聊天 /new）
+            from py import shortcut_commands
+            _had = await self._archive_and_reset(frm)
+            await self._send_text(
+                frm, shortcut_commands.RESET_ARCHIVED_MSG_ZH if _had
+                else shortcut_commands.RESET_MSG_ZH)
             return
         if text.lower() == "/id":
             await self._send_text(frm, f"当前 JID（用于自主行为目标列表）:\n{frm}")
@@ -715,9 +738,11 @@ class XmppClient:
                         self.memoryList.setdefault(frm, []).extend(_trace)
                         await self._persist_conv(frm)
                 elif _act == "reset":
-                    self.memoryList[frm] = []
-                    await self._persist_conv(frm)
-                    await self._send_text(frm, shortcut_commands.RESET_MSG_ZH)
+                    # S365：xmpp 持久化在案，重置必须先归档（补 M5 接线遗漏）
+                    _had = await self._archive_and_reset(frm)
+                    await self._send_text(
+                        frm, shortcut_commands.RESET_ARCHIVED_MSG_ZH if _had
+                        else shortcut_commands.RESET_MSG_ZH)
                 elif _act == "help":
                     await self._send_text(frm, shortcut_commands.build_help_text("zh"))
                 elif _act == "skills":

@@ -469,6 +469,15 @@ async def init_covs_db():
             if "ord" not in _cols:
                 await db.execute("ALTER TABLE conversation_rows ADD COLUMN ord INTEGER")
             await db.execute('''
+                CREATE TABLE IF NOT EXISTS bot_transcript (
+                    conv_id TEXT NOT NULL,
+                    seq INTEGER NOT NULL,
+                    msg TEXT NOT NULL,
+                    created_at REAL,
+                    PRIMARY KEY (conv_id, seq)
+                )
+            ''')
+            await db.execute('''
                 CREATE TABLE IF NOT EXISTS covs_meta (
                     key TEXT PRIMARY KEY,
                     data TEXT NOT NULL
