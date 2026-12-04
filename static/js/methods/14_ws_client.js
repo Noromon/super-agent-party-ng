@@ -273,6 +273,13 @@ Object.assign(vue_methods, {
         else if (data.type === 'notification') {
           this.onWsNotification(data.data);
         }
+        // S366：无头 MCP 宿主——离屏加载/卸载扩展页（页面自带 ws 自动注册）
+        else if (data.type === 'ext_host_load') {
+          this.hostExtensionHeadless(data.data && data.data.ext_id, data.data && data.data.url);
+        }
+        else if (data.type === 'ext_host_unload') {
+          this.unhostExtensionHeadless(data.data && data.data.ext_id);
+        }
       };
 
       // WebSocket 关闭事件

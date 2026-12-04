@@ -168,7 +168,9 @@ Object.assign(vue_methods, {
 
     // 删除扩展
     async removeExtension(ext) {
-      // 若是 Node 模式就停进程，忽略错误
+      // S366：先撤无头宿主再停服务
+      this.unhostExtensionHeadless(ext.id);
+      // 若 Node 模式就停进程，忽略错误
       await fetch(`/api/extensions/${ext.id}/stop-node`, { method: 'POST' }).catch(() => {});
       try {
         const res = await fetch(`/api/extensions/${ext.id}`, { method: 'DELETE' });
@@ -202,6 +204,109 @@ Object.assign(vue_methods, {
         showNotification(this.t('settingsSaved'), 'success');
       } catch (e) {
         showNotification(String(e.message || e), 'error');
+      }
+    },
+
+    // ---------- S366：无头 MCP 注册（离屏宿主 iframe；扩展页面自带 ws 自动注册，零改动） ----------
+    _extHostFrames() {
+      if (!this.__extHostFrames) this.__extHostFrames = {};
+      return this.__extHostFrames;
+    },
+
+    async loadExtHeadless() {
+      try {
+        const r = await fetch('/api/extensions/mcp-headless/all');
+        if (!r.ok) return;
+        const d = await r.json();
+        this.extHeadless = (d && d.headless) || {};
+        this.extMcpGlobal = !!(d && d.global);
+      } catch { /* 面板照常渲染=全关显示 */ }
+    },
+
+    async toggleExtMcpGlobal(val) {
+      try {
+        const r = await fetch('/api/extensions/mcp-headless/global', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !!val })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        this.extMcpGlobal = !!val;
+        if (val) {
+          await this.ensureAllHeadless();
+        } else {
+          // 全局关=单扩展开关生效：未单独启用的撤宿主
+          for (const ext of (this.extensions || [])) {
+            if (!this.extHeadless[ext.id]) this.unhostExtensionHeadless(ext.id);
+          }
+        }
+      } catch (e) {
+        showNotification(String(e.message || e), 'error');
+        this.loadExtHeadless();
+      }
+    },
+
+    async toggleExtHeadless(ext, val) {
+      try {
+        const r = await fetch(`/api/extensions/${encodeURIComponent(ext.id)}/mcp-headless`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !!val })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (val) this.extHeadless[ext.id] = true;
+        else delete this.extHeadless[ext.id];
+        if (val) {
+          await this.ensureExtensionHeadless(ext);
+        } else {
+          this.unhostExtensionHeadless(ext.id);
+        }
+      } catch (e) {
+        showNotification(String(e.message || e), 'error');
+        this.loadExtHeadless();  // 失败回读真实状态
+      }
+    },
+
+    async ensureExtensionHeadless(ext) {
+      try {
+        const res = await fetch(`/api/extensions/${encodeURIComponent(ext.id)}/ensure-headless`, { method: 'POST' });
+        if (!res.ok) throw new Error(await res.text());
+        const d = await res.json();
+        if (d && d.url) this.hostExtensionHeadless(ext.id, d.url);
+      } catch (e) {
+        showNotification(`无头宿主失败：${String(e.message || e).slice(0, 160)}`, 'error');
+      }
+    },
+
+    async ensureAllHeadless() {
+      // 初始化/开关变更自愈：全局开=全部；否则仅单扩展启用的
+      for (const ext of (this.extensions || [])) {
+        if (this.extMcpGlobal || this.extHeadless[ext.id]) {
+          await this.ensureExtensionHeadless(ext);
+        }
+      }
+    },
+
+    hostExtensionHeadless(extId, url) {
+      if (!extId || !url) return;
+      const frames = this._extHostFrames();
+      if (frames[extId]) return;  // 已宿主
+      const opened = (this.openedExtensions || []).some(e => e && e.id === extId);
+      if (opened) return;  // 可见标签页已注册，不双宿主（防双份执行）
+      const f = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;left:-10000px;top:0;width:640px;height:480px;border:0;visibility:hidden;';
+      f.setAttribute('data-ext-host', extId);
+      f.src = url;
+      document.body.appendChild(f);
+      frames[extId] = f;
+    },
+
+    unhostExtensionHeadless(extId) {
+      const frames = this._extHostFrames();
+      const f = frames[extId];
+      if (f) {
+        try { f.remove(); } catch { /* noop */ }
+        delete frames[extId];
       }
     },
 

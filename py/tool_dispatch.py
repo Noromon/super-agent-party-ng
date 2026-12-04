@@ -13,6 +13,7 @@ import json
 import logging
 
 from py import app_state
+from py.ext_tool_naming import announce_name, resolve_qualified
 
 
 # ---------- 审批哨兵（T-9/X-9） ----------
@@ -208,6 +209,11 @@ async def dispatch_unknown_tool(tool_name, tool_params, hook_names, ext_mcp_tool
             return _stringify_result(await mcp_client.call_tool(tool_name, tool_params, timeout=_timeout))
 
     # 2. 🔥 查询 Node 扩展的 MCP 工具
+    # S366：公告名带 {ext_id}_ 前缀——先反解（剥前缀路由到归属扩展），
+    # 再回退裸名精确匹配（老会话/前端 request.tools 带入的兼容路径）。
+    _hit = resolve_qualified(ext_mcp_tools, tool_name)
+    if _hit:
+        return await node_tool_caller(_hit[0], _hit[1], tool_params)
     for ext_id, tools in ext_mcp_tools.items():
         for tool in tools:
             if tool['name'] == tool_name:
@@ -220,10 +226,11 @@ async def dispatch_unknown_tool(tool_name, tool_params, hook_names, ext_mcp_tool
         if hasattr(_mc, '_conn') and _mc._conn:
             _tl = getattr(_mc._conn, 'tools', None) or {}
             _avail.update(_tl.keys() if isinstance(_tl, dict) else _tl)
-    for _ext_tools in ext_mcp_tools.values():
+    for _ext_id, _ext_tools in ext_mcp_tools.items():
         for _t_meta in _ext_tools:
             if isinstance(_t_meta, dict) and _t_meta.get('name'):
                 _avail.add(_t_meta['name'])
+                _avail.add(announce_name(_ext_id, _t_meta['name']))  # S366：公告名入候选池
     _guess = difflib.get_close_matches(tool_name, sorted(_avail), n=3, cutoff=0.6)
     _hint = f" 最接近的可用工具：{', '.join(_guess)}。" if _guess else ""
     return (f"[Unknown Tool] 工具 '{tool_name}' 不存在，无法执行。{_hint}"

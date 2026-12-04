@@ -22,6 +22,7 @@ from py.token_guard import neutralize as _neutralize, neutralize_deep, apply_eos
 from py.tool_registry import PLAN_BLOCKED_TOOLS, SENSITIVE_TOOLS
 from py import agent_activity as _agent_activity  # S232：在途请求计数（对话/长任务繁忙信号）
 from py import tool_cap as _tool_cap  # S233：工具轮数上限热值（轮边界动态读）
+from py import ext_mcp_registry  # S366：扩展 MCP 工具属主登记（单播调用/断连清理）
 from py.prompt_assembly import (
     AUTO_BEHAVIOR_HINT, DOCKER_ENV_INFO, INFERENCE_THINK_HINT, LATEX_DELIM_HINT,
     STICKER_IMAGE_RULE, TEXT2IMG_IMAGE_RULE, WSL_ENV_INFO,
@@ -2955,6 +2956,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 if ext_id and tools:
                     node_ext_mcp_tools[ext_id] = tools
                     registered_ext_ids.add(ext_id)  # 🔥 记录
+                    ext_mcp_registry.note_owner(ext_id, websocket)  # S366：单播属主
                     logging.getLogger("app").info(f"[MCP] Node扩展 {ext_id} 注册了 {len(tools)} 个工具")
                     
                     # 通知所有客户端更新工具列表
@@ -2977,6 +2979,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 if ext_id in node_ext_mcp_tools:
                     del node_ext_mcp_tools[ext_id]
                     registered_ext_ids.discard(ext_id)  # 🔥 移除记录
+                    ext_mcp_registry.forget_owner(ext_id)  # S366
                     logging.getLogger("app").info(f"[MCP] Node扩展 {ext_id} 已主动注销")
                     
                     await ws_manager.broadcast({
@@ -3019,6 +3022,7 @@ async def websocket_endpoint(websocket: WebSocket):
         logging.getLogger("app").info(f"WebSocket error for {connection_id}: {e}")
     finally:
         for ext_id in registered_ext_ids:
+            ext_mcp_registry.forget_owner(ext_id)  # S366：属主随连接清理
             if ext_id in node_ext_mcp_tools:
                 del node_ext_mcp_tools[ext_id]
                 logging.getLogger("app").info(f"[MCP] 连接断开，自动清理扩展 {ext_id}")

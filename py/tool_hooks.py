@@ -65,33 +65,10 @@ async def execute_tool(tool_id: str, tool_name: str, args: dict, settings: dict,
             }
 
 async def call_node_extension_tool(ext_id: str, tool_name: str, tool_params: dict) -> str:
-    """通过WebSocket调用Node扩展的工具"""
-    import uuid
-    
-    call_id = str(uuid.uuid4())
-    future = asyncio.Future()
-    _srv().mcp_call_results[call_id] = future
-    
-    # 广播给所有连接，找到对应的扩展
-    await ws_manager.broadcast({
-        "type": "call_mcp_tool",
-        "data": {
-            "ext_id": ext_id,
-            "tool_name": tool_name,
-            "tool_params": tool_params,
-            "call_id": call_id
-        }
-    })
-    
-    try:
-        # 等待结果，超时30秒
-        result = await asyncio.wait_for(future, timeout=30.0)
-        return str(result)
-    except asyncio.TimeoutError:
-        return f"调用扩展 {ext_id} 的工具 {tool_name} 超时"
-    finally:
-        if call_id in _srv().mcp_call_results:
-            del _srv().mcp_call_results[call_id]
+    """通过WebSocket调用Node扩展的工具（S366：registry 单播属主，无主回退广播）"""
+    from py import ext_mcp_registry
+    return await ext_mcp_registry.call_tool(ext_id, tool_name, tool_params,
+                                            ws_manager, _srv().mcp_call_results)
 
 def _build_tool_hooks():
     """Tool-name -> callable table (audit 09 M-3: built once on first use).

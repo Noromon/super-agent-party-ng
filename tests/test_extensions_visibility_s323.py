@@ -123,7 +123,8 @@ class TestHostContext:
         monkeypatch.setitem(sys.modules, "server", types.SimpleNamespace(
             node_ext_mcp_tools={"demo-ext": [{"name": "tieba_view_thread"}]}))
         ctx = A.build_host_context({"demo-ext": True})  # S324：门控放行后可见
-        assert "mcp_tools: tieba_view_thread (registered)" in ctx
+        # S366：展示公告名（{ext_id}_ 前缀）
+        assert "mcp_tools: demo-ext_tieba_view_thread (registered)" in ctx
 
 
 class TestListTool:

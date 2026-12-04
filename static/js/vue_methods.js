@@ -4,6 +4,10 @@ window.__TF_FALLBACK = {
   'zh-CN': {
     'allowAiStartExtension': '允许AI主动拉起该插件',
     'allowAiStartExtensionTip': '拉起仍需审批',
+    'extHeadlessMcp': '无头 MCP 注册',
+    'extHeadlessMcpTip': '拉起即注册 MCP 工具（离屏加载扩展页，无需打开侧边栏）',
+    'extHeadlessMcpGlobal': '统一无头 MCP 注册',
+    'extHeadlessMcpGlobalTip': '开=所有扩展统一无头注册（无视单扩展开关）；关=单扩展开关生效',
     'permManageTitle': '授权管理（"总是允许"）',
     'permManageTip': '你在审批弹窗点过「总是允许」的操作与目录会记录在此，AI 之后执行它们不再询问。可随时收回或重新授权。',
     'permGlobalTitle': '全局授权（与工作区无关）',
@@ -31,6 +35,10 @@ window.__TF_FALLBACK = {
   'en-US': {
     'allowAiStartExtension': 'Allow AI to actively start this extension',
     'allowAiStartExtensionTip': 'Starts still need your approval',
+    'extHeadlessMcp': 'Headless MCP registration',
+    'extHeadlessMcpTip': 'Register MCP tools on launch (extension page loads offscreen, no sidebar needed)',
+    'extHeadlessMcpGlobal': 'Headless MCP for all extensions',
+    'extHeadlessMcpGlobalTip': 'On: every extension registers headlessly (per-extension switches ignored); off: per-extension switches apply',
     'permManageTitle': 'Allowlist ("Always Allow") Management',
     'permManageTip': 'Operations and directories you approved with "Always Allow" are remembered here, and the AI runs them without asking again. Revoke or re-grant anytime.',
     'permGlobalTitle': 'Global allowlist (workspace-independent)',
@@ -995,6 +1003,9 @@ let vue_methods = {
       this.syncExtensionUpdateStatus();
       // S324：随列表刷新「允许AI主动拉起该插件」授权表
       if (this.loadExtAgentAccess) this.loadExtAgentAccess();
+      // S366：随列表刷新无头 MCP 注册表 + 自愈宿主启用的扩展
+      if (this.loadExtHeadless) await this.loadExtHeadless();
+      if (this.ensureAllHeadless) await this.ensureAllHeadless();
     } catch (e) {
       console.error('刷新扩展列表失败', e);
     }

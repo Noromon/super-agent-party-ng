@@ -416,6 +416,83 @@ async def put_agent_access(ext_id: str, req: AgentAccessRequest):
     return {"ext_id": ext_id, "enabled": bool(req.enabled)}
 
 
+class McpHeadlessRequest(BaseModel):
+    enabled: bool
+
+
+@router.get("/mcp-headless/all")
+async def get_mcp_headless_all():
+    """S366：全量无头注册表+全局开关（扩展管理页一次拉取，镜像 agent-access/all）。"""
+    s = await load_settings()
+    per = s.get("extensionMcpHeadless")
+    return {"headless": per if isinstance(per, dict) else {},
+            "global": bool(s.get("extMcpAutoRegister"))}
+
+
+@router.put("/mcp-headless/global")
+async def put_mcp_headless_global(req: McpHeadlessRequest):
+    """S366：全局无头 MCP 注册开关（开=统一开，无视单扩展；关=单扩展开关生效）。"""
+    s = await load_settings()
+    s["extMcpAutoRegister"] = bool(req.enabled)
+    await save_settings(s)
+    return {"global": bool(req.enabled)}
+
+
+@router.get("/{ext_id}/mcp-headless")
+async def get_mcp_headless(ext_id: str):
+    s = await load_settings()
+    per = s.get("extensionMcpHeadless")
+    return {"ext_id": ext_id, "enabled": bool(isinstance(per, dict) and per.get(ext_id))}
+
+
+@router.put("/{ext_id}/mcp-headless")
+async def put_mcp_headless(ext_id: str, req: McpHeadlessRequest):
+    """S366：写单扩展无头 MCP 注册开关（关=移除键，镜像 agent-access 语义）。"""
+    safe = Path(EXT_DIR) / str(ext_id)
+    try:
+        safe.resolve().relative_to(Path(EXT_DIR).resolve())
+    except Exception:
+        raise HTTPException(400, "非法扩展名")
+    if not safe.is_dir():
+        raise HTTPException(404, "扩展不存在")
+    s = await load_settings()
+    per = s.setdefault("extensionMcpHeadless", {})
+    if not isinstance(per, dict):
+        per = s["extensionMcpHeadless"] = {}
+    if req.enabled:
+        per[ext_id] = True
+    else:
+        per.pop(ext_id, None)
+    await save_settings(s)
+    return {"ext_id": ext_id, "enabled": bool(req.enabled)}
+
+
+@router.post("/{ext_id}/ensure-headless")
+async def ensure_headless(ext_id: str):
+    """S366：解析无头宿主 URL——node 扩展按需拉起服务，静态扩展回静态页路径。
+    调用方（SPA）拿到 URL 建离屏 iframe；页面自带 ws 自动注册（扩展零改动）。
+    首装 npm install 可达数分钟：调用方需 loading 态。"""
+    safe = Path(EXT_DIR) / str(ext_id)
+    try:
+        safe.resolve().relative_to(Path(EXT_DIR).resolve())
+    except Exception:
+        raise HTTPException(400, "非法扩展名")
+    if not safe.is_dir():
+        raise HTTPException(404, "扩展不存在")
+    if (safe / "index.js").is_file():
+        from py.node_runner import node_mgr
+        ne = node_mgr.exts.get(ext_id)
+        if not (ne and ne.proc and ne.proc.returncode is None):
+            try:
+                await node_mgr.start(ext_id)
+            except Exception as e:
+                raise HTTPException(500, f"node 启动失败: {str(e)[:200]}")
+        return {"ext_id": ext_id, "mode": "node", "url": f"/api/extensions/{ext_id}/node/"}
+    if (safe / "index.html").is_file():
+        return {"ext_id": ext_id, "mode": "static", "url": f"/ext/{ext_id}/index.html"}
+    raise HTTPException(404, "扩展无 index.js/index.html")
+
+
 @router.delete("/{ext_id}", status_code=204)
 async def delete_extension(ext_id: str):
     """删除扩展"""
@@ -426,11 +503,17 @@ async def delete_extension(ext_id: str):
         robust_rmtree(target)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"删除失败: {e}")
-    # S324：删除即撤销 agent 授权，不留孤儿键
+    # S324：删除即撤销 agent 授权，不留孤儿键（S366：headless 开关同清）
     try:
         s = await load_settings()
+        changed = False
         acc = s.get("extensionAgentAccess")
         if isinstance(acc, dict) and acc.pop(ext_id, None) is not None:
+            changed = True
+        per = s.get("extensionMcpHeadless")
+        if isinstance(per, dict) and per.pop(ext_id, None) is not None:
+            changed = True
+        if changed:
             await save_settings(s)
     except Exception:
         pass

@@ -21,6 +21,7 @@ import os
 import time
 from pathlib import Path
 
+from py.ext_tool_naming import announce_name
 from py.get_setting import EXT_DIR, get_port
 
 _CACHE = {"ts": 0.0, "exts": []}
@@ -127,7 +128,8 @@ def build_host_context(agent_access=None):
             for e in vis:
                 st = (f"running(port {e['running_port']})" if e["running_port"]
                       else "not running")
-                mt = (" mcp_tools: " + ", ".join(e["mcp_tools"]) + " (registered)") \
+                # S366：展示公告名（{ext_id}_ 前缀，与 LLM 工具列表一致）
+                mt = (" mcp_tools: " + ", ".join(announce_name(e["id"], t) for t in e["mcp_tools"]) + " (registered)") \
                     if e["mcp_tools"] else ""
                 launch = ""
                 if access.get(e["id"]) and not e["running_port"]:
@@ -180,7 +182,7 @@ async def list_extensions_tool_local() -> str:
         st = (f"RUNNING port={e['running_port']}" if e["running_port"] else "not running")
         line = (f"- {e['id']} | {e['name']} v{e['version'] or '?'} | {kind} | {st}")
         if e["mcp_tools"]:
-            line += f" | mcp_tools(registered): {', '.join(e['mcp_tools'])}"
+            line += f" | mcp_tools(registered): {', '.join(announce_name(e['id'], t) for t in e['mcp_tools'])}"  # S366：公告名
         out.append(line)
         if e["description"]:
             out.append(f"    {e['description']}")
@@ -228,6 +230,32 @@ async def start_extension_node_tool_local(ext_id: str = "") -> str:
         if not (d / "node_modules").exists():
             msg += " | node_modules missing — install may have failed; check network."
         return f"[Error] Failed to start node for '{eid}': {msg}"
+    # S366：headless 启用（全局开或单扩展开）→ 通知 SPA 离屏宿主加载扩展页，
+    # 页面自带 ws 自动注册 MCP 工具（扩展零改动）。双关=原文案零差异。
+    _headless = False
+    try:
+        from py import ext_mcp_registry
+        from py.get_setting import load_settings
+        _headless = ext_mcp_registry.headless_enabled(await load_settings(), eid)
+    except Exception:
+        _headless = False
+    if _headless:
+        try:
+            from py.ws_manager import ws_manager
+            await ws_manager.broadcast({"type": "ext_host_load",
+                                        "data": {"ext_id": eid,
+                                                 "url": f"/api/extensions/{eid}/node/"}})
+        except Exception:
+            logging.getLogger("app").info(f"[S366] {eid} ext_host_load 广播失败", exc_info=True)
+            _headless = False
+    if _headless:
+        return (f"[OK] '{eid}' node service is running on port {port}.\n"
+                f"- Direct HTTP: http://127.0.0.1:{port}/<path> (see its README/index.js "
+                "for endpoints; call via simple_fetch or browser tools).\n"
+                f"- Host proxy path: /api/extensions/{eid}/node/<path> on the host API base.\n"
+                "- Its MCP tools are being registered via the headless host (the "
+                "extension page is loaded offscreen); they will appear in your tool "
+                "index on the next tool round. Do not retry the start.")
     return (f"[OK] '{eid}' node service is running on port {port}.\n"
             f"- Direct HTTP: http://127.0.0.1:{port}/<path> (see its README/index.js "
             "for endpoints; call via simple_fetch or browser tools).\n"

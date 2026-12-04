@@ -289,6 +289,10 @@
                     <el-button @click="openExtfile" type="primary">{{t('openExtfile')}}</el-button>
                     <el-button @click="openRepository('https://github.com/super-agent-party/super-agent-party.github.io')" type="primary">{{t('addYourExtensions')}}</el-button>
                     <el-button @click="handleRefreshClick" type="primary" :loading="refreshing">{{refreshButtonText}}</el-button>
+                    <div style="display:flex;align-items:center;gap:6px;margin-left:auto;" :title="tf('extHeadlessMcpGlobalTip')">
+                      <el-switch size="small" :model-value="!!extMcpGlobal" @change="toggleExtMcpGlobal($event)"></el-switch>
+                      <span style="font-size:12px;opacity:.75;white-space:nowrap;">{{ tf('extHeadlessMcpGlobal') }}</span>
+                    </div>
                     <span style="opacity:.4;font-size:11px;margin-left:6px;" :title="'UI 构建指纹（与控制台 [Probe] 行同源）'">UI: {{ (typeof __UI_BUILD !== 'undefined' && __UI_BUILD) || '?' }}</span>
                   </div>
                 </div>
@@ -326,6 +330,13 @@
                         <div style="flex:1;min-width:0;">
                           <div style="font-size:12px;opacity:.85;">{{ tf('allowAiStartExtension') }}</div>
                           <div style="font-size:11px;opacity:.55;line-height:1.45;margin-top:2px;">{{ tf('allowAiStartExtensionTip') }}</div>
+                        </div>
+                      </div>
+                      <div style="margin-top:6px;display:flex;align-items:flex-start;gap:8px;">
+                        <el-switch size="small" style="margin-top:1px;" :model-value="!!extHeadless[extension.id]" :disabled="!!extMcpGlobal" @change="toggleExtHeadless(extension, $event)"></el-switch>
+                        <div style="flex:1;min-width:0;">
+                          <div style="font-size:12px;opacity:.85;">{{ tf('extHeadlessMcp') }}</div>
+                          <div style="font-size:11px;opacity:.55;line-height:1.45;margin-top:2px;">{{ tf('extHeadlessMcpTip') }}</div>
                         </div>
                       </div>
                     </div>

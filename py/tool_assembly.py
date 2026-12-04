@@ -15,6 +15,7 @@ rebuilds per request (fresh global references, no staleness).
 import logging
 import json
 
+from py.ext_tool_naming import announce_name
 from py.tool_registry import PLAN_BLOCKED_TOOLS
 
 
@@ -65,6 +66,32 @@ def _ensure_ext_visibility_tools(tools, tk):
             _ensure_tool_once(tools, schema)
 
 
+def _append_ext_tool_announcements(tools, tool_names, ext_mcp_tools):
+    """S43：node 扩展工具两引擎统一公告。S366：公告名加 {ext_id}_ 前缀
+    （已自我前缀不双加），按公告名去重——跨扩展同名工具不再互相顶掉，
+    LLM 可识别归属；注册表与调用路由仍用原名（tool_dispatch 反解）。"""
+    for ext_id, tools_list in (ext_mcp_tools or {}).items():
+        for tool in tools_list:
+            tool_name = tool.get('name')
+            announced = announce_name(ext_id, tool_name) if tool_name else None
+            if announced and announced not in tool_names:
+                tool_names.add(announced)
+                tools.append({
+                    "type": "function",
+                    "function": {
+                        "name": announced,
+                        "description": tool.get('description', f'来自扩展 {ext_id} 的工具'),
+                        "parameters": tool.get('parameters', {
+                            "type": "object",
+                            "properties": {},
+                            "required": []
+                        })
+                    }
+                })
+            elif announced:
+                logging.getLogger("app").info(f"[WARNING] 跳过重复工具: {announced}")
+
+
 async def build_llm_tools(request, settings, tk):
     """Assemble the OpenAI-format tool list announced to the LLM.
 
@@ -93,26 +120,8 @@ async def build_llm_tools(request, settings, tk):
                     function = await mcp_client.get_openai_functions(disable_tools=disable_tools)
                     if function:
                         tools.extend(function)
-    # 🔥 Node 扩展的工具（S43 裁决：两引擎统一公告）
-    for ext_id, tools_list in tk["node_ext_mcp_tools"].items():
-        for tool in tools_list:
-            tool_name = tool.get('name')
-            if tool_name and tool_name not in tool_names:
-                tool_names.add(tool_name)
-                tools.append({
-                    "type": "function",
-                    "function": {
-                        "name": tool_name,
-                        "description": tool.get('description', f'来自扩展 {ext_id} 的工具'),
-                        "parameters": tool.get('parameters', {
-                            "type": "object",
-                            "properties": {},
-                            "required": []
-                        })
-                    }
-                })
-            else:
-                logging.getLogger("app").info(f"[WARNING] 跳过重复工具: {tool_name}")
+    # 🔥 Node 扩展的工具（S43 裁决：两引擎统一公告；S366 前缀公告）
+    _append_ext_tool_announcements(tools, tool_names, tk["node_ext_mcp_tools"])
 
     get_llm_tool_fuction = await tk["get_llm_tool"](settings)
     if get_llm_tool_fuction:

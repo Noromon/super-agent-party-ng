@@ -20,6 +20,8 @@
     "enableOmniTTS": false,
     "omniVoice": "Cherry",
     "mcpCallTimeout": 180,
+    "extMcpAutoRegister": false,
+    "extensionMcpHeadless": {},
     "extra_params":[],
     "agentRobustness": {
         "reanchorEveryToolRounds": 6,

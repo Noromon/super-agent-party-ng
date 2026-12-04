@@ -642,6 +642,10 @@ Object.assign(vue_data, {
 
     botDetailConvId: '',
 
+    extHeadless: {},
+
+    extMcpGlobal: false,
+
     discordBotConfig: {
       auto_connect: false,
       token: '',
