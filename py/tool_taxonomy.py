@@ -42,6 +42,11 @@ _CATEGORIES: Dict[str, tuple] = {
         "take_snapshot", "click", "fill", "evaluate_script", "take_screenshot",
         "hover", "press_key", "wait_for", "fill_form", "drag", "handle_dialog",
         "get_image_content",
+        # S369：网页阅读族（S255/S269 注册；日记低权限白名单扩容同批入类，
+        # 免归 other=有索引无指引）
+        "web_render", "scroll_and_find", "collect_list", "network_watch",
+        "check_redirect", "clean_dom", "remove_element", "stop_loading",
+        "escape_back", "approve_navigation",
     }),
     "info_query": ("live-world info", {
         "time", "get_weather", "get_weather_by_city", "get_location_coordinates",

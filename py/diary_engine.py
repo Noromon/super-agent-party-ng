@@ -28,10 +28,13 @@ def has_live_streams() -> bool:
 # 日记智能体「允许」使用的低权限只读工具（白名单）。
 # 相比黑名单，白名单更安全也更易维护：新增任何高权限工具都不会被日记系统误用，
 # 这里只放联网搜索、知识库、时间天气维基百科 / arxiv 等纯查询类工具。
+# S369：补 Bing_search（searchEngine 默认值曾被名单漏掉→webSearch 被拦）等
+# 搜索引擎与 S255/S269 网页阅读族；与前端 DIARY_TOOL_OPTIONS 有漂移钉。
 DIARY_ALLOWED_TOOLS = [
     # 联网搜索 / 抓取
     "DDGsearch", "searxng", "bochaai_search", "Tavily_search", "Google_search",
-    "Brave_search", "Exa_search", "Serper_search", "jina_crawler",
+    "Brave_search", "Exa_search", "Serper_search", "Bing_search", "youcom_search",
+    "browser_lookup", "jina_crawler",
     "Crawl4Ai_search", "firecrawl_search", "simple_fetch", "markdown_new",
     # 时间 / 天气 / 百科 / 论文
     "time", "get_weather", "get_location_coordinates", "get_weather_by_city",
@@ -46,6 +49,11 @@ DIARY_ALLOWED_TOOLS = [
     "navigate_page", "take_snapshot", "click", "fill", "evaluate_script",
     "take_screenshot", "hover", "press_key", "wait_for", "fill_form",
     "drag", "handle_dialog",
+    # S369：网页阅读族（S255/S269 注册过的只读工具，联网查资料的读页链路）
+    "web_render", "get_page_markdown", "scroll_and_find", "collect_list",
+    "network_watch", "check_redirect", "clean_dom", "remove_element",
+    "stop_loading", "escape_back", "reset_page_state",
+    "browser_policy_report", "approve_navigation",
 ]
 
 ACTION_DEFAULT_PROMPTS = {

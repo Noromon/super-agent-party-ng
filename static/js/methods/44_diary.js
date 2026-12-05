@@ -1,4 +1,27 @@
 // A5 日记系统：自上游 vue_methods.js(20458-20671) 移植（S65）。
+
+// S369：低权限白名单候选项（与 Python DIARY_ALLOWED_TOOLS 同源，漂移测试钉住）。
+// custom 模式选择器候选 + 切入 custom 时名单为空的合理默认预填。
+const DIARY_TOOL_OPTIONS = [
+  "DDGsearch", "searxng", "bochaai_search", "Tavily_search", "Google_search",
+  "Brave_search", "Exa_search", "Serper_search", "Bing_search", "youcom_search",
+  "browser_lookup", "jina_crawler",
+  "Crawl4Ai_search", "firecrawl_search", "simple_fetch", "markdown_new",
+  "time", "get_weather", "get_location_coordinates", "get_weather_by_city",
+  "get_wikipedia_summary_and_sections", "get_wikipedia_section_content",
+  "search_arxiv_papers",
+  "query_knowledge_base",
+  "query_diary", "list_diary_books",
+  "list_pages", "new_page", "close_page", "select_page",
+  "navigate_page", "take_snapshot", "click", "fill", "evaluate_script",
+  "take_screenshot", "hover", "press_key", "wait_for", "fill_form",
+  "drag", "handle_dialog",
+  "web_render", "get_page_markdown", "scroll_and_find", "collect_list",
+  "network_watch", "check_redirect", "clean_dom", "remove_element",
+  "stop_loading", "escape_back", "reset_page_state",
+  "browser_policy_report", "approve_navigation"
+];
+
 Object.assign(vue_methods, {
     handleDiaryTabChange(tabName) {
       if (tabName === 'data') {
@@ -335,7 +358,16 @@ Object.assign(vue_methods, {
       const a = this.diarySettings.actions[key] || (this.diarySettings.actions[key] = {});
       a.tools_mode = mode;
       if (mode !== 'custom') a.tools_list = [];
+      else if (!Array.isArray(a.tools_list) || !a.tools_list.length) {
+        // S369：切入 custom 且名单为空=预填合理默认（低权限白名单同源）
+        a.tools_list = DIARY_TOOL_OPTIONS.slice();
+      }
       this.autoSaveSettings();
+    },
+
+    // S369：custom 工具名单选择器的候选项（模板 v-for 数据源）
+    diaryToolOptionsList() {
+      return DIARY_TOOL_OPTIONS;
     },
 
     onDiaryActionToolsList(key, list) {

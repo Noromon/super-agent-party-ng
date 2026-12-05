@@ -2998,7 +2998,10 @@
                                          @change="(v) => onDiaryActionToolsList(key, v)"
                                          multiple filterable allow-create default-first-option
                                          size="small" style="flex: 1; min-width: 160px;"
-                                         :placeholder="t('diaryToolsCustomHint') || '输入工具名回车添加'"></el-select>
+                                         :placeholder="t('diaryToolsCustomHint') || '输入工具名回车添加'">
+                                <!-- S369：候选项=低权限白名单同源清单（allow-create 仍可手敲） -->
+                                <el-option v-for="t in diaryToolOptionsList()" :key="t" :label="t" :value="t"></el-option>
+                              </el-select>
                             </div>
                           </div>
                         </div>
