@@ -22,6 +22,7 @@
     "mcpCallTimeout": 180,
     "extMcpAutoRegister": false,
     "extensionMcpHeadless": {},
+    "toolCallLogFull": false,
     "extra_params":[],
     "agentRobustness": {
         "reanchorEveryToolRounds": 6,

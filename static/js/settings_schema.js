@@ -154,6 +154,7 @@
     enableOmniTTS: false,
     omniVoice: 'Cherry',
     mcpCallTimeout: 180,
+    toolCallLogFull: false,  // S368：工具调用日志全量打印（关=参数截 200 字符）
     extra_params: function () { return []; }
   };
 

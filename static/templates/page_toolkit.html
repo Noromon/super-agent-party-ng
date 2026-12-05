@@ -3110,6 +3110,13 @@
                       </el-button>
                     </div>
                   </div>
+                  <div class="plugin-header">
+                    <h3>{{ t('toolCallLogTitle') }}</h3>
+                    <div style="flex:1;display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 16px;">
+                      <span :title="t('toolCallLogFullHint')">{{ t('toolCallLogFull') }}</span>
+                      <el-switch size="small" v-model="settings.toolCallLogFull" @change="autoSaveSettings"></el-switch>
+                    </div>
+                  </div>
                   <!-- 磁贴网格 -->
                   <div class="provider-grid">
                     <div class="provider-card knowledge-card" v-for="(server, name) in mcpServers" :key="name">

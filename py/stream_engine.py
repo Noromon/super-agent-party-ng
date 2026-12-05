@@ -45,6 +45,7 @@ from py.stream_prep import (GATE_MAX, _approval_pending_event_chunk,
                             parse_tool_arguments, sanitize_tool_chains_logged,
                             truncate_tool_result)
 from py.stream_relay import _st_cancelled
+from py.stream_gen_helpers import toolcall_log_preview                  # S368
 from py.stream_relay import tool_exec_exempt as _tool_exec_exempt
 from py.token_guard import neutralize as _neutralize
 from py.tool_call_guard import neutralize_leaked_blocks as _tcg_neutralize
@@ -747,7 +748,7 @@ async def _stream_tool_round(_st, request, settings, user_prompt, full_content, 
     for _ti, _tc in enumerate(tool_calls):
         tool_call_id = assistant_tool_calls[_ti]["id"]
         response_content = _tc.function
-        logging.getLogger("app").debug("[ToolCall] #%d %s", _ti, str(response_content)[:2000])  # S345：无归因帧刷屏降 debug
+        logging.getLogger("app").info("[ToolCall] #%d %s args=%s", _ti, response_content.name, toolcall_log_preview(response_content.arguments, settings.get("toolCallLogFull")))  # S368：S345 降 debug 刷屏之修复=归因紧凑版；toolCallLogFull 开=全量（热生效下一轮）
         args_dict, arg_err = parse_tool_arguments(response_content.arguments)
         if arg_err is not None:
             err_text = arg_error_text(arg_err)

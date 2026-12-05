@@ -91,6 +91,16 @@ def apply_role_sampling(extra, eff_role):
             eb.update(ext)
 
 
+def toolcall_log_preview(arguments, full) -> str:
+    """S368：后端工具调用日志的参数段——full=完整打印；否则截 200 字符防刷屏。
+
+    stream_engine/complete_engine 的 [ToolCall] 行共用（settings.toolCallLogFull
+    驱动；工具页开关热生效于下一轮）。None→""。
+    """
+    s = arguments or ""
+    return s if full else s[:200]
+
+
 def error_frame(e) -> str:
     """结构化错误 SSE 帧（统一标题；S207 自动重试标注）。"""
     from py.llm_recovery import retry_suffix

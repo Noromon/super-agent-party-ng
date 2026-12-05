@@ -41,7 +41,7 @@ from py.stream_prep import (_bound_tool_output, _cm_context_enabled,
                             get_role, parse_tool_arguments,
                             truncate_tool_result)
 from py.stream_relay import _current_stream_entry
-from py.stream_gen_helpers import apply_role_sampling, apply_sampling_params
+from py.stream_gen_helpers import apply_role_sampling, apply_sampling_params, toolcall_log_preview
 from py.token_guard import apply_eos_guard, neutralize as _neutralize, neutralize_deep
 from py.tool_dispatch import _is_approval_result, pending_approval_at_tail
 from py.tool_assembly import build_llm_tools
@@ -514,7 +514,9 @@ async def _ns_tool_round(request, reasoner_messages, settings, user_prompt, resp
             break
         tool_call_id = ns_tool_calls_meta[_ti]["id"]
         response_content = _tc.function
-        logging.getLogger("app").info(response_content.name)
+        # S368：与 stream 链同格式 [ToolCall] #N name args=…（toolCallLogFull=全量）
+        logging.getLogger("app").info("[ToolCall] #%d %s args=%s", _ti, response_content.name,
+                                      toolcall_log_preview(response_content.arguments, settings.get("toolCallLogFull")))
         args_dict, arg_err = parse_tool_arguments(_tc.function.arguments)
         if arg_err is not None:
             err_text = arg_error_text(arg_err)
