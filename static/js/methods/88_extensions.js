@@ -224,6 +224,7 @@ Object.assign(vue_methods, {
     },
 
     async toggleExtMcpGlobal(val) {
+      this.extHeadlessBusy = true;  // S367：ensure 期间 loading 反馈（node 拉起可达秒级）
       try {
         const r = await fetch('/api/extensions/mcp-headless/global', {
           method: 'PUT',
@@ -243,10 +244,13 @@ Object.assign(vue_methods, {
       } catch (e) {
         showNotification(String(e.message || e), 'error');
         this.loadExtHeadless();
+      } finally {
+        this.extHeadlessBusy = false;
       }
     },
 
     async toggleExtHeadless(ext, val) {
+      this.extHeadlessBusy = true;  // S367：ensure 期间 loading 反馈
       try {
         const r = await fetch(`/api/extensions/${encodeURIComponent(ext.id)}/mcp-headless`, {
           method: 'PUT',
@@ -264,6 +268,8 @@ Object.assign(vue_methods, {
       } catch (e) {
         showNotification(String(e.message || e), 'error');
         this.loadExtHeadless();  // 失败回读真实状态
+      } finally {
+        this.extHeadlessBusy = false;
       }
     },
 

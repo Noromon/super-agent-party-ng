@@ -51,3 +51,38 @@ def test_screenshot_pipeline_off_main_thread():
 
 def test_stamp_s235():
     assert "build=S" in _read("static", "js", "renderer.js")  # S327: prefix pin, version moves on
+
+
+# ==================== S367：探针管线复活（全灭期的对账仪器） ====================
+
+def test_s367_probe_alive_checkpoints():
+    s = MAIN
+    assert "main-probe-attached" in s
+    assert "main-probe-listeners-on" in s
+    assert "main-probe-sampler-on" in s
+    assert "function attachFreezeProbeBody" in s
+    assert "main-probe-body-THREW" in s
+
+
+def test_s367_console_message_three_forms():
+    s = MAIN
+    assert "typeof levelOrDetails === 'string'" in s
+    assert "event.message" in s
+
+
+def test_s367_proc_heat_fallback_and_beat():
+    s = MAIN
+    assert "ProcHeatBeat" in s
+    assert "_getMetrics" in s
+    assert "await app.getAppMetrics()" in s
+
+
+def test_s367_kill_body_cap():
+    assert "innerHTML)||'').slice(0,400000)" in WV
+
+
+def test_s367_headless_busy_feedback():
+    js = _read("static", "js", "methods", "88_extensions.js")
+    assert "extHeadlessBusy" in js and js.count("extHeadlessBusy = false") >= 2
+    tpl = _read("static", "templates", "page_api-group.html")
+    assert "extHeadlessBusy" in tpl

@@ -1444,6 +1444,7 @@
   "extAgentAccess",
   "extButtonVisible",
   "extHeadless",
+  "extHeadlessBusy",
   "extMcpGlobal",
   "extMouseTimer",
   "extensions",

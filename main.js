@@ -462,6 +462,17 @@ function attachFreezeProbe(win) {
   // S104: 幂等——历史上两条建窗路径都会 attach，导致每个证据行双份回显
   if (win.__freezeProbeOn) return
   win.__freezeProbeOn = true
+  // S367: 活性自证——某点起探针线全灭（Electron 39 回归嫌疑），
+  // 主侧直写三checkpoint + body 异常栈，下次启动即可对账死点。
+  evidenceAppend('[Probe] main-probe-attached ts=' + new Date().toISOString())
+  try {
+    attachFreezeProbeBody(win)
+  } catch (e) {
+    evidenceAppend('[Probe] main-probe-body-THREW ' + ((e && e.stack) || e))
+  }
+}
+
+function attachFreezeProbeBody(win) {
   // S105: 证据落盘——渲染侧白名单行与主进程自身 [FreezeDiag]/[Win*] 行进同一
   // frontend-evidence.log。S104: 主进程诊断行只写开发者终端（不可见即不存在）。
   // S298: evidenceAppend 已上提模块级（此处直接复用）。
@@ -598,9 +609,13 @@ function attachFreezeProbe(win) {
   // S100: 渲染侧证据通道转发——渲染进程 console 原本到不了 SAP 控制台，
   // [LongFrame]/[Starve] 等一直"没看到"其实是通道不可见。仅白名单前缀，无噪音。
   win.webContents.on('console-message', (event, levelOrDetails, maybeMessage) => {
-    const msg = (typeof levelOrDetails === 'object' && levelOrDetails !== null)
-      ? String(levelOrDetails.message || '')
-      : String(maybeMessage || '')
+    // S367 三形态兼容：(event,msgObj)/(event,level,msgStr)/(event,msgStr)/
+    // event 载荷形态——Electron 39 签名回归导致白名单线同窗全灭。
+    let msg = ''
+    if (typeof levelOrDetails === 'object' && levelOrDetails !== null) msg = String(levelOrDetails.message || '')
+    else if (typeof maybeMessage === 'string') msg = maybeMessage
+    else if (typeof levelOrDetails === 'string') msg = levelOrDetails
+    if (!msg && event && typeof event === 'object') msg = String(event.message || '')
     if (/^\[(Probe|LongFrame|Starve|StreamError|FreezeDiag|Perf)\]/.test(msg)) {
       console.log('[JS]', msg)
       evidenceAppend(msg)
@@ -609,13 +624,29 @@ function attachFreezeProbe(win) {
       // S119: 流式常开 Profiler 钩子已拆（见上），stream-active/idle 仅入证据通道
     }
   })
+  evidenceAppend('[Probe] main-probe-listeners-on')
   // S235: 进程热度采样——「整屏定格但主窗口线程空闲」类卡顿（GPU 合成被重页
   // 打满、贴吧图片流式滚动等）现有探针全部盖不到。周期核 CPU，写热进程行进
   // evidence（pid 节流 15s），与 [WvAct] 对账线同文件按时序定罪罪魁进程。
   const _heatLast = new Map()
+  // S367: getAppMetrics 形态回退（opts 形态抛错→无参形态）+ 10min 心跳——
+  // 采样器活着必留痕，死没死不再靠猜。
+  let _metricsForm = null
+  let _heatBeat = 0
+  const _getMetrics = async () => {
+    if (_metricsForm !== 'plain') {
+      try { const m = await app.getAppMetrics({ captureValue: 'cpu' }); _metricsForm = 'opts'; return m } catch (_) {}
+    }
+    const m = await app.getAppMetrics(); _metricsForm = 'plain'; return m
+  }
   setInterval(async () => {
     try {
-      const metrics = await app.getAppMetrics({ captureValue: 'cpu' })
+      const metrics = await _getMetrics()
+      const _nowB = Date.now()
+      if (_nowB - _heatBeat >= 600000) {
+        _heatBeat = _nowB
+        evidenceAppend('[ProcHeatBeat] sampler alive, procs=' + ((metrics && metrics.length) || 0))
+      }
       const pidUrl = new Map()
       try {
         for (const wc of webContents.getAllWebContents()) {
@@ -640,6 +671,7 @@ function attachFreezeProbe(win) {
       }
     } catch (_) {}
   }, 5000).unref?.()
+  evidenceAppend('[Probe] main-probe-sampler-on')
 }
 
 function getAcpxPath() {
