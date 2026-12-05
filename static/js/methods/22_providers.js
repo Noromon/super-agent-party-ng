@@ -559,8 +559,10 @@ Object.assign(vue_methods, {
     },
 
     paramInherited(provider, key) {
-      const v = (this.cardParams(provider))[key];
-      return v === undefined || v === null || v === '';
+      // S370：继承判据=键不存在（非「值空」）——null 是合法卡级覆盖（S364 语义：
+      // null=引擎决定/下拉显式清空）。旧判据把 null 算继承 → reasoning_effort
+      // 取消勾选写 null 后立刻弹回勾选态=死勾选框（手指光标照旧、点击无反应）。
+      return !(key in this.cardParams(provider));
     },
 
     setParamInherit(provider, key, inherit) {
