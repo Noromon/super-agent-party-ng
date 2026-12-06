@@ -717,6 +717,9 @@
       "speak": {
         "enabled": false,
         "attachScreenshot": false,
+        "frameMode": "single",
+        "frameCount": 5,
+        "frameStepSeconds": 1.0,
         "minImportance": 4,
         "cooldownSeconds": 600,
         "dailyLimit": 5,

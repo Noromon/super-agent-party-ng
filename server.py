@@ -1149,6 +1149,7 @@ class ChatRequest(BaseModel):
     user_message_id: Optional[Union[str, int, float]] = None
     peer_id: Optional[str] = None  # S145：bot 频道对端平台 id（xmpp jid 等），身份注入用
     screen_image: Optional[str] = None  # S225：旁观发言附截图（jpeg base64，无 data: 前缀）；仅行为轮附帧经 extra_body 透传，中央注入本次模型调用消息，不入库/落盘
+    screen_images: Optional[List[str]] = None  # S371：旁观发言多帧附帧（连续帧旧→新 jpeg base64，无 data: 前缀）；speak.frameMode=burstBefore/burstAfter 时由 watcher 填入，经 extra_body 透传，CE 侧 _attach_screen_image_for_behavior 多图注入优先于单帧；不入库/落盘
 
 
 

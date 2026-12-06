@@ -163,7 +163,8 @@ class TestWatcherGate:
         src = inspect.getsource(sw.ScreenWatcher._observe_once)
         assert "attachScreenshot" in src
         assert 'settings.get("unifiedModel")' in src
-        assert "_maybe_speak(ev, attach_b64)" in src
+        # S371：签名扩为 (ev, attach_b64, burst_frames, mode)——多帧透传
+        assert "_maybe_speak(ev, attach_b64, burst_frames, _mode)" in src
 
     def test_maybe_speak_assigns_only_when_present(self):
         import py.screen_watcher as sw

@@ -100,14 +100,19 @@ def target_platforms(cfg, registered):
     return [p for p in dict.fromkeys(want) if p in registered]
 
 
-def build_behavior_item(ev):
+def build_behavior_item(ev, multi_frames=False):
     """合成一次性行为事件：S73 默认无工具；空回复（单个空格 strip 后）由
-    平台既有空回复过滤吞掉——模型判断不值得打扰时的静默出口。"""
+    平台既有空回复过滤吞掉——模型判断不值得打扰时的静默出口。
+    S371：multi_frames=True（watcher 将填 screen_images 多帧）时 prompt 追加
+    连续帧说明句，让模型知道图是旧→新时序帧列。"""
     from py.behavior_engine import BehaviorAction, BehaviorItem, BehaviorTrigger
     fact = f"{(ev or {}).get('title') or '画面'} — {(ev or {}).get('summary') or ''}"
+    frames_note = ("随附的图像是最近一段时间的连续屏幕帧（旧→新时序），"
+                   "可据其感知变化过程。" if multi_frames else "")
     prompt = (
         f"【屏幕旁观】你刚在用户屏幕上观察到一个可能值得关注的情况：{fact}"
         f"（活动 {ev.get('activity') or 'other'}，重要度 {ev.get('importance')}）。"
+        + frames_note +
         "如果值得让用户知道，请以自然、贴合你与该用户关系的口吻简短提一句；"
         "如果不值得打断，只回复一个空格（空消息会被自动吞掉，用户不会收到）。"
     )

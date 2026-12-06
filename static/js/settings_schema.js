@@ -129,7 +129,7 @@
         enabled: false, intervalSeconds: 5, retentionHours: 48,
         digestRetentionDays: 30, digestHour: 4,
         warmupEnabled: false, warmupSeconds: 30,
-        speak: { enabled: false, attachScreenshot: false, minImportance: 4, cooldownSeconds: 600, dailyLimit: 5, quietStart: 0, quietEnd: 8, platforms: ['all'] },
+        speak: { enabled: false, attachScreenshot: false, minImportance: 4, cooldownSeconds: 600, dailyLimit: 5, quietStart: 0, quietEnd: 8, platforms: ['all'], frameMode: 'single', frameCount: 5, frameStepSeconds: 1.0 },  // S371 发言多帧（旧→新连续帧）
         observe: {
           mode: 'auto', custom: { model: '', baseUrl: '', apiKey: '' }, activePreset: '', extraParamsJson: '',
           presets: [

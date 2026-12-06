@@ -54,9 +54,14 @@ class BehaviorItem(BaseModel):
     # unifiedModel 均开启且本次事件帧可用时由 watcher 填入；经 tools_override 透传 extra_body，
     # 中央在生成发言时把该帧注入本次模型调用消息（deepcopy，不入 request.messages/记忆/落盘）。
     screen_image: str = ""
+    # S371: 旁观发言多帧附帧——连续帧旧→新（jpeg base64 无 data: 前缀）。
+    # speak.frameMode=burstBefore（决策时爆发）/burstAfter（发言前爆发）时由
+    # watcher 填入；优先于单帧 screen_image；经 tools_override→extra_body→
+    # ChatRequest.screen_images→CE attach 多图注入（deepcopy，不入库/落盘）。
+    screen_images: List[str] = []
 
     def tools_override(self) -> dict:
-        """转成 /v1 请求 extra_body 的字段（工具过滤；S225 附带发言附截图 screen_image）。"""
+        """转成 /v1 请求 extra_body 的字段（工具过滤；S225 附带发言附截图 screen_image；S371 多帧 screen_images）。"""
         mode = (self.tools_mode or "none").lower()
         lst = [t for t in (self.tools_list or []) if t]
         if mode == "whitelist":
@@ -69,6 +74,9 @@ class BehaviorItem(BaseModel):
             out = {"enable_tools": []}
         if (self.screen_image or "").strip():
             out["screen_image"] = self.screen_image
+        _imgs = [b for b in (self.screen_images or []) if (b or "").strip()]
+        if _imgs:
+            out["screen_images"] = _imgs
         return out
 
 class BehaviorSettings(BaseModel):

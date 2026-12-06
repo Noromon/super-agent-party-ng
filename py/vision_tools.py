@@ -558,21 +558,36 @@ async def images_add_in_messages(request_messages: List[Dict], images: List[Dict
     return messages
 
 def _attach_screen_image_for_behavior(msg: List[Dict], request, settings: dict) -> None:
-    """S225：旁观发言附截图。unifiedModel 开启 + 行为轮 + 带 screen_image 时，把观察帧以原生
-    image_url 注入本次发言**生成调用**的消息。msg 为 images_add_in_messages 的 deepcopy，只改它
-    → 主模型原生读图（一手），不触碰 request.messages，故截图不入 mem0(user_prompt)/turn-log
-    (request.messages)/DB/输出消息。仅 unified 生效：非 unified=独立视觉二手，按设计不附图。"""
+    """S225：旁观发言附截图。S371：screen_images 多帧优先（连续帧旧→新，带时序标注
+    文本 part），单帧路径原样。unifiedModel 开启 + 行为轮时把帧注入本次发言**生成调用**
+    的消息。msg 为 images_add_in_messages 的 deepcopy，只改它 → 主模型原生读图（一手），
+    不触碰 request.messages，故帧不入 mem0(user_prompt)/turn-log(request.messages)/DB/输出。
+    仅 unified 生效：非 unified=独立视觉二手，按设计不附图。"""
     if not getattr(request, "behavior_trigger", False):
         return
-    b64 = (getattr(request, "screen_image", "") or "").strip()
-    if not b64 or not (settings or {}).get("unifiedModel"):
+    if not (settings or {}).get("unifiedModel"):
         return
     if not msg:
         return
+    raw = getattr(request, "screen_images", None)
+    imgs = [b.strip() for b in raw if isinstance(b, str) and b.strip()] \
+        if isinstance(raw, (list, tuple)) else []
+    b64 = (getattr(request, "screen_image", "") or "").strip()
+    if not imgs and not b64:
+        return  # 无图零污染（S225 契约：消息原样不动）
     last = msg[-1]
     text = last.get("content")
     if isinstance(text, str):
         last["content"] = [{"type": "text", "text": text}]
-    if isinstance(last.get("content"), list):
+    if not isinstance(last.get("content"), list):
+        return
+    if imgs:
         last["content"].append(
-            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+            {"type": "text",
+             "text": f"（随附最近 {len(imgs)} 帧屏幕连续画面，旧→新时序）："})
+        for b in imgs:
+            last["content"].append(
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b}"}})
+        return
+    last["content"].append(
+        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})

@@ -189,6 +189,50 @@ class ScreenWatcher:
         kws = self.config.get("privacyKeywords")
         return kws if isinstance(kws, list) else list(DEFAULT_PRIVACY_KEYWORDS)
 
+    # ---------------- S371 发言多帧（看视频效果） ----------------
+
+    def _burst_cfg(self):
+        """(mode, count, step) 钳制：mode∈{single,burstBefore,burstAfter}，
+        count∈[2,8]，step∈[0.3,3.0]；非法/缺失= single（零回归默认）。"""
+        sp = self.config.get("speak")
+        sp = sp if isinstance(sp, dict) else {}
+        mode = str(sp.get("frameMode") or "single")
+        if mode not in ("burstBefore", "burstAfter"):
+            mode = "single"
+        try:
+            n = int(sp.get("frameCount", 5))
+        except (TypeError, ValueError):
+            n = 5
+        try:
+            step = float(sp.get("frameStepSeconds", 1.0))
+        except (TypeError, ValueError):
+            step = 1.0
+        return mode, min(8, max(2, n)), min(3.0, max(0.3, step))
+
+    async def _sample_burst(self, first_img=None):
+        """连采 frameCount 帧（间隔 frameStepSeconds，仅截图零 VLM）。
+        first_img=起始帧（burstBefore 用刚过门控的那帧，i=0 直接复用）。
+        返回 (frames, last_img)：frames=旧→新 b64 列表（**相邻 aHash 去重**，
+        静止画面自动退化 1 帧不浪费 token）；last_img=最新一帧 PIL（水印/VLM 用）。
+        总耗时=(count-1)×step。"""
+        _mode, n, step = self._burst_cfg()
+        maxw = self._cfg_int("maxImageWidth", 768)
+        frames, last_img, last_hk = [], None, None
+        img = first_img
+        for i in range(n):
+            if i > 0 or img is None:
+                img = self._grab()
+            last_img = img
+            b64 = encode_jpeg_data_uri(img, maxw).split(",", 1)[1]
+            # 去重键=aHash+RGB 均值（S215 注释：纯色帧 aHash 恒 0，须叠加 rgb）
+            hk = (compute_ahash(img), mean_rgb(img))
+            if last_hk is None or hk != last_hk:
+                frames.append(b64)
+            last_hk = hk
+            if i < n - 1:
+                await asyncio.sleep(step)
+        return frames, last_img
+
     # ---------------- 生命周期（仿 diary_engine） ----------------
 
     async def start(self):
@@ -276,8 +320,16 @@ class ScreenWatcher:
                                  self._cfg_int("changeThreshold", 6),
                                  self._cfg_int("rgbShiftThreshold", 24)):
                 return  # 场景未变：跳过 VLM——成本命门，画面不动零调用
+            # S371 burstBefore：决定发言的时刻先爆发连采——最后一帧（最新）=
+            # VLM 输入与场景水印（事件描述与视频尾帧一致），整套=发言「视频」帧。
+            _mode, _bn, _bs = self._burst_cfg()
+            burst_frames = None
+            vlm_img = shot
+            if _mode == "burstBefore":
+                burst_frames, vlm_img = await self._sample_burst(first_img=shot)
+                h, cur_rgb = compute_ahash(vlm_img), mean_rgb(vlm_img)
             self._last_hash, self._last_rgb = h, cur_rgb
-            data_uri = encode_jpeg_data_uri(shot, self._cfg_int("maxImageWidth", 768))
+            data_uri = encode_jpeg_data_uri(vlm_img, self._cfg_int("maxImageWidth", 768))
             # S225：附截图开关 + unifiedModel 双开时复用本次观察帧（VLM 已编码，零额外编码）取裸
             # base64，否则 None；局部变量随调用结束释放，内存≤1帧、绝不落盘。server 端二次门控兜底。
             _sp = self.config.get("speak")
@@ -291,7 +343,7 @@ class ScreenWatcher:
                   "iso": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                   "title": (title or "")[:120], "took_s": round(now - t0, 1), **parsed}
             await asyncio.to_thread(self._append_event, ev)
-            await self._maybe_speak(ev, attach_b64)
+            await self._maybe_speak(ev, attach_b64, burst_frames, _mode)
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -315,12 +367,15 @@ class ScreenWatcher:
                   encoding="utf-8") as f:
             f.write(json.dumps(ev, ensure_ascii=False) + "\n")
 
-    async def _maybe_speak(self, ev, attach_b64=None):
+    async def _maybe_speak(self, ev, attach_b64=None, burst_frames=None, mode="single"):
         """S218：高重要度事件主动发言——防骚扰闸门为 screen_speak 纯函数；发送
         复用 behavior 平台 handler 契约（空 chat_id=平台展开用户配置的行为目标，
         频道配置体验与行为系统一致）。发言失败绝不影响观察主链路。
         S225：attach_b64 非空（attachScreenshot+unifiedModel 双开且本帧可用）时随发言项附帧，
-        仅注入本次发言生成调用，绝不进输出/记忆/落盘。"""
+        仅注入本次发言生成调用，绝不进输出/记忆/落盘。
+        S371 多帧：burstBefore 用决策时已采的 burst_frames；burstAfter 在决定发言后
+        （should_speak+platforms 双闸通过=不发言零采样）才连采；>1 帧走 screen_images
+        （旧→新），并让 prompt 声明连续帧语义。"""
         cfg = self.config.get("speak")
         if not isinstance(cfg, dict) or not cfg.get("enabled", False):
             return
@@ -338,14 +393,23 @@ class ScreenWatcher:
                 logging.getLogger("app").warning(
                     "[旁观发言] 无可用平台 handler（对应 bot 未启用？）")
                 return
-            item = screen_speak.build_behavior_item(ev)
-            if attach_b64:
+            # S371：burstAfter=发言前爆发（此刻才采，零浪费）
+            frames = burst_frames
+            if mode == "burstAfter" and attach_b64:
+                frames, _last = await self._sample_burst()
+            multi = bool(frames and len(frames) > 1)
+            item = screen_speak.build_behavior_item(ev, multi_frames=multi)
+            if multi:
+                item.screen_images = frames
+            elif attach_b64:
                 item.screen_image = attach_b64
             for p in platforms:
                 asyncio.create_task(global_behavior_engine.handlers[p]("", item))
             screen_speak.record_sent(state, time.time())
             await asyncio.to_thread(screen_speak.save_state, state)
-            logging.getLogger("app").info(f"[旁观发言] 已投递行为通道: {platforms}")
+            logging.getLogger("app").info(
+                f"[旁观发言] 已投递行为通道: {platforms}"
+                + (f"（连续帧 ×{len(frames)}）" if multi else ""))
         except Exception as e:
             logging.getLogger("app").warning(f"[旁观发言] 投递失败: {e}")
 
