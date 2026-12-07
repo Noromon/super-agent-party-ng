@@ -34,6 +34,7 @@ window.lang_zhCN = {
           'edit_file_tool_local': '写入/覆盖文件（本地）',
           'edit_file_patch_tool_local': '精确替换文件（本地）',
           'delete_file_tool_local': '删除文件（入回收站）',
+          'save_message_image': '保存附图到指定路径（写入）',
           'docker_sandbox': 'Docker 沙箱执行',
           'list_processes_tool': '查看进程列表',
           'get_process_logs_tool': '查看进程日志',

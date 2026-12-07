@@ -3109,6 +3109,27 @@ LOCAL_TOOLS_REGISTRY = {
             }
         }
     },
+    # --- S373 附图落盘 ---
+    "save_message_image_local": {
+        "type": "function", "function": {
+            "name": "save_message_image",
+            "description": "Save the source file of an image attached to a message in this conversation to a given path (write-family tool). image reference forms: (1) SHORT REF (preferred) - imgN (number in the conversation image roster), last (most recent attached image), last_user (user's most recent attached image), first; unsure? pass 'list' first to print the roster, then pick by number - zero long-URL copying. (2) attachment URL (server-internal /uploaded_files/... etc). (3) public/LAN URL (needs network access control enabled). (4) local path or bare filename. (5) data-URI. path = destination file (absolute, or workspace-relative); missing extension is auto-completed from the source; parent dirs are created; identical image already saved returns [No-op]. Returns [OK] with the final absolute path.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "image": {
+                        "type": "string",
+                        "description": "Image reference: short ref (imgN/last/last_user/first/list) or full ref (URL/data-URI/filename/local path)"
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Destination file path (absolute, or relative to the workspace cwd); extension auto-completed when missing"
+                    }
+                },
+                "required": ["image", "path"]
+            }
+        }
+    },
     # --- 编辑 ---
     "edit_file_local": {
         "type": "function", "function": {

@@ -33,6 +33,7 @@ PATH_SCOPED_TOOLS = {
     "edit_file_tool_local": ("fs", ["path"]),
     "edit_file_patch_tool_local": ("fs", ["path"]),
     "delete_file_tool_local": ("fs", ["path"]),
+    "save_message_image": ("fs", ["path"]),  # S373：附图落盘（区内免费/区外审批）
     "search_files_tool_local": ("fs", ["path"]),
     # read：任何本地路径审批，URL 免费
     "get_image_content": ("read", ["image_url"]),

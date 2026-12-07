@@ -34,6 +34,7 @@ window.lang_enUS = {
           'edit_file_tool_local': 'Write/overwrite files (local)',
           'edit_file_patch_tool_local': 'Exact patch files (local)',
           'delete_file_tool_local': 'Delete files (to trash)',
+          'save_message_image': 'Save a conversation image to a path (write)',
           'docker_sandbox': 'Docker sandbox execution',
           'list_processes_tool': 'List processes',
           'get_process_logs_tool': 'Read process logs',

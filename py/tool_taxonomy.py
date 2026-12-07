@@ -25,6 +25,7 @@ _CATEGORIES: Dict[str, tuple] = {
     }),
     "file_write": ("file writing", {
         "edit_file_tool", "edit_file_tool_local", "edit_file_wsl", "delete_file_tool_local",
+        "save_message_image",  # S373：附图落盘（写族）
     }),
     "shell_exec": ("shell & process", {
         "shell_tool_local", "shell_tool_wsl", "docker_sandbox", "list_processes_tool",

@@ -1825,6 +1825,8 @@ async def chat_endpoint(request: ChatRequest, fastapi_request: Request):
     from py.approval_store import set_current_im_ctx as _sc
     _sc(getattr(request, "platform", "") or "web",
         getattr(request, "peer_id", "") or getattr(request, "conversation_id", ""))
+    from py.image_saver import bind_conversation_images as _bci
+    _bci(getattr(request, "messages", None))  # S373：会话附图 roster（短引用解析绑定）
     _ceh.note_cap_turn(request)  # S361：turn 延续窗锚点（新任务消息=收回 turn 档）
     await _ceh.note_restart_leftover(request)  # S359：上一进程重启遗留=模型软通知（每 peer 一次性）
     _ceh.note_reap_alert(request)  # S362：本进程流回收=模型交代中断+核对 todo（每事故一次性）

@@ -24,6 +24,8 @@ SENSITIVE_TOOLS = [
     # (globalAllowedTools)，且不再被 PLAN_BLOCKED_TOOLS 连坐（拉起插件与
     # 工作区只读语义无关；门槛=扩展卡片 opt-in 开关本身）。
     "start_extension_node_tool_local",
+    # S373：附图落盘=写族（同 edit_file_tool_local 待遇：审批+plan 硬拦截）
+    "save_message_image",
 ]
 
 # S329：审批"总是允许"落全局层（settings.globalAllowedTools）而非 cwd 项目

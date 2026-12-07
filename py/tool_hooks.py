@@ -184,6 +184,7 @@ def _build_tool_hooks():
         drag,
         handle_dialog, web_render, clean_dom, remove_element, stop_loading, escape_back, reset_page_state, browser_policy_report, get_page_markdown, check_redirect, approve_navigation, scroll_and_find, network_watch, collect_list  # S255/S269: S253 曾漏注册
     )
+    from py.image_saver import save_message_image              # S373：附图落盘（写族）
     from py.random_topic import get_random_topics,get_categories
 
     from py.task_tools import (
@@ -232,6 +233,7 @@ def _build_tool_hooks():
         "secondhand_review_image": review_image,
         "secondhand_describe_images": analyze_images,
         "view_images": view_images,  # S243: 一手视觉直注
+        "save_message_image": save_message_image,  # S373: 附图落盘（写族，短引用 roster）
         "e2b_code": e2b_code,
         "local_run_code": local_run_code,
         "openai_image": openai_image,
