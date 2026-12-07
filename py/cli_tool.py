@@ -2816,6 +2816,27 @@ TOOLS_REGISTRY = {
         }
     },
     # --- 编辑 ---
+    # S373/S374：附图落盘（写族，单 hook 双引擎同声明）
+    "save_message_image": {
+        "type": "function", "function": {
+            "name": "save_message_image",
+            "description": "Save the source file of an image attached to a message in this conversation to a given path (write-family tool). image reference forms: (1) SHORT REF (preferred) - imgN (number in the conversation image roster), last (most recent attached image), last_user (user's most recent attached image), first; unsure? pass 'list' first to print the roster, then pick by number - zero long-URL copying. (2) attachment URL (server-internal /uploaded_files/... etc). (3) public/LAN URL (needs network access control enabled). (4) local path or bare filename. (5) data-URI. path = destination file (absolute, or workspace-relative); missing extension is auto-completed from the source; parent dirs are created; identical image already saved returns [No-op]. Returns [OK] with the final absolute path.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "image": {
+                        "type": "string",
+                        "description": "Image reference: short ref (imgN/last/last_user/first/list) or full ref (URL/data-URI/filename/local path)"
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Destination file path (absolute, or relative to the workspace cwd); extension auto-completed when missing"
+                    }
+                },
+                "required": ["image", "path"]
+            }
+        }
+    },
     "edit_file": {
         "type": "function", "function": {
             "name": "edit_file_tool", 
@@ -3409,7 +3430,7 @@ def get_tools_for_mode(mode: str) -> list:
             TOOLS_REGISTRY["read_skill"]
             ]
     # 编辑
-    edit = [TOOLS_REGISTRY["edit_file"], TOOLS_REGISTRY["edit_file_patch"], TOOLS_REGISTRY["todo_write"]]
+    edit = [TOOLS_REGISTRY["edit_file"], TOOLS_REGISTRY["edit_file_patch"], TOOLS_REGISTRY["todo_write"], TOOLS_REGISTRY["save_message_image"]]  # S374：附图落盘进公告
     # 基础设施 (执行/进程/端口)
     infra = [TOOLS_REGISTRY["bash"], TOOLS_REGISTRY["list_processes"], TOOLS_REGISTRY["get_process_logs"], TOOLS_REGISTRY["kill_process"], TOOLS_REGISTRY["manage_ports"]]
     
@@ -3434,7 +3455,7 @@ def get_local_tools_for_mode(mode: str) -> list:
         LOCAL_TOOLS_REGISTRY["bg_task_list_local"],
         LOCAL_TOOLS_REGISTRY["bg_task_close_local"],
     ]
-    edit = [LOCAL_TOOLS_REGISTRY["edit_file_local"], LOCAL_TOOLS_REGISTRY["edit_file_patch_local"], LOCAL_TOOLS_REGISTRY["delete_file_local"], LOCAL_TOOLS_REGISTRY["todo_write_local"]]
+    edit = [LOCAL_TOOLS_REGISTRY["edit_file_local"], LOCAL_TOOLS_REGISTRY["edit_file_patch_local"], LOCAL_TOOLS_REGISTRY["delete_file_local"], LOCAL_TOOLS_REGISTRY["todo_write_local"], LOCAL_TOOLS_REGISTRY["save_message_image_local"]]  # S374：附图落盘进公告
     infra = [
         LOCAL_TOOLS_REGISTRY["bash_local"], 
         LOCAL_TOOLS_REGISTRY["list_processes"], LOCAL_TOOLS_REGISTRY["get_process_logs"], LOCAL_TOOLS_REGISTRY["kill_process"],
@@ -3465,7 +3486,7 @@ def get_tools_for_permission(permission_mode: str) -> list:
             TOOLS_REGISTRY["search_files"],
             TOOLS_REGISTRY["glob_files"],
             TOOLS_REGISTRY["read_skill"]]
-    edit = [TOOLS_REGISTRY["edit_file"], TOOLS_REGISTRY["edit_file_patch"], TOOLS_REGISTRY["todo_write"]]
+    edit = [TOOLS_REGISTRY["edit_file"], TOOLS_REGISTRY["edit_file_patch"], TOOLS_REGISTRY["todo_write"], TOOLS_REGISTRY["save_message_image"]]  # S374：附图落盘进公告
     infra = [TOOLS_REGISTRY["bash"], TOOLS_REGISTRY["list_processes"], TOOLS_REGISTRY["get_process_logs"],
              TOOLS_REGISTRY["kill_process"], TOOLS_REGISTRY["manage_ports"]]
     if permission_mode == "plan":
@@ -3491,7 +3512,7 @@ def get_local_tools_for_permission(permission_mode: str) -> list:
             LOCAL_TOOLS_REGISTRY["bg_handoff"],
             LOCAL_TOOLS_REGISTRY["bg_task_list_local"],
             LOCAL_TOOLS_REGISTRY["bg_task_close_local"]]
-    edit = [LOCAL_TOOLS_REGISTRY["edit_file_local"], LOCAL_TOOLS_REGISTRY["edit_file_patch_local"], LOCAL_TOOLS_REGISTRY["delete_file_local"], LOCAL_TOOLS_REGISTRY["todo_write_local"]]
+    edit = [LOCAL_TOOLS_REGISTRY["edit_file_local"], LOCAL_TOOLS_REGISTRY["edit_file_patch_local"], LOCAL_TOOLS_REGISTRY["delete_file_local"], LOCAL_TOOLS_REGISTRY["todo_write_local"], LOCAL_TOOLS_REGISTRY["save_message_image_local"]]  # S374：附图落盘进公告
     infra = [LOCAL_TOOLS_REGISTRY["bash_local"],
              LOCAL_TOOLS_REGISTRY["list_processes"], LOCAL_TOOLS_REGISTRY["get_process_logs"],
              LOCAL_TOOLS_REGISTRY["kill_process"], LOCAL_TOOLS_REGISTRY["local_net_tool"]]
@@ -3517,6 +3538,7 @@ WSL_TOOLS_REGISTRY = {
     "edit_file_wsl": LOCAL_TOOLS_REGISTRY["edit_file_local"],
     "edit_file_patch_wsl": LOCAL_TOOLS_REGISTRY["edit_file_patch_local"],
     "todo_write_wsl": LOCAL_TOOLS_REGISTRY["todo_write_local"],
+    "save_message_image_wsl": LOCAL_TOOLS_REGISTRY["save_message_image_local"],  # S374：复用 Local 声明（单 hook）
     # --- 基础设施（WSL 专属 bash + 通用进程管理） ---
     "bash_wsl": {
         "type": "function", "function": {
@@ -3555,7 +3577,7 @@ def get_wsl_tools_for_permission(permission_mode: str) -> list:
             WSL_TOOLS_REGISTRY["search_files_wsl"],
             WSL_TOOLS_REGISTRY["glob_files_wsl"],
             WSL_TOOLS_REGISTRY["read_skill_wsl"]]
-    edit = [WSL_TOOLS_REGISTRY["edit_file_wsl"], WSL_TOOLS_REGISTRY["edit_file_patch_wsl"], WSL_TOOLS_REGISTRY["todo_write_wsl"]]
+    edit = [WSL_TOOLS_REGISTRY["edit_file_wsl"], WSL_TOOLS_REGISTRY["edit_file_patch_wsl"], WSL_TOOLS_REGISTRY["todo_write_wsl"], WSL_TOOLS_REGISTRY["save_message_image_wsl"]]  # S374
     infra = [WSL_TOOLS_REGISTRY["bash_wsl"],
              WSL_TOOLS_REGISTRY["list_processes"], WSL_TOOLS_REGISTRY["get_process_logs"],
              WSL_TOOLS_REGISTRY["kill_process"], WSL_TOOLS_REGISTRY["local_net_tool"]]

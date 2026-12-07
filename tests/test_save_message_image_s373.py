@@ -188,6 +188,44 @@ def _async_ret(val):
     return f
 
 
+class TestAnnouncementMatrix:
+    """S374：三引擎×函数族——写模式全公告，plan 全隐藏。
+    （mode 系函数 cowork 落穿=只读是既有语义，不入矩阵；permission 系 cowork 全量。）"""
+
+    @staticmethod
+    def _names(tools):
+        return {t["function"]["name"] for t in tools}
+
+    def test_local_both_families(self):
+        import py.cli_tool as ct
+        # mode 系既有语义：default=只读，auto-approve/yolo=含 edit
+        for m in ("auto-approve", "yolo"):
+            assert "save_message_image" in self._names(ct.get_local_tools_for_mode(m)), m
+        assert "save_message_image" not in self._names(ct.get_local_tools_for_mode("default"))
+        for p in ("default", "auto-approve", "yolo", "cowork", "workspace-yolo"):
+            assert "save_message_image" in self._names(ct.get_local_tools_for_permission(p)), p
+        assert "save_message_image" not in self._names(ct.get_local_tools_for_permission("plan"))
+        assert "save_message_image" not in self._names(ct.get_local_tools_for_mode("plan"))
+
+    def test_docker_family(self):
+        import py.cli_tool as ct
+        for m in ("auto-approve", "yolo"):
+            assert "save_message_image" in self._names(ct.get_tools_for_mode(m)), m
+        for p in ("default", "auto-approve", "yolo", "cowork"):
+            assert "save_message_image" in self._names(ct.get_tools_for_permission(p)), p
+        assert "save_message_image" not in self._names(ct.get_tools_for_permission("plan"))
+
+    def test_wsl_family(self):
+        import py.cli_tool as ct
+        for m in ("default", "auto-approve", "yolo", "cowork"):
+            assert "save_message_image" in self._names(ct.get_wsl_tools_for_permission(m)), m
+        assert "save_message_image" not in self._names(ct.get_wsl_tools_for_permission("plan"))
+
+    def test_plan_hide_layer_consistency(self):
+        from py.tool_registry import PLAN_BLOCKED_TOOLS
+        assert "save_message_image" in PLAN_BLOCKED_TOOLS
+
+
 class TestWiringPins:
     def test_sensitive_and_plan_blocked(self):
         from py.tool_registry import PLAN_BLOCKED_TOOLS, SENSITIVE_TOOLS

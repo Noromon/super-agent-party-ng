@@ -31,12 +31,12 @@ class TestWslToolsPermission:
 
     def test_auto_approve_no_exec(self):
         tools = get_wsl_tools_for_permission("auto-approve")
-        assert len(tools) == 10
+        assert len(tools) == 11  # S374：+save_message_image（写族入 edit，非 exec）
         assert WSL_TOOLS_REGISTRY["bash_wsl"] not in tools
 
     def test_default_full_has_bash(self):
         tools = get_wsl_tools_for_permission("default")
-        assert len(tools) == 15
+        assert len(tools) == 16  # S374：+save_message_image
         assert WSL_TOOLS_REGISTRY["bash_wsl"] in tools
 
     def test_registry_reuses_local_objects(self):
