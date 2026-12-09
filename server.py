@@ -55,8 +55,7 @@ def _assemble_toolkit():
     from py.mode_change import mode_change_tool
     from py.acpx_tools import acp_agent_tool
     from py.agent_ext_tools import (LIST_EXTENSIONS_TOOL,  # S323：公告位=schema dict
-                                    START_EXTENSION_NODE_TOOL,
-                                    RESTART_EXTENSION_TOOL)  # S375
+                                    START_EXTENSION_NODE_TOOL)
     return {
         "mcp_client_list": app_state.mcp_client_list,
         "mcp_status": app_state.mcp_status,
@@ -105,8 +104,7 @@ def _assemble_toolkit():
         # 公告位值必须是 schema dict；执行层绑 callable 在 _TOOL_HOOKS。契约钉见 test_tool_assembly_parity
         "read_skill_tool_local": LOCAL_TOOLS_REGISTRY["read_skill_local"],
         "list_extensions_tool": LIST_EXTENSIONS_TOOL,               # S323(B)
-        "start_extension_node_tool": START_EXTENSION_NODE_TOOL,     # S323(C)
-        "restart_extension_tool": RESTART_EXTENSION_TOOL,           # S375
+        "start_extension_node_tool": START_EXTENSION_NODE_TOOL,     # S323(C) S376: +force 参数（restart 并入）
     }
 
 from py.tool_loop import (NONE_TEXT, TOOL_EXC_TMPL,

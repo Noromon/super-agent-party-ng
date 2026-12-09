@@ -85,35 +85,43 @@ class TestMainJs:
 
 class TestAgentTool:
     def test_impl(self):
-        assert "async def restart_extension_local" in AET
-        assert "RESTART_EXTENSION_TOOL" in AET
-        assert '"ext_restart"' in AET
+        # S376：restart 退役并入 start(force)——正钉反转
+        assert "async def restart_extension_local" not in AET
+        assert "RESTART_EXTENSION_TOOL" not in AET
+        assert 'start_extension_node_tool_local(ext_id: str = "", force: bool = False)' in AET
+        assert '"ext_restart"' in AET and '"ext_host_load"' in AET
         assert "invalidate_cache()" in AET
         assert "node_mgr.stop" in AET and "node_mgr.start" in AET
 
     def test_wiring(self):
-        assert "RESTART_EXTENSION_TOOL" in SRV
-        assert '"restart_extension_tool"' in SRV
-        assert "restart_extension_tool" in TA
-        assert "restart_extension_local" in TH
-        assert '"restart_extension_local"' in TR
+        assert "START_EXTENSION_NODE_TOOL" in SRV
+        assert "RESTART_EXTENSION_TOOL" not in SRV
+        assert '"restart_extension_tool"' not in SRV
+        assert "restart_extension_tool" not in TA
+        assert "restart_extension_local" not in TH
+        assert '"restart_extension_local"' not in TR
 
 
 class TestSemanticsSets:
     def test_registry_sets(self):
         from py.tool_registry import (GLOBAL_APPROVAL_TOOLS, PLAN_BLOCKED_TOOLS,
                                       SENSITIVE_TOOLS)
-        from py.tool_taxonomy import perm_cap
-        assert "restart_extension_local" in SENSITIVE_TOOLS
-        assert "restart_extension_local" in GLOBAL_APPROVAL_TOOLS
-        assert "restart_extension_local" not in PLAN_BLOCKED_TOOLS  # 与 start 同待遇
-        assert perm_cap("restart_extension_local") == "x"
+        from py.tool_taxonomy import _X_TOOLS, perm_cap
+        # S376：restart 退役，start(force) 独承 SENSITIVE+GLOBAL+x 域
+        assert "start_extension_node_tool_local" in SENSITIVE_TOOLS
+        assert "start_extension_node_tool_local" in GLOBAL_APPROVAL_TOOLS
+        assert "start_extension_node_tool_local" not in PLAN_BLOCKED_TOOLS
+        assert perm_cap("start_extension_node_tool_local") == "x"
+        assert "restart_extension_local" not in SENSITIVE_TOOLS
+        assert "restart_extension_local" not in GLOBAL_APPROVAL_TOOLS
+        assert "restart_extension_local" not in _X_TOOLS
 
 
 class TestI18n:
     def test_keys(self):
         for loc in ("static/js/locales/zh-CN.js", "static/js/locales/en-US.js"):
             s = _read(*loc.split("/"))
-            for k in ("extRestart", "extClose", "extRestarted", "extClosed",
-                      "restart_extension_local"):
+            for k in ("extRestart", "extClose", "extRestarted", "extClosed"):
                 assert "'%s'" % k in s, (loc, k)
+            # S376：permToolDesc 的 restart 孤儿条目已清
+            assert "'restart_extension_local'" not in s, loc

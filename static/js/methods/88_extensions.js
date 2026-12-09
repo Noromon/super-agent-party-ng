@@ -280,6 +280,7 @@ Object.assign(vue_methods, {
         const d = await r.json();
         this.extHeadless = (d && d.headless) || {};
         this.extMcpGlobal = !!(d && d.global);
+        this.__extHostAlive = (d && d.alive) || {};  // S376：僵尸框判定源（非响应式）
       } catch { /* 面板照常渲染=全关显示 */ }
     },
 
@@ -338,7 +339,7 @@ Object.assign(vue_methods, {
         const res = await fetch(`/api/extensions/${encodeURIComponent(ext.id)}/ensure-headless`, { method: 'POST' });
         if (!res.ok) throw new Error(await res.text());
         const d = await res.json();
-        if (d && d.url) this.hostExtensionHeadless(ext.id, d.url);
+        if (d && d.url) this.hostExtensionHeadless(ext.id, d.url, true);  // S376：ensure=必重建（僵尸框自愈）
       } catch (e) {
         showNotification(`无头宿主失败：${String(e.message || e).slice(0, 160)}`, 'error');
       }
@@ -346,19 +347,27 @@ Object.assign(vue_methods, {
 
     async ensureAllHeadless() {
       // 初始化/开关变更自愈：全局开=全部；否则仅单扩展启用的
+      // S376 僵尸框自愈：框在且属主 ws 仍连（alive）=活框跳过；框在属主死或
+      // 无框=ensure 重建（force）。5s 轮询不抖：活框每轮都命中 alive 跳过。
       for (const ext of (this.extensions || [])) {
-        if (this.extMcpGlobal || this.extHeadless[ext.id]) {
-          await this.ensureExtensionHeadless(ext);
-        }
+        if (!(this.extMcpGlobal || this.extHeadless[ext.id])) continue;
+        const frames = this._extHostFrames();
+        const alive = this.__extHostAlive || {};
+        if (frames[ext.id] && alive[ext.id]) continue;
+        await this.ensureExtensionHeadless(ext);
       }
     },
 
-    hostExtensionHeadless(extId, url) {
+    hostExtensionHeadless(extId, url, force) {
       if (!extId || !url) return;
       const frames = this._extHostFrames();
-      if (frames[extId]) return;  // 已宿主
       const opened = (this.openedExtensions || []).some(e => e && e.id === extId);
-      if (opened) return;  // 可见标签页已注册，不双宿主（防双份执行）
+      if (opened) return;  // 可见标签页已注册，不双宿主（防双份执行）——S376：标签在=活证
+      if (frames[extId] && !force) return;  // 已宿主（S376：非 force 才去重）
+      if (frames[extId]) {  // S376 僵尸框：force=先拆旧框再建新框
+        try { frames[extId].remove(); } catch { /* noop */ }
+        delete frames[extId];
+      }
       const f = document.createElement('iframe');
       f.style.cssText = 'position:fixed;left:-10000px;top:0;width:640px;height:480px;border:0;visibility:hidden;';
       f.setAttribute('data-ext-host', extId);

@@ -160,10 +160,9 @@ def _build_tool_hooks():
         bg_handoff_tool_local, bg_task_list_tool_local, bg_task_close_tool_local,
     )
 
-    # S323：扩展可见性/可及性门面（S375：+重启）
+    # S323：扩展可见性/可及性门面（S376：restart 并入 start(force)）
     from py.agent_ext_tools import (
         list_extensions_tool_local,
-        restart_extension_local,
         start_extension_node_tool_local,
     )
 
@@ -313,8 +312,7 @@ def _build_tool_hooks():
         "bg_task_list_tool_local": bg_task_list_tool_local,     # S337 移交清单
         "bg_task_close_tool_local": bg_task_close_tool_local,   # S337 移交注销
         "list_extensions_tool_local": list_extensions_tool_local,        # S323(B) 只读
-        "start_extension_node_tool_local": start_extension_node_tool_local,  # S323(C) SENSITIVE
-        "restart_extension_local": restart_extension_local,              # S375 SENSITIVE
+        "start_extension_node_tool_local": start_extension_node_tool_local,  # S323(C) SENSITIVE；S376: +force
 
         # 任务中心工具（新增）
         "create_subtask": create_subtask,
@@ -551,7 +549,18 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
     if not tool_allowlist.is_allowed(tool_name):
         logging.getLogger("app").warning(
             "[Allowlist] 拒绝表外工具调用: %s", str(tool_name)[:64])
-        return tool_allowlist.DENY_TEXT.format(name=str(tool_name)[:64])
+        _deny = tool_allowlist.DENY_TEXT.format(name=str(tool_name)[:64])
+        # S376：扩展工具形态指路——模型调了未注册的 ext 工具，教它自救
+        try:
+            from py.agent_ext_tools import scan_extensions
+            for _e in scan_extensions():
+                if str(tool_name).startswith(_e["id"] + "_"):
+                    _deny += ("（扩展工具未注册？页面没开就没注册——试 "
+                              "start_extension_node_tool_local；改过代码加 force=true）")
+                    break
+        except Exception:
+            pass
+        return _deny
 
     # ==================== 1. 工具映射表（首次使用时构建一次，M-3 拆分） ====================
     if not _srv()._TOOL_HOOKS:  # S301：单一事实源仍在 server 模块全局（审计字面量/棘轮所在）

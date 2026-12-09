@@ -422,11 +422,22 @@ class McpHeadlessRequest(BaseModel):
 
 @router.get("/mcp-headless/all")
 async def get_mcp_headless_all():
-    """S366：全量无头注册表+全局开关（扩展管理页一次拉取，镜像 agent-access/all）。"""
+    """S366：全量无头注册表+全局开关（扩展管理页一次拉取，镜像 agent-access/all）。
+    S376：+alive——各扩展无头框属主 ws 是否仍连着（SPA 僵尸框判定单一事实源：
+    框在且属主活=跳过；框在属主死/无框=重建）。"""
     s = await load_settings()
     per = s.get("extensionMcpHeadless")
+    alive = {}
+    try:
+        from py import ext_mcp_registry
+        from py.ws_manager import ws_manager
+        for _eid in (per or {}):
+            _w = ext_mcp_registry.get_owner(_eid)
+            alive[_eid] = bool(_w is not None and _w in ws_manager.active_connections)
+    except Exception:
+        pass
     return {"headless": per if isinstance(per, dict) else {},
-            "global": bool(s.get("extMcpAutoRegister"))}
+            "global": bool(s.get("extMcpAutoRegister")), "alive": alive}
 
 
 @router.put("/mcp-headless/global")

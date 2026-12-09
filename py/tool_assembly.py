@@ -60,8 +60,7 @@ def _ensure_ext_visibility_tools(tools, tk):
     _plan_hide_blocked_tools 隐藏，default/auto-approve 审批弹窗，yolo/cowork 直通
     （对齐 delete_file_tool_local 先例，dispatch 兜底同集合）。缺键=老式 toolkit，
     优雅跳过（S210 KeyError→500 事故反面教训）。"""
-    for key in ("list_extensions_tool", "start_extension_node_tool",
-                "restart_extension_tool"):  # S375：重启=控制面门面，恒定公告
+    for key in ("list_extensions_tool", "start_extension_node_tool"):  # S323(B/C) 恒定公告
         schema = tk.get(key)
         if isinstance(schema, dict):
             _ensure_tool_once(tools, schema)

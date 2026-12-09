@@ -45,8 +45,7 @@ window.lang_enUS = {
           'kill_process_tool': 'Kill processes',
           'docker_manage_ports_tool': 'Manage Docker ports',
           'local_net_tool': 'Local network requests',
-          'start_extension_node_tool_local': 'Start extension node service',
-        'restart_extension_local': 'Restart extension (service + pages)',  // S375
+          'start_extension_node_tool_local': 'Start/restart extension (service + pages)',  // S376
         },
         'mainModel': 'Main Model',
         'tools': 'Tools',

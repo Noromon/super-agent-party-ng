@@ -45,8 +45,7 @@ window.lang_zhCN = {
           'kill_process_tool': '结束进程',
           'docker_manage_ports_tool': '管理 Docker 端口',
           'local_net_tool': '本地网络请求',
-          'start_extension_node_tool_local': '拉起插件后台服务',
-          'restart_extension_local': '重启插件（服务+页面）',  // S375
+          'start_extension_node_tool_local': '拉起/重启插件（服务+页面）',  // S376：force 并入
         },
         'mainModel': '主模型',
         'tools': '工具',
