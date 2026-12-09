@@ -310,6 +310,9 @@
                         
                           <el-button type="default" circle size="small" @click.stop="openExtension(extension)" :title="t('openExtensionInBrowser')"><i class="fa-solid fa-external-link"></i></el-button>
                           <el-button v-if="isElectron" type="primary" circle size="small" @click.stop="openExtensionInWindow(extension)" style="margin-left: 8px;" :title="t('openExtensionInWindow')"><i class="fa-solid fa-window-restore"></i></el-button>
+                          <!-- S375：重启=换 node 进程+刷全部表面；关闭=停全部表面+停服务 -->
+                          <el-button type="primary" circle size="small" @click.stop="restartExtension(extension)" :title="t('extRestart')"><i class="fa-solid fa-rotate"></i></el-button>
+                          <el-button type="info" circle size="small" @click.stop="closeExtension(extension)" :title="t('extClose')"><i class="fa-solid fa-power-off"></i></el-button>
                           <el-button @click="removeExtension(extension)" type="danger" circle size="small" :title="t('deleteExtension')"><i class="fa-solid fa-trash"></i></el-button>
                       </div>
                     </div>

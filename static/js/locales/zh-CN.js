@@ -16,6 +16,10 @@ window.lang_zhCN = {
         'screenWatchFrameHint': '视频模式：模型发言前看一段最近时间的连续屏幕帧（旧→新），不再是单一静态帧。"决策时连采"覆盖事件成因段（观察事件会延迟数秒）；"发言前连采"覆盖事件余波段（发言延迟数秒）。相邻相同帧自动去重；仅在"随发言附上当前屏幕画面"开启时生效。',
         'screenWatchFrameCount': '连续帧数',
         'screenWatchFrameStep': '帧间隔（秒）',
+        'extRestart': '重启（换服务+刷页面）',
+        'extClose': '关闭（停全部表面）',
+        'extRestarted': '已重启（服务+页面）',
+        'extClosed': '已关闭',
         'chat': '对话',
         'allowAiStartExtension': '允许AI主动拉起该插件',
         'allowAiStartExtensionTip': '拉起仍需审批',
@@ -42,6 +46,7 @@ window.lang_zhCN = {
           'docker_manage_ports_tool': '管理 Docker 端口',
           'local_net_tool': '本地网络请求',
           'start_extension_node_tool_local': '拉起插件后台服务',
+          'restart_extension_local': '重启插件（服务+页面）',  // S375
         },
         'mainModel': '主模型',
         'tools': '工具',

@@ -157,6 +157,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   execCommand: (command) => ipcRenderer.invoke('exec-command', command),
   getPlatform: () => process.platform,
   openExtensionWindow: (url, extension) => ipcRenderer.invoke('open-extension-window', { url, extension }),
+  reloadExtensionWindow: (extId) => ipcRenderer.invoke('reload-extension-window', { ext_id: extId }),   // S375
+  closeExtensionWindow: (extId) => ipcRenderer.invoke('close-extension-window', { ext_id: extId }),     // S375
   openMinimalWindow: () => ipcRenderer.invoke('open-minimal-window'),
   closeMinimalWindow: () => ipcRenderer.invoke('close-minimal-window'),
   getMinimalWindowState: () => ipcRenderer.invoke('get-minimal-window-state'),

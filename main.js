@@ -1539,7 +1539,19 @@ app.whenReady().then(async () => {
 
     // 在 main.js 的 app.whenReady().then(async () => { 中添加以下代码
 
+    // S375：扩展窗注册表——同插件复用一窗（聚焦+loadURL 新版）而非每次新开窗；
+    // reload/close-extension-window 供卡片按钮与 agent restart_extension_local 刷表面。
+    const extensionWindows = new Map();
+
     ipcMain.handle('open-extension-window', async (_, { url, extension }) => {
+      const eid = String((extension && extension.id) || '');
+      const existing = eid ? extensionWindows.get(eid) : null;
+      if (existing && !existing.isDestroyed()) {
+        existing.show();
+        existing.focus();
+        await existing.loadURL(url);   // S375：复用同窗=加载新版本
+        return existing.id;
+      }
       const { width, height } = screen.getPrimaryDisplay().workAreaSize;
       
       // 根据扩展配置决定窗口属性
@@ -1578,7 +1590,13 @@ app.whenReady().then(async () => {
       }
 
       const extensionWindow = new BrowserWindow(windowConfig);
-      
+
+      // S375：登记进注册表（closed 即清）
+      if (eid) {
+        extensionWindows.set(eid, extensionWindow);
+        extensionWindow.on('closed', () => { extensionWindows.delete(eid); });
+      }
+
       // 启用远程模块
       remoteMain.enable(extensionWindow.webContents);
       
@@ -1592,6 +1610,18 @@ app.whenReady().then(async () => {
       }
       
       return extensionWindow.id;
+    });
+
+    // S375：扩展窗重载/关闭（卡片 重启/关闭 按钮 + agent restart_extension_local 刷表面）
+    ipcMain.handle('reload-extension-window', (_, { ext_id }) => {
+      const w = extensionWindows.get(String(ext_id || ''));
+      if (w && !w.isDestroyed()) { w.show(); w.webContents.reload(); return true; }
+      return false;
+    });
+    ipcMain.handle('close-extension-window', (_, { ext_id }) => {
+      const w = extensionWindows.get(String(ext_id || ''));
+      if (w && !w.isDestroyed()) { w.close(); return true; }
+      return false;
     });
 
 

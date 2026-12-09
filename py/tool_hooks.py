@@ -160,9 +160,10 @@ def _build_tool_hooks():
         bg_handoff_tool_local, bg_task_list_tool_local, bg_task_close_tool_local,
     )
 
-    # S323：扩展可见性/可及性门面
+    # S323：扩展可见性/可及性门面（S375：+重启）
     from py.agent_ext_tools import (
         list_extensions_tool_local,
+        restart_extension_local,
         start_extension_node_tool_local,
     )
 
@@ -313,6 +314,7 @@ def _build_tool_hooks():
         "bg_task_close_tool_local": bg_task_close_tool_local,   # S337 移交注销
         "list_extensions_tool_local": list_extensions_tool_local,        # S323(B) 只读
         "start_extension_node_tool_local": start_extension_node_tool_local,  # S323(C) SENSITIVE
+        "restart_extension_local": restart_extension_local,              # S375 SENSITIVE
 
         # 任务中心工具（新增）
         "create_subtask": create_subtask,

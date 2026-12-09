@@ -156,15 +156,74 @@ Object.assign(vue_methods, {
     return `/ext/${ext.id}/index.html`;
   },
 
-    async openExtension(extension) {
-      const url = await this.getExtensionURL(extension);   // ⬅️ 异步拿地址
-      console.log('打开扩展', `${this.partyURL}${url}`);
-      if (isElectron) {
-        window.electronAPI.openExternal(`${this.partyURL}${url}`);
-      } else {
-        window.open(url, '_blank');
+  async openExtension(extension) {
+    const url = await this.getExtensionURL(extension);   // ⬅️ 异步拿地址
+    console.log('打开扩展', `${this.partyURL}${url}`);
+    if (isElectron) {
+      window.electronAPI.openExternal(`${this.partyURL}${url}`);
+    } else {
+      const w = window.open(url, '_blank');
+      if (w) this._extBrowserWins()[extension.id] = w;   // S375：关闭/重启可管
+    }
+  },
+
+  // S375：浏览器窗 handle 登记（非响应式——与 _extHostFrames 同法）
+  _extBrowserWins() {
+    if (!this.__extBrowserWins) this.__extBrowserWins = {};
+    return this.__extBrowserWins;
+  },
+
+  // S375：关闭=停该扩展全部表面（侧栏标签+无头宿主+Electron 窗+浏览器窗+node 服务）
+  async closeExtension(ext) {
+    if (!ext) return;
+    if ((this.openedExtensions || []).some(e => e && e.id === ext.id)) {
+      this.closeExtensionTab(ext.id);
+    }
+    this.unhostExtensionHeadless(ext.id);
+    try {
+      if (window.electronAPI && window.electronAPI.closeExtensionWindow) {
+        await window.electronAPI.closeExtensionWindow(ext.id);
       }
-    },
+    } catch { /* 窗未开=正常 */ }
+    const w = this._extBrowserWins()[ext.id];
+    if (w) {
+      try { w.close(); } catch { /* noop */ }
+      delete this._extBrowserWins()[ext.id];
+    }
+    try { await fetch(`/api/extensions/${ext.id}/stop-node`, { method: 'POST' }); } catch { /* 静态扩展 */ }
+    showNotification(`${ext.name || ext.id} — ${this.t('extClosed')}`, 'success');
+  },
+
+  // S375：重启=刷全部表面（node 服务已由调用方/backend 换进程；MCP 工具随页面加载自动重注册）
+  restartExtensionSurfaces(ext) {
+    if (!ext) return;
+    if ((this.openedExtensions || []).some(e => e && e.id === ext.id)) {
+      // 侧栏标签：关+重开=必重算 URL（getExtensionURL→start-node）+新 iframe=新版
+      this.closeExtensionTab(ext.id);
+      this.switchExtension(ext);
+    }
+    const frames = this._extHostFrames();
+    if (frames[ext.id]) {
+      this.unhostExtensionHeadless(ext.id);
+      if (this.extMcpGlobal || this.extHeadless[ext.id]) this.ensureExtensionHeadless(ext);
+    }
+    try {
+      if (window.electronAPI && window.electronAPI.reloadExtensionWindow) {
+        window.electronAPI.reloadExtensionWindow(ext.id);
+      }
+    } catch { /* 窗未开=正常 */ }
+    const w = this._extBrowserWins()[ext.id];
+    if (w) { try { w.location.reload(); } catch { /* 跨源句柄 */ } }
+  },
+
+  // S375：重启=stop-node+start-node（换进程吃新代码）+刷全部表面
+  async restartExtension(ext) {
+    if (!ext) return;
+    try { await fetch(`/api/extensions/${ext.id}/stop-node`, { method: 'POST' }); } catch { /* 静态 */ }
+    try { await fetch(`/api/extensions/${ext.id}/start-node`, { method: 'POST' }); } catch { /* 静态 */ }
+    this.restartExtensionSurfaces(ext);
+    showNotification(`${ext.name || ext.id} — ${this.t('extRestarted')}`, 'success');
+  },
 
     // 删除扩展
     async removeExtension(ext) {
@@ -190,20 +249,21 @@ Object.assign(vue_methods, {
         if (!r.ok) return;
         const d = await r.json();
         this.extAgentAccess = (d && d.access) || {};
-      } catch { /* 面板照常渲染=全未授权显示 */ }
+      } catch { /* 面板照常渲染=全关显示 */ }
     },
     async toggleAgentAccess(ext, val) {
       try {
         const r = await fetch(`/api/extensions/${ext.id}/agent-access`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: !!val }),
+          body: JSON.stringify({ enabled: !!val })
         });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         this.extAgentAccess[ext.id] = !!val;  // Vue3 无 $set（Proxy 自动追踪新键）
         showNotification(this.t('settingsSaved'), 'success');
       } catch (e) {
         showNotification(String(e.message || e), 'error');
+        this.loadExtAgentAccess();  // 失败回读真实状态
       }
     },
 
@@ -594,10 +654,12 @@ async togglePlugin(plugin) {
         console.log(`Extension window opened with ID: ${windowId}`);
       } catch (error) {
         console.error('Failed to open extension window:', error);
-        window.open(`${this.partyURL}${url}`, '_blank');
+        const w = window.open(`${this.partyURL}${url}`, '_blank');
+        if (w) this._extBrowserWins()[extension.id] = w;   // S375：回落浏览器窗可管
       }
     } else {
-      window.open(`${this.partyURL}${url}`, '_blank');
+      const w = window.open(`${this.partyURL}${url}`, '_blank');
+      if (w) this._extBrowserWins()[extension.id] = w;    // S375
     }
   },
 

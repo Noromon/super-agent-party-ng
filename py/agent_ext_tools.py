@@ -143,7 +143,9 @@ def build_host_context(agent_access=None):
             lines.append("- Self-check: list_extensions_tool_local. To bring up a node "
                          "service: start_extension_node_tool_local (then its HTTP API is "
                          "reachable, but its MCP tools still only enter your index when "
-                         "the panel page is open).")
+                         "the panel page is open). After EDITING extension files: "
+                         "restart_extension_local reloads the service and all open "
+                         "pages so the new code takes effect.")
         return "\n".join(lines)
     except Exception as e:
         logging.getLogger("app").info("[S323] 宿主环境注入跳过: %r", e)
@@ -267,6 +269,54 @@ async def start_extension_node_tool_local(ext_id: str = "") -> str:
             "open the extension page once to register its tools.")
 
 
+async def restart_extension_local(ext_id: str = "") -> str:
+    """[Local] S375：重启扩展——node 服务换新进程 + 广播 ext_restart 让 SPA
+    重载全部表面（侧栏标签/无头宿主/Electron 窗/浏览器窗）。
+
+    场景：改完扩展代码后运行实例仍是旧版。node 扩展=stop+start 新进程；
+    静态扩展=无进程，仅刷表面。MCP 工具随页面加载自动重注册（S366 ws 协议）。
+    SENSITIVE+GLOBAL_APPROVAL（进程级副作用、cwd 无关，plan 不连坐）。"""
+    eid = str(ext_id or "").strip()
+    if not eid or "/" in eid or "\\" in eid or ".." in eid or eid.startswith("."):
+        return ("[Error] ext_id must be a single extension directory name "
+                "(no separators, no dot-prefix). See list_extensions_tool_local.")
+    base = Path(EXT_DIR).resolve()
+    d = base / eid
+    try:
+        d.resolve().relative_to(base)
+    except Exception:
+        return f"[Error] ext_id '{eid}' resolves outside the extensions directory."
+    if not d.is_dir():
+        avail = ", ".join(e["id"] for e in scan_extensions()) or "(none)"
+        return f"[Error] Extension '{eid}' not found. Installed: {avail}"
+    is_node = (d / "index.js").is_file()
+    note = ""
+    if is_node:
+        from py.node_runner import node_mgr
+        try:
+            await node_mgr.stop(eid)
+        except Exception:
+            pass  # 未运行也正常——start 即冷启动
+        try:
+            port = await asyncio.wait_for(node_mgr.start(eid), timeout=_START_TIMEOUT)
+            note = f"node service restarted on port {port}"
+        except asyncio.TimeoutError:
+            note = ("node service still booting (first-time npm install can take "
+                    "minutes) — ready shortly; page surfaces reloaded regardless")
+        except Exception as e:
+            note = f"node restart failed ({str(e)[:160]}) — page surfaces reloaded"
+    try:
+        from py.ws_manager import ws_manager
+        await ws_manager.broadcast({"type": "ext_restart", "data": {"ext_id": eid}})
+    except Exception:
+        logging.getLogger("app").info(f"[S375] {eid} ext_restart 广播失败", exc_info=True)
+    invalidate_cache()  # 运行口变了——30s TTL 缓存别递旧状态
+    return (f"[OK] '{eid}' restarted "
+            f"({'static extension — page surfaces only' if not is_node else note}). "
+            "Open surfaces (sidebar tab / headless host / extension window / browser "
+            "tab) reload with the new code; MCP tools re-register on page load.")
+
+
 LIST_EXTENSIONS_TOOL = {
     "type": "function",
     "function": {
@@ -288,6 +338,27 @@ START_EXTENSION_NODE_TOOL = {
                         "install dependencies). Returns the service port for direct "
                         "HTTP calls. Does NOT register the extension's MCP tools — "
                         "those require the panel page to be open."),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "ext_id": {"type": "string",
+                           "description": "Extension directory name under ext/, e.g. 'sap-tieba-viewer'"},
+            },
+            "required": ["ext_id"],
+        },
+    },
+}
+
+RESTART_EXTENSION_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "restart_extension_local",
+        "description": ("Restart an installed SAP extension: stop+start its Node "
+                        "service (static extensions: pages only) and reload every "
+                        "open surface of it (sidebar tab, headless host, extension "
+                        "window, browser tab) so EDITED CODE takes effect. Use this "
+                        "after modifying extension files. MCP tools re-register "
+                        "when pages reload. Returns the new port or a status note."),
         "parameters": {
             "type": "object",
             "properties": {

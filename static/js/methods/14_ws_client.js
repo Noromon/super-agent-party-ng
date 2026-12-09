@@ -280,6 +280,12 @@ Object.assign(vue_methods, {
         else if (data.type === 'ext_host_unload') {
           this.unhostExtensionHeadless(data.data && data.data.ext_id);
         }
+        // S375：扩展重启——backend 已换 node 服务进程，SPA 刷全部表面（标签/宿主/窗）
+        else if (data.type === 'ext_restart') {
+          const _eid = data.data && data.data.ext_id;
+          const _ext = (this.extensions || []).find(x => x && x.id === _eid);
+          if (_ext) this.restartExtensionSurfaces(_ext);
+        }
       };
 
       // WebSocket 关闭事件

@@ -16,6 +16,10 @@ window.lang_enUS = {
         'screenWatchFrameHint': 'Video mode: the model watches a short run of screen frames (old→new) before speaking instead of a single still frame. "Burst at decision" covers the event lead-in (observation lags by seconds); "burst before speaking" covers the aftermath (speaking lags by seconds). Identical adjacent frames are deduped; effective only with "attach current screen" on.',
         'screenWatchFrameCount': 'Frame count',
         'screenWatchFrameStep': 'Frame step (s)',
+        'extRestart': 'Restart (service + pages)',
+        'extClose': 'Close (all surfaces)',
+        'extRestarted': 'restarted (service + pages)',
+        'extClosed': 'closed',
         'chat': 'Chat',
         'allowAiStartExtension': 'Allow AI to actively start this extension',
         'allowAiStartExtensionTip': 'Starts still need your approval',
@@ -42,6 +46,7 @@ window.lang_enUS = {
           'docker_manage_ports_tool': 'Manage Docker ports',
           'local_net_tool': 'Local network requests',
           'start_extension_node_tool_local': 'Start extension node service',
+        'restart_extension_local': 'Restart extension (service + pages)',  // S375
         },
         'mainModel': 'Main Model',
         'tools': 'Tools',

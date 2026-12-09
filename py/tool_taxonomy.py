@@ -134,6 +134,7 @@ _X_TOOLS = frozenset({
     "kill_process_tool", "docker_manage_ports_tool", "local_net_tool",
     "list_processes_tool", "get_process_logs_tool",
     "start_extension_node_tool_local", "acpx_agent", "update_workspace_settings",
+    "restart_extension_local",  # S375：与 start 同族（进程级 x 域）
 })
 _R_EXTRA = frozenset({
     "get_image_content", "secondhand_describe_image", "secondhand_review_image",
