@@ -604,6 +604,7 @@ Object.assign(vue_data, {
       domain: 'localhost',
       service_url: 'tcp://localhost:5222',
       behaviorTargetJids: [],
+      ephemeral_jids: [],  // S383：无痕白名单（JID；/无痕 指令亦写此处）
       ignore_cert_hosts: [],
       extra_outbound_dirs: [],
       tools_mode: 'inherit',

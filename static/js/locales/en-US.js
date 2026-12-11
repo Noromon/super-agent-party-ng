@@ -1026,6 +1026,8 @@ window.lang_enUS = {
         'browserControl': 'Browser Control',
         'ephemeralOnTip': 'Ephemeral chat on: new chats skip history/memory; artifacts deleted on exit (cloud API side not covered)',
         'ephemeralOffTip': 'Start an ephemeral chat: new chats skip history/memory; files produced are destroyed on exit or chat deletion',
+        'xmppEphemeralJids': 'Ephemeral JID allowlist',
+        'xmppEphemeralJidsHint': 'Chats from listed JIDs skip history/memory; artifacts destroyed on /eph off, /new or app exit. Can also be toggled in-chat via /eph',
         'browserNotice1': '1. Click the link above to install the `browser mcp` browser extension',
         'browserNotice2': '2. Your computer needs to have Node.js installed. You can download and install it from `https://nodejs.org/en/download`',
         'browserNotice3': '3. First, start the browser control on this page, then click connect on the new extension page. If no connections are displayed, disconnect from the new extension page and click connect again.',

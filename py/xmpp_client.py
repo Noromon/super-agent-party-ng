@@ -442,6 +442,10 @@ class XmppClient:
     def _conv_key(chat_jid: str) -> str:
         return f"bot:xmpp:{chat_jid}"
 
+    def _eph_peer(self, chat_jid: str) -> bool:
+        # S383：无痕 JID（设置白名单 ∪ /无痕 会话内开启）；bot 线程 contextvar 不可见，一切显式查
+        return chat_jid in getattr(self, "ephemeral_jids", ())
+
     async def _restore_conv(self, chat_jid: str) -> list:
         try:
             saved = await gs_mod.load_bot_conv(self._conv_key(chat_jid))
@@ -452,7 +456,26 @@ class XmppClient:
             logging.warning("XMPP 会话恢复失败（转纯内存模式）", exc_info=True)
         return []
 
+    async def _set_ephemeral_jid(self, chat_jid: str, on: bool):
+        """S383：/无痕 开关=白名单持久化（只存 JID）+ 本实例热更；关闭即销毁台账。"""
+        if on:
+            self.ephemeral_jids.add(chat_jid)
+        else:
+            self.ephemeral_jids.discard(chat_jid)
+        try:
+            settings = await gs_mod.load_settings()
+            cfg = dict(settings.get("xmppBotConfig") or {})
+            cur = {str(x) for x in (cfg.get("ephemeral_jids") or [])}
+            (cur.add if on else cur.discard)(chat_jid)
+            cfg["ephemeral_jids"] = sorted(cur)
+            settings["xmppBotConfig"] = cfg
+            await gs_mod.save_settings(settings)
+        except Exception:
+            logging.warning("[XMPP] 无痕白名单落盘失败（本进程内仍生效）", exc_info=True)
+
     async def _persist_conv(self, chat_jid: str):
+        if self._eph_peer(chat_jid):  # S383：无痕 JID——会话行/影子记录/mem0 侧一切不落盘
+            return
         try:
             await gs_mod.save_bot_conv(self._conv_key(chat_jid),
                                        self.memoryList.get(chat_jid, []))
@@ -469,6 +492,11 @@ class XmppClient:
     async def _archive_and_reset(self, chat_jid: str) -> bool:
         """S365：/new 语义修正——旧会话先归档（:: 行），再清空内存行。
         返回是否真有内容被归档（空会话/归档失败=退回纯清空）。"""
+        if self._eph_peer(chat_jid):  # S383：无痕 JID 的 /new=产物销毁+纯清空内存（无归档可言）
+            from py import ephemeral as _eph
+            self.memoryList[chat_jid] = []
+            _eph.purge("im:xmpp:" + chat_jid)
+            return False
         archived = None
         try:
             archived = await gs_mod.archive_bot_conv(self._conv_key(chat_jid))
@@ -751,6 +779,23 @@ class XmppClient:
             await self._send_text(frm, reply)
             return
 
+        # S383：无痕会话指令（xmpp 独有，置于快捷指令链之前；批复 /y 等已在上方先行）
+        from py import shortcut_commands as _sc383
+        _eph_cmd = _sc383.parse_ephemeral_command(text)
+        if _eph_cmd:
+            if _eph_cmd == "on":
+                await self._set_ephemeral_jid(frm, True)
+                await self._send_text(frm, _sc383.EPHEMERAL_ON_MSG_ZH)
+            elif _eph_cmd == "off":
+                await self._set_ephemeral_jid(frm, False)
+                from py import ephemeral as _eph_off
+                _eph_off.purge("im:xmpp:" + frm)
+                await self._send_text(frm, _sc383.EPHEMERAL_OFF_MSG_ZH)
+            else:
+                await self._send_text(
+                    frm, _sc383.EPHEMERAL_STATUS_ON_ZH if self._eph_peer(frm)
+                    else _sc383.EPHEMERAL_STATUS_OFF_ZH)
+            return
         if self.quickRestart and text in {"/restart", "/重启", "/new"}:
             # S365：先归档再清空（M5 归档功能当时漏接聊天 /new）
             from py import shortcut_commands
@@ -882,6 +927,12 @@ class XmppClient:
         self.asyncToolsID.setdefault(chat_jid, [])
         self.fileLinks.setdefault(chat_jid, [])
         extra_content = await self._inline_remote_images(extra_content)
+        if self._eph_peer(chat_jid):  # S383：无痕轮收图落盘件登记台账（purge/退出/启动补删兜底）
+            from py import ephemeral as _eph_ledger
+            for _p in (extra_content if isinstance(extra_content, list) else []):
+                if isinstance(_p, dict) and _p.get("_saved"):
+                    _eph_ledger.track_for("im:xmpp:" + chat_jid,
+                                          os.path.join(UPLOAD_FILES_DIR, _p["_saved"]))
         if extra_content:
             store_msg = self._redact_media_for_store(extra_content)
             send_content = [{k: v for k, v in p.items() if k != "_saved"}
@@ -904,7 +955,7 @@ class XmppClient:
         try:
             from py.task_anchor import last_genuine_user_text, remember_anchor
             _at = last_genuine_user_text([user_msg])
-            if _at:
+            if _at and not self._eph_peer(chat_jid):  # S383：无痕轮锚点不落盘
                 await remember_anchor(f"im:xmpp:{chat_jid}", _at)
         except Exception as _ane:
             logging.debug("XMPP 锚点登记失败（忽略）: %r", _ane)
@@ -1001,6 +1052,8 @@ class XmppClient:
                 "is_app_bot": True,
                 "platform": "xmpp",
                 "peer_id": chat_jid,  # S145：对端身份注入
+                "ephemeral": self._eph_peer(chat_jid),  # S383：无痕轮——arm 置 is_quarantined+台账 contextvar
+                "conversation_id": f"im:xmpp:{chat_jid}",  # S383：与 req_key 同键（台账/审批认领不踩 anon）
                 **self._tools_override(),
             },
         )
@@ -1565,6 +1618,8 @@ class XmppClient:
                 model=self.XmppAgent, messages=messages, stream=False,
                 extra_body={"is_app_bot": True, "platform": "xmpp",
                             "behavior_trigger": True,
+                            "ephemeral": self._eph_peer(chat_jid),  # S383：无痕 JID 行为轮同闸
+                            "conversation_id": f"im:xmpp:{chat_jid}",
                             **self._tools_override(),
                             **behavior_item.tools_override()})
             reply = (resp.choices[0].message.content or "").strip()

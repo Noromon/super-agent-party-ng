@@ -43,7 +43,8 @@ def _mk_fake(sents, calls):
         _inline_remote_images=lambda ec: asyncio.sleep(0, ec),
         _agent_stream_to_peer=fake_stream, _send_text=fake_send,
         _persist_conv=_noop_async, _clear_inflight=_noop_async,
-        _send_local_images=_noop_async)
+        _send_local_images=_noop_async,
+        _eph_peer=lambda jid: False)  # S383：无痕判定桩（本测全部普通 JID）
 
 
 async def _mk_pending(jid, kind):

@@ -67,8 +67,15 @@ def filter_rows(convs) -> list:
 def track(path) -> None:
     """工具写盘点标记：无痕轮把刚落盘文件登记台账+journal；非无痕零开销。"""
     cid = _EPHEMERAL.get()
-    if not cid or not path:
+    if cid:
+        track_for(cid, path)
+
+
+def track_for(conv_id, path) -> None:
+    """S383：IM bot 线程无 contextvar——按会话键显式登记（同一台账+journal）。"""
+    if not conv_id or not path:
         return
+    cid = str(conv_id)
     try:
         p = os.path.abspath(str(path))
     except (TypeError, ValueError):

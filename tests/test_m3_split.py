@@ -114,7 +114,7 @@ FILE_LINE_BUDGETS = {
     "py/complete_engine.py": 1010,
     "py/prompt_builders.py": 1062,  # S363: +digest paused 图标/计数/尾行与指令句（1054→1062）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
-    "py/stream_response.py": 610,  # S362: +entry last_activity/tool_exec 字段×2（S360b 后现值）
+    "py/stream_response.py": 611,  # S383: +inflight 无痕豁免条件 1 行（610→611）
     "py/vision_tools.py": 600,
     # S330：one-shot grant 规则 C3 +6
     "py/tool_hooks.py": 650,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权

@@ -257,7 +257,8 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
                 if _b_evt:
                     yield f"data: {json.dumps(_b_evt, ensure_ascii=False)}\n\n"
                 if (request.is_app_bot and request.platform and request.peer_id
-                        and _tool_loop_count % 5 == 0):  # S191：IM 轮内检查点（回合闭合由客户端清除）
+                        and _tool_loop_count % 5 == 0
+                        and not request.is_quarantined):  # S191：IM 轮内检查点（S382 无痕轮豁免）
                     try:
                         from py.get_setting import save_bot_conv
                         await save_bot_conv(

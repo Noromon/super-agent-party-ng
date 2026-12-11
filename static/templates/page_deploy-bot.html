@@ -1296,6 +1296,12 @@
                                   <el-option v-for="(v, k) in toolsSettings" :key="k" :label="k" :value="k" />
                                 </el-select>
                               </el-form-item>
+                              <el-form-item :label="t('xmppEphemeralJids')">
+                                <el-select :persistent="false" v-model="xmppBotConfig.ephemeral_jids" multiple allow-create filterable
+                                  default-first-option :reserve-keyword="false" :placeholder="t('xmppEphemeralJidsHint')"
+                                  class="full-width-input" @change="autoSaveSettings" />
+                                <div class="form-item-hint">{{ t('xmppEphemeralJidsHint') }}</div>
+                              </el-form-item>
                               <el-form-item :label="t('xmppProgressMode')">
                                 <el-radio-group v-model="xmppBotConfig.progress_mode" @change="autoSaveSettings">
                                   <el-radio-button value="off">{{ t('xmppProgressOff') }}</el-radio-button>

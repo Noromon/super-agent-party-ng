@@ -214,6 +214,8 @@ async def resolve_and_resume(platform: str, peer_id: str, decision: str,
         # S361: 时效授权登记锚（IM 消息任务不经 chat wrapper）
         approval_store.set_current_im_ctx(record.get("platform") or "",
                                           record.get("peer_id") or "")
+        from py import ephemeral as _eph_arm  # S383：无痕会话的批复工具落盘登记台账
+        _eph_arm.arm_conv("im:%s:%s" % (record.get("platform") or "", record.get("peer_id") or ""))
         try:
             res = await _EXECUTOR(tool, record.get("tool_params") or {}, decision, None)
         except Exception as e:
@@ -260,6 +262,8 @@ async def resolve_by_id_web(aid: str, decision: str, note: str = "") -> Tuple[bo
         # S361: 同 resolve_and_resume——登记锚（面板批复任务无 chat 上下文）
         approval_store.set_current_im_ctx(record.get("platform") or "",
                                           record.get("peer_id") or "")
+        from py import ephemeral as _eph_arm  # S383：同 resolve_and_resume（无痕批复工具台账）
+        _eph_arm.arm_conv("im:%s:%s" % (record.get("platform") or "", record.get("peer_id") or ""))
         try:
             res = await _EXECUTOR(tool, record.get("tool_params") or {}, decision, None)
         except Exception as e:

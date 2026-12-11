@@ -32,6 +32,7 @@ class XmppBotConfig(BaseModel):
     image_max_mb: int = 20
     behaviorSettings: Optional[BehaviorSettings] = None
     behaviorTargetJids: List[str] = Field(default_factory=list)
+    ephemeral_jids: List[str] = Field(default_factory=list)  # S383：无痕白名单（会话不落库/记忆，产物退出即删）
 
 
 class XmppBotManager(BaseBotManager):
@@ -71,6 +72,7 @@ class XmppBotManager(BaseBotManager):
                                         else "reject")
         client.image_max_mb = max(1, min(1024, int(config.image_max_mb or 20)))
         client.behaviorTargetJids = list(config.behaviorTargetJids or [])
+        client.ephemeral_jids = set(config.ephemeral_jids or [])  # S383：/无痕 亦持久化于此（设置为单一事实源）
         return client
 
     def on_stop_requested(self):
@@ -85,6 +87,7 @@ class XmppBotManager(BaseBotManager):
         client.wakeWord = config.wakeWord
         client.reasoningVisible = config.reasoningVisible  # S142：流式读 client 属性，热更必须同步
         client.progress_mode = config.progress_mode  # S152：同上
+        client.ephemeral_jids = set(config.ephemeral_jids or [])  # S383：白名单热更
         client.config = config
 
     def get_status(self):

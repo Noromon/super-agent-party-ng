@@ -300,6 +300,17 @@ COMMAND_SPECS = [
         "desc_zh": "以 @ 开头引用工作区文件（需开启命令行控制并配置工作区）。",
         "desc_en": "Start with @ to reference a workspace file (requires CLI control + workspace).",
     },
+    {
+        "id": "ephemeral",
+        "syntax": "/无痕 [off|状态]",
+        "aliases": ["/incognito", "/eph"],
+        "scope": "im",
+        "kind": "control",
+        "requiresCli": False,
+        "label_zh": "无痕会话（XMPP）", "label_en": "Ephemeral chat (XMPP)",
+        "desc_zh": "XMPP 专用：/无痕 开启、/无痕 off 关闭、/无痕 状态 查询；开启后本 JID 会话不落库/记忆，产物在关闭或退出时销毁。",
+        "desc_en": "XMPP only: /eph on, /eph off, /eph status. Skips history/memory; artifacts destroyed on off or exit.",
+    },
 ]
 
 # ==================== IM 控制指令别名表 ====================
@@ -316,6 +327,10 @@ _TODO_ALIASES = {"/todo", "/待办"}  # S338
 _WAKE_ALIASES = {"/wake", "/唤醒"}  # S337
 _BGSTOP_ALIASES = {"/bgstop", "/后台停止"}  # S337
 _CTX_ALIASES = {"/ctx", "/上下文"}  # S347
+# S383：XMPP 无痕会话指令（xmpp 侧专用解析器，不占 parse_im_action 共享面）
+_EPHEMERAL_ALIASES = {"/无痕", "/incognito", "/eph"}
+_EPHEMERAL_OFF = {"off", "关", "关闭", "退出"}
+_EPHEMERAL_STATUS = {"状态", "status", "state"}
 
 # 平台 -> 设置中的机器人配置键（用于主动消息列表 behaviorTargetChatIds 的读写）
 # 注意：仅包含支持主动消息推送的平台；QQ 无主动消息能力，故不在其中。
@@ -352,6 +367,32 @@ RESET_MSG_EN = "Conversation history has been reset."
 # S365：xmpp 有持久化，/new 语义=先归档再清空（补 M5 接线遗漏）
 RESET_ARCHIVED_MSG_ZH = "旧会话已归档，开始新话题吧。"
 RESET_ARCHIVED_MSG_EN = "Previous conversation archived; starting a new one."
+
+# S383：无痕会话回执文案
+EPHEMERAL_ON_MSG_ZH = ("无痕模式已开启：本 JID 起会话不落库/影子记录/记忆/锚点，"
+                       "期间产生的文件在 /无痕 off、/new 或退出程序时销毁（云端 API 侧不受本地控制）。")
+EPHEMERAL_OFF_MSG_ZH = "无痕模式已关闭：无痕期间产生的文件已销毁，恢复正常持久化。"
+EPHEMERAL_STATUS_ON_ZH = "当前 JID：无痕=开启（会话不落库，产物退出即删）。"
+EPHEMERAL_STATUS_OFF_ZH = "当前 JID：无痕=关闭（/无痕 开启，/无痕 off 关闭）。"
+
+
+def parse_ephemeral_command(text):
+    """S383：解析 /无痕 [off|状态] → "on"|"off"|"status"|None。
+
+    未知副参数按 status 处理（宁查询不误开关）；xmpp 侧专用。"""
+    if not text:
+        return None
+    s = text.strip().lower()
+    if not s.startswith("/"):
+        return None
+    parts = s.split()
+    if parts[0] not in _EPHEMERAL_ALIASES:
+        return None
+    if len(parts) == 1:
+        return "on"
+    if parts[1] in _EPHEMERAL_OFF:
+        return "off"
+    return "status"
 
 
 def is_shortcuts_enabled(settings) -> bool:
