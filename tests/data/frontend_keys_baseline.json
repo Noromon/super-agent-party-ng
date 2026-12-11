@@ -1042,6 +1042,7 @@
   "setSamplingNumber",
   "setSamplingValue",
   "setSearchEngine",
+  "setTabDevTools",
   "setTabMobile",
   "setToolPerm",
   "setupWorkspaceWatcher",

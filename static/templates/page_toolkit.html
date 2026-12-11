@@ -474,6 +474,13 @@
                           <span class="form-tip" style="font-size: 12px; color: #909399;">{{ t('chromeMCPGuardHint') }}</span>
                         </div>
                       </el-form-item>
+                      <!-- S378：agent 打开网页标签 DevTools（F12）总闸，默认关 -->
+                      <el-form-item v-if="chromeMCPSettings.type=='internal'" :label="t('chromeMCPAgentDevtools')" class="form-item-align" label-position="left">
+                        <div class="d-flex align-items-center gap-2" style="flex-wrap: wrap;">
+                          <el-switch :model-value="chromeMCPSettings.agentDevtools === true" @change="v => { chromeMCPSettings.agentDevtools = v; autoSaveSettings(); }"></el-switch>
+                          <span class="form-tip" style="font-size: 12px; color: #909399;">{{ t('chromeMCPAgentDevtoolsHint') }}</span>
+                        </div>
+                      </el-form-item>
                       <!-- S278：AI 浏览器行为策略——下载/上传框/JS弹窗/离页的系统级事件不再打断 agent -->
                       <el-divider content-position="left" style="margin: 14px 0 8px;"><span style="font-size: 12px; color: #909399;">{{ t('browserPolicyTitle') }}</span></el-divider>
                       <el-form-item :label="t('browserPolicyEnabled')" class="form-item-align" label-position="left">

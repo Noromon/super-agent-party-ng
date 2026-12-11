@@ -1034,6 +1034,8 @@ window.lang_zhCN = {
         'browserNotice4': '选择`内置浏览器`则会控制本软件中的内置浏览器，【浏览器模式】下`内置浏览器`选项不可用',
         'chromeMCPAdblock': '反弹窗/广告清理',
         'chromeMCPAdblockHint': '页面加载时自动隐藏常见弹窗、Cookie 同意条与广告占位（仅 DOM 层，不改网络）。关闭后 agent 仍可用 clean_dom 手动清理。',
+        'chromeMCPAgentDevtools': '允许 agent 打开 DevTools(F12)',
+        'chromeMCPAgentDevtoolsHint': '开启后 agent 可用 devtools_panel 工具为内置浏览器的网页标签打开/关闭开发者面板（Console/网络/元素），便于你人工旁观排查。面板打开期间该标签的受信输入与移动仿真会降级，agent 用完应关闭。仅作用于网页标签，不含本软件界面。',
         'chromeMCPGuard': '重定向护栏',
         'chromeMCPGuardHint': '开启后，agent 浏览时页面自发触发的跳转/重定向会被挂起，需 agent 调用 approve_navigation 同意才放行（agent 主动 navigate 不受限）。关闭为默认，避免卡住正常浏览。',
     'browserPolicyTitle': 'AI 浏览器行为策略',

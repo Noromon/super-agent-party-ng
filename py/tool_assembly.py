@@ -142,6 +142,9 @@ async def build_llm_tools(request, settings, tk):
             tools.extend(chromeMCP_tool)
     if settings['chromeMCPSettings']['enabled'] and settings['chromeMCPSettings']['type'] == 'internal':
         tools.extend(tk["all_cdp_tools"])
+        # S378：DevTools 调试面板工具——独立开关默认关，开启才公告（运行侧 browser_devtools 还有二道闸）
+        if settings['chromeMCPSettings'].get('agentDevtools'):
+            tools.append(tk["devtools_tool"])
     if settings['sqlSettings']['enabled']:
         sql_tool = await tk["sql_client"].get_openai_functions(disable_tools=[])
         if sql_tool:

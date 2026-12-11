@@ -751,6 +751,39 @@ Object.assign(vue_methods, {
         if (p && p.then) p.then(() => {}).catch(() => {});
     },
 
+    // S378：agent devtools_panel 专用——打开/关闭/查询网页标签 guest 的 DevTools 面板。
+    // 设置闸在 python 侧（chromeMCPSettings.agentDevtools 双闸），这里只管执行。
+    // detach 默认：独立窗口，不挤压 guest 布局/截图。DevTools 占用调试器期间主进程
+    // 受信输入/移动仿真自动降级（devtools-busy 回退链），面板关即恢复。
+    setTabDevTools(id, action, mode) {
+        const openedOf = (wv) => { try { return !!wv.isDevToolsOpened(); } catch { return false; } };
+        if (action === 'status' && (id === null || id === undefined)) {
+            const rows = this.browserTabs.map((t) => {
+                const wv = this.getWebview(t.id);
+                return { id: t.id, title: (t.title || '').slice(0, 40), loaded: !!t.loaded, devtools: wv ? openedOf(wv) : false };
+            });
+            return JSON.stringify(rows);
+        }
+        const tabId = (id === null || id === undefined) ? this.currentTabId : id;
+        const tab = this.browserTabs.find(t => t.id === tabId);
+        if (!tab) return 'Error: tab ' + tabId + ' not found (pass list_pages id)';
+        const wv = this.getWebview(tabId);
+        if (!wv) return tab.loaded ? ('Error: webview for tab ' + tabId + ' not attached') : ('Tab ' + tabId + ' not loaded yet (lazy tab): call select_page first');
+        try {
+            if (action === 'open') {
+                if (openedOf(wv)) return 'DevTools already open on tab ' + tabId;
+                wv.openDevTools({ mode: mode || 'detach' });
+                return 'DevTools opened on tab ' + tabId + ' [' + (mode || 'detach') + ']';
+            }
+            if (action === 'close') {
+                if (!openedOf(wv)) return 'DevTools not open on tab ' + tabId;
+                wv.closeDevTools();
+                return 'DevTools closed on tab ' + tabId;
+            }
+            return JSON.stringify({ id: tabId, devtools: openedOf(wv) });
+        } catch (e) { return 'Error: ' + ((e && e.message) || e); }
+    },
+
     // ===== S240：标签条右键菜单（主进程只画原生菜单，动作经 browser-tab-action 回传执行）=====
     openTabContextMenu(tab) {
         if (window.electronAPI && window.electronAPI.showContextMenu) {

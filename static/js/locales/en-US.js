@@ -1030,6 +1030,8 @@ window.lang_enUS = {
         'browserNotice4': 'Selecting `Internal Browser` will control the browser within this software. The `Internal Browser` option is unavailable in [Browser Mode].',
         'chromeMCPAdblock': 'Anti-popup / Ad cleanup',
         'chromeMCPAdblockHint': 'On page load, auto-hide common popups, cookie-consent bars and ad placeholders (DOM-only, no network changes). When off, the agent can still call clean_dom manually.',
+        'chromeMCPAgentDevtools': 'Let agent open DevTools (F12)',
+        'chromeMCPAgentDevtoolsHint': 'When on, the agent can use devtools_panel to open/close the developer panel (Console/Network/Elements) for internal-browser web tabs, so you can inspect visually. While a panel is open, that tab\'s trusted input and mobile emulation degrade; the agent should close it when done. Web tabs only — not the app UI itself.',
         'chromeMCPGuard': 'Redirect guardrail',
         'chromeMCPGuardHint': 'When on, page-initiated redirects/jumps during agent browsing are held and require the agent to call approve_navigation to proceed (agent-initiated navigate is always allowed). Off by default to avoid stalling normal browsing.',
     'browserPolicyTitle': 'AI Browser Behavior Policy',

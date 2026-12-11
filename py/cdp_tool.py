@@ -812,6 +812,40 @@ async def browser_policy_report(page_index=None):
     return await call_vue_method('browserPolicyReport', args, timeout=30)
 
 
+async def devtools_panel(action="open", tab_id=None, mode="detach"):
+    """S378：开关闸内打开/关闭/查询内置浏览器网页标签的 DevTools（F12）面板。
+
+    面板是给人眼看的（Console/Network/Elements）；机读数据首选 network_watch/
+    evaluate_script。DevTools 占用调试器期间该标签受信输入降级模拟事件、移动仿真
+    降级 UA/视口（main.js devtools-busy 回退链）——用完 close。
+    """
+    a = str(action or "open").lower()
+    if a not in ("open", "close", "status"):
+        return "[Error] devtools_panel: action 需 open|close|status"
+    m = str(mode or "detach").lower()
+    if m not in ("detach", "right", "bottom", "undocked"):
+        m = "detach"
+    try:
+        _st = await load_settings()
+    except Exception:  # noqa: BLE001
+        _st = {}
+    if not (_st.get("chromeMCPSettings") or {}).get("agentDevtools"):
+        return ("[Blocked] 允许 agent 打开 DevTools 未启用：请用户在 "
+                "设置→浏览器控制→「允许 agent 打开 DevTools(F12)」打开后重试。")
+    tid = None
+    if tab_id not in (None, ""):
+        try:
+            tid = int(tab_id)
+        except (TypeError, ValueError):
+            return "[Error] devtools_panel: tab_id 需为 list_pages 返回的整型 id。"
+    res = await call_vue_method('setTabDevTools', [tid, a, m], timeout=20)
+    if a == "open" and isinstance(res, str) and "opened" in res and "already" not in res:
+        res += ("\n提示：面板对用户可见；机读数据仍首选 network_watch/evaluate_script。"
+                "DevTools 打开期间该标签调试器被占用：受信输入降级模拟事件、移动仿真降级 "
+                "UA/视口——排查完请及时 action=close。")
+    return res
+
+
 _WALL_PAT = re.compile(r"(扫码登录|请先登录|登录后查看|登录后可见|登录查看全部|登录查看更多"
                        r"|please log\s?in|sign\s?in to (view|continue))", re.I)
 
@@ -1477,3 +1511,32 @@ all_cdp_tools = [
         }
     }
 ]
+
+# S378：独立 schema——不入 all_cdp_tools（diary_engine/complete_engine 等既有消费方
+# 不被调试 UI 工具污染）；tool_assembly 仅在 agentDevtools 开关开启时公告本工具。
+DEVTOOLS_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "devtools_panel",
+        "description": (
+            "打开/关闭/查询内置浏览器网页标签的 DevTools（F12 开发者面板）。需用户在设置开启"
+            "「允许 agent 打开 DevTools」，未开启时返回提示让用户开启。open=为该标签弹出面板"
+            "（默认 detach 独立窗口，不挤压网页视口，用户可见）；close=关闭；status=查询"
+            "（省略 tab_id 时返回全部标签状态清单）。用途：页面行为异常需人工视角看 Console/网络，"
+            "或用户要求打开面板排查——你自己读不了面板，机读数据首选 network_watch/"
+            "evaluate_script/get_page_markdown。注意：DevTools 打开期间该标签调试器被占用，"
+            "CDP 受信输入降级为模拟事件、移动仿真降级 UA/视口，用完请 close。"),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["open", "close", "status"],
+                           "description": "open|close|status，默认 open。"},
+                "tab_id": {"type": "integer",
+                           "description": "可选：list_pages 的整型 id；省略=当前活动标签。"},
+                "mode": {"type": "string", "enum": ["detach", "right", "bottom", "undocked"],
+                         "description": "仅 open 生效：面板停靠方式，默认 detach（独立窗口）。"},
+            },
+            "required": []
+        }
+    }
+}

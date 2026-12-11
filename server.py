@@ -49,7 +49,7 @@ def _assemble_toolkit():
     from py.utility_tools import (time_tool, weather_tool, location_tool, timer_weather_tool,
                                   wikipedia_summary_tool, wikipedia_section_tool, arxiv_tool)
     from py.autoBehavior import auto_behavior_tool
-    from py.cdp_tool import all_cdp_tools
+    from py.cdp_tool import DEVTOOLS_TOOL, all_cdp_tools
     from py.random_topic import random_topics_tools
     from py.computer_use_tool import computer_use_tools, mouse_use_tools, keyboard_use_tools, desktopVision_use_tools
     from py.mode_change import mode_change_tool
@@ -71,6 +71,7 @@ def _assemble_toolkit():
         "get_local_tools_for_permission": get_local_tools_for_permission,
         "get_wsl_tools_for_permission": get_wsl_tools_for_permission,
         "all_cdp_tools": all_cdp_tools,
+        "devtools_tool": DEVTOOLS_TOOL,  # S378：仅 agentDevtools 开关开启时由 tool_assembly 公告
         "acp_agent_tool": acp_agent_tool,
         "mode_change_tool": mode_change_tool,
         "diary_query_tool": diary_query_tool,
