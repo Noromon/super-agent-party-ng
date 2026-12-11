@@ -3448,6 +3448,14 @@ app.on('web-contents-created', (event, contents) => {
     if (alt && (key === 'Left' || key === 'Right')) {
       input.preventDefault = true;
     }
+    // S381：webview guest 内按 F12 浏览器进程级截胡→回传宿主窗口切当前标签 DevTools。
+    // 不依赖 guest preload/焦点路由，页面吞不掉；preventDefault 后 guest 页自身看不到 F12
+    // （无双路重复，S380 preload 监听已撤）。宿主窗自身的 F12 走渲染层 58_shortcuts。
+    if (input.type === 'keyDown' && key === 'F12' && contents.getType() === 'webview') {
+      input.preventDefault = true;
+      const host = contents.hostWebContents;
+      if (host && !host.isDestroyed()) host.send('devtools-request');
+    }
   });
 });
 app.commandLine.appendSwitch('disable-http-cache');

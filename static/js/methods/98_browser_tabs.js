@@ -375,15 +375,8 @@ Object.assign(vue_methods, {
 
     // 1. 修改 IPC 消息处理函数
     async handleWebviewIpcMessage(event) {
-        // S380：guest 页内按 F12 的回传（焦点在网页里时宿主 window 听不到键）——
-        // event.target 即按键 webview，按 DOM id（webview-{tabId}）定位标签切面板
-        if (event.channel === 'devtools-request') {
-            const el = event.target;
-            const tid = (el && el.id && String(el.id).startsWith('webview-'))
-                ? Number(String(el.id).slice(9)) : this.currentTabId;
-            this._toggleTabDevtools(tid);
-            return;
-        }
+        // S381：guest F12 回传通道已迁主进程 before-input-event（renderer.js
+        // 'devtools-request' 监听）——勿在此重建通道，双路同开会开了又关。
         if (event.channel === 'ai-toolbar-action') {
             const { action, text } = event.args[0];
             if (!text) return;

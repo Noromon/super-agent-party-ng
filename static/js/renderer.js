@@ -779,6 +779,14 @@ const app = Vue.createApp({
                   this._toggleTabDevtools(tabId);
               }
           });
+          // S381：guest 内按 F12 由主进程 before-input-event 截胡后回传——切当前标签面板。
+          // 焦点在网页里时宿主 window 收不到键（S380 preload 方案的根治替代）。
+          window.electron.ipcRenderer.on('devtools-request', () => {
+              if (this.activeMenu !== 'ai-browser') return;
+              const tab = this.currentTab;
+              if (!tab || !tab.url) return;
+              this._toggleTabDevtools(tab.id);
+          });
           window.electron.ipcRenderer.on('conversation-action', (payload) => {
               const { action, convId, groupId } = payload || {};
               if (action) this.handleConversationAction(action, convId, groupId);
