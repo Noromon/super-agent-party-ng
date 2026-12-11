@@ -22,7 +22,8 @@ sys.path.insert(0, str(_ROOT))
 if "py" in sys.modules and not hasattr(sys.modules["py"], "__path__"):
     del sys.modules["py"]
 
-from py.xmpp_client import resolve_workspace_rel  # noqa: E402
+from py.xmpp_client import (resolve_workspace_rel, split_md_image_targets,  # noqa: E402
+                            url_image_suffix)
 
 _SRC = (_ROOT / "py" / "xmpp_client.py").read_text(encoding="utf-8-sig")
 
@@ -40,8 +41,14 @@ def _load_method(existing_files):
     shim_os = types.ModuleType("os")
     shim_os.path = _PathShim
     shim_os.getcwd = os.getcwd
+    shim_os.remove = os.remove          # S377：URL 拉取临时文件清理
+    shim_os.splitext = os.path.splitext  # S377：url_image_suffix
     ns = {"re": re, "os": shim_os, "logging": logging,
-          "IMAGE_EXTS": [".png", ".jpg"], "resolve_workspace_rel": resolve_workspace_rel}
+          "IMAGE_EXTS": [".png", ".jpg"], "resolve_workspace_rel": resolve_workspace_rel,
+          # S377：新方法体引用的模块级符号
+          "split_md_image_targets": split_md_image_targets,
+          "url_image_suffix": url_image_suffix,
+          "os_path_under": None}
     exec(compile(ast.Module(body=[node], type_ignores=[]), "<slimgs>", "exec"), ns)
     return ns["_send_local_images"]
 
@@ -53,9 +60,19 @@ class FakeXmpp:
         self.existing = set(existing)
         self.sent = []
         self.uploaded = []
+        self.fetched = []          # S377：URL 拉取记录
         self.persisted = 0
         self.memoryList = {}
         self._xep0363_supported = True
+
+    async def _fetch_image_to_temp(self, url):
+        """S377 桩：真临时文件（方法 finally 里 os.remove 需实存）。"""
+        import tempfile
+        fd, p = tempfile.mkstemp(suffix=".png")
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"img")
+        self.fetched.append(url)
+        return p, ""
 
     async def _fence_roots(self):
         return [self.allowed_prefix]
@@ -161,11 +178,14 @@ class TestSendLocalImagesRel:
         assert fake2.uploaded == [] and fake2.persisted == 1
 
     def test_url_markdown_zero_disturbance(self):
-        # 旧正则缺左界定：https://cdn.net/img.png 被抓成 "s://cdn.net/img.png" 误拦；
-        # 修复后 URL 全链路零打扰（不上传、不拦截、不注记、不简报）
+        # 旧正则缺左界定：https://cdn.net/img.png 被抓成 "s://cdn.net/img.png" 误拦。
+        # S377 语义：URL 统一拉取+上传为附件（md 内 1 张；裸参考 URL 不进管线），
+        # 零打扰=无 S164 拦截/注记/简报。
         fake = FakeXmpp()
         _run(fake, "看图 ![x](https://cdn.net/img.png) 参考 http://a.com/y.png")
-        assert fake.uploaded == [] and fake.memoryList == {} and fake.sent == []
+        assert fake.fetched == ["https://cdn.net/img.png"]
+        assert len(fake.uploaded) == 1          # 拉取文件转附件
+        assert fake.memoryList == {} and fake.sent == []
 
     def test_bare_relative_mid_text_not_captured(self):
         # "dir/sub/a.png" 中的 /sub、/a.png 是词中相对片段，旧版误抓为绝对路径
@@ -186,7 +206,11 @@ class TestSendLocalImagesRel:
         fake = FakeXmpp(ws=str(ws), allowed_prefix="/allowed", existing={"/allowed/good.png"})
         _run(fake, "![](/allowed/good.png) ![](output/a.png) ![r](https://x.io/z.png)")
         resolved = os.path.normpath(os.path.join(str(ws), "output/a.png"))
-        assert fake.uploaded == ["/allowed/good.png", resolved]
+        # S377 顺序：pass1 绝对路径 → URL 拉取上传 → 相对路径管线，各一份不双发
+        assert len(fake.uploaded) == 3
+        assert fake.uploaded[0] == "/allowed/good.png"
+        assert fake.uploaded[2] == resolved
+        assert fake.fetched == ["https://x.io/z.png"]
         assert fake.memoryList == {} and fake.sent == []
 
 

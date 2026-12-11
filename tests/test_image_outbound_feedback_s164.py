@@ -21,6 +21,9 @@ sys.path.insert(0, str(_ROOT))
 if "py" in sys.modules and not hasattr(sys.modules["py"], "__path__"):
     del sys.modules["py"]
 
+from py.xmpp_client import (resolve_workspace_rel, split_md_image_targets,  # noqa: E402
+                            url_image_suffix)
+
 _SRC = (_ROOT / "py" / "xmpp_client.py").read_text(encoding="utf-8-sig")
 
 
@@ -37,7 +40,12 @@ def _load_method(existing_files):
     shim_os = types.ModuleType("os")
     shim_os.path = _PathShim
     shim_os.getcwd = os.getcwd
-    ns = {"re": re, "os": shim_os, "logging": logging, "IMAGE_EXTS": [".png", ".jpg"]}
+    shim_os.remove = os.remove           # S377：URL 拉取临时文件清理
+    shim_os.splitext = os.path.splitext  # S377
+    ns = {"re": re, "os": shim_os, "logging": logging, "IMAGE_EXTS": [".png", ".jpg"],
+          "resolve_workspace_rel": resolve_workspace_rel,
+          "split_md_image_targets": split_md_image_targets,   # S377：方法体新引用
+          "url_image_suffix": url_image_suffix}
     exec(compile(ast.Module(body=[node], type_ignores=[]), "<slimgs>", "exec"), ns)
     return ns["_send_local_images"]
 
@@ -48,9 +56,19 @@ class FakeXmpp:
         self.allowed_prefix = allowed_prefix
         self.sent = []
         self.uploaded = []
+        self.fetched = []          # S377
         self.persisted = 0
         self.memoryList = {}
         self._xep0363_supported = True
+
+    async def _fetch_image_to_temp(self, url):
+        """S377 桩：真临时文件（方法 finally 里 os.remove 需实存）。"""
+        import tempfile
+        fd, p = tempfile.mkstemp(suffix=".png")
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"img")
+        self.fetched.append(url)
+        return p, ""
 
     async def _fence_roots(self):
         return [self.allowed_prefix]

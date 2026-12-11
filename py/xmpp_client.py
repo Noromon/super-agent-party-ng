@@ -58,6 +58,45 @@ def resolve_workspace_rel(target, workspace):
     return cand, ""
 
 
+# ==================== S377：markdown 图片目标三分类 + URL 拉取 ====================
+# 背景：公网外链/sinaimg 直发依赖手机客户端渲染，本机托管 URL（127.0.0.1:3456
+# uploaded_files/截图/生成图/扩展服务）手机根本解析不了——统一改服务端拉取+
+# XEP-0363 上传为附件：客户端零依赖、离家用手机也不裂，失败进 S164 闭环。
+
+_EXT_BY_CT = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif",
+              "image/webp": "webp", "image/bmp": "bmp"}
+
+
+def split_md_image_targets(full_text):
+    """markdown 图片目标三分（纯函数）：url=http(s)（S377 统一拉取+上传）、
+    rel=工作区相对路径（resolve_workspace_rel 管线）、绝对路径不入桶（第一遍
+    绝对路径扫描已覆盖，避免双发）。URL 去重保序。"""
+    urls, rels = [], []
+    seen = set()
+    for m in re.finditer(r"!\[[^\]]*\]\(\s*([^()\s]+)\s*\)", full_text or ""):
+        t = m.group(1)
+        if re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*://", t):
+            if t not in seen:
+                seen.add(t)
+                urls.append(t)
+        elif t.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:[\\/]", t):
+            continue
+        elif t.lower().endswith(tuple(IMAGE_EXTS)):
+            rels.append(t)
+    return urls, rels
+
+
+def url_image_suffix(url, content_type=""):
+    """URL→图片扩展名：URL 路径扩展名优先（带 query 的 sinaimg 签名 URL 也中），
+    非图片扩展再看 Content-Type，兜底 jpg。"""
+    path = urlparse(url).path or ""
+    ext = os.path.splitext(path)[1].lower().lstrip(".")
+    if ext in ("jpg", "jpeg", "png", "gif", "webp", "bmp"):
+        return "jpg" if ext == "jpeg" else ext
+    ct = (content_type or "").split(";")[0].strip().lower()
+    return _EXT_BY_CT.get(ct, "jpg")
+
+
 def pick_upload_services(items, domain):
     """S72: ordered XEP-0363 service candidates. items = [(jid, name), ...]
     disco hits first (in disco order), then the three conventional names."""
@@ -1255,6 +1294,32 @@ class XmppClient:
         except Exception:
             return ""
 
+    async def _fetch_image_to_temp(self, url):
+        """S377：拉一张 http(s) 图 → (temp_path, "")；失败 ("", 原因)。
+        10s 超时 + 25MB 上限 + Content-Type 须 image（防盗链 HTML 页拦下）。"""
+        import tempfile
+        try:
+            timeout = aiohttp.ClientTimeout(total=10)
+            async with aiohttp.ClientSession(timeout=timeout) as sess:
+                async with sess.get(url, headers={"User-Agent": "SAP-XMPP-Image/1.0"}) as resp:
+                    if resp.status != 200:
+                        return "", f"HTTP {resp.status}"
+                    ct = (resp.headers.get("Content-Type") or "").lower()
+                    if ct and not ct.startswith("image/"):
+                        return "", "非图片(%s)" % ct.split(";")[0]
+                    data = await resp.read()
+        except Exception as e:
+            return "", str(e)[:120]
+        if not data:
+            return "", "空响应"
+        if len(data) > 25 * 1024 * 1024:
+            return "", "超25MB"
+        suffix = url_image_suffix(url, ct)
+        fd, path = tempfile.mkstemp(prefix="xmpp_img_", suffix="." + suffix)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        return path, ""
+
     async def _send_local_images(self, chat_jid: str, full_text: str):
         roots = await self._fence_roots()
         blocked = []  # S164：(原因, 路径) 收集——静默拦截会让模型以为图已发出
@@ -1284,20 +1349,37 @@ class XmppClient:
             except Exception as e:
                 logging.getLogger("app").error("[XMPP] 图片外发失败: %r", e, exc_info=True)
                 await self._send_text(chat_jid, f"（图片上传失败：{os.path.basename(raw)}，{e}）")
-        # S214：markdown 图片的工作区相对路径（![图](output/a.png)）——旧版只扫绝对
-        # 路径，相对目标连管道都不进、静默丢图无反馈。仅解析到工作区 cc_path 内
-        # （realpath 严格包含），成功走同一上传流水线，失败进 blocked 走 S164 闭环。
-        # URL 与绝对路径目标跳过：URL 本就要么直发要么非本管道；绝对路径由上一遍覆盖，避免双发。
-        md_targets = []
-        for m in re.finditer(r"!\[[^\]]*\]\(\s*([^()\s]+)\s*\)", full_text):
-            target = m.group(1)
-            if (re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*://", target)
-                    or target.startswith(("/", "\\"))
-                    or re.match(r"^[A-Za-z]:[\\/]", target)):
+        # S377：markdown 图片目标三分类（split_md_image_targets）——http(s) 统一
+        # 服务端拉取+XEP-0363 上传（本机/局域网/公网外链同管线：手机客户端零依赖、
+        # 离家用不裂图，防盗链/过期失败进 blocked 走 S164 闭环）；工作区相对路径
+        # 走 S214 原管线；绝对路径第一遍扫描已覆盖，避免双发。单条上限 10 张。
+        url_targets, md_targets = split_md_image_targets(full_text)
+        _URL_FETCH_CAP = 10
+        _overflow = max(0, len(url_targets) - _URL_FETCH_CAP)
+        for _url in url_targets[:_URL_FETCH_CAP]:
+            if not self._xep0363_supported:
+                await self._send_text(chat_jid, f"（图片暂无法上传：{_url[:60]}，"
+                                                "服务器 XEP-0363 不可用）")
                 continue
-            if not target.lower().endswith(tuple(IMAGE_EXTS)):
+            _path, _why = await self._fetch_image_to_temp(_url)
+            if not _path:
+                logging.getLogger("app").warning("[XMPP] URL 图拉取失败: %s（%s）", _url[:100], _why)
+                blocked.append(("拉取失败", _url))
                 continue
-            md_targets.append(target)
+            try:
+                await self._upload_and_share(chat_jid, _path)
+            except Exception as e:
+                logging.getLogger("app").error("[XMPP] URL 图外发失败: %r", e, exc_info=True)
+                blocked.append(("上传失败", _url))
+            finally:
+                try:
+                    os.remove(_path)
+                except OSError:
+                    pass
+        if _overflow:
+            await self._send_text(chat_jid,
+                                  f"（本条另有 {_overflow} 张图超单条 {_URL_FETCH_CAP} 张上限，"
+                                  "以 URL 原文直发未转附件）")
         if md_targets:
             ws = await self._workspace_root()
             for target in md_targets:
