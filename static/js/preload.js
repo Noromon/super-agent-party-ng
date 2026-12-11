@@ -103,6 +103,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setGuardFlag: (on) => ipcRenderer.invoke('set-guard-flag', on),
   // S229: 移动端模式（Android UA + 手机视口/触摸仿真），按 guest webContents id 切换
   setWebviewMobile: (payload) => ipcRenderer.invoke('set-webview-mobile', payload),
+  webviewCookie: (payload) => ipcRenderer.invoke('webview-cookie', payload), // S379
   // S254: CDP 真输入事件（isTrusted wheel/click，命中测试路由=与人手等价）
   cdpInputWheel: (payload) => ipcRenderer.invoke('cdp-input-wheel', payload),
   cdpInputClick: (payload) => ipcRenderer.invoke('cdp-input-click', payload),

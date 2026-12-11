@@ -250,6 +250,7 @@ const locales = {
     inspect: '检查元素',
     // S240：标签条/会话列表右键菜单
     tabReload: '重新加载',
+    tabDevtools: '开发者工具(F12)',
     tabCopyUrl: '复制链接地址',
     tabDuplicate: '在旁侧重复新建',
     tabClose: '关闭标签页',
@@ -281,6 +282,7 @@ const locales = {
     inspect: 'Inspect',
     // S240: tab bar / conversation list context menus
     tabReload: 'Reload',
+    tabDevtools: 'Developer Tools (F12)',
     tabCopyUrl: 'Copy link address',
     tabDuplicate: 'Duplicate tab',
     tabClose: 'Close tab',
@@ -1420,6 +1422,54 @@ app.whenReady().then(async () => {
           await wc.debugger.sendCommand('Input.dispatchMouseEvent', Object.assign({ type: 'mouseReleased' }, base));
         } catch (se) { return { ok: false, err: _sapInputErr(se) }; }
         return { ok: true, x, y };
+      } catch (err) { return { ok: false, err: _sapInputErr(err) }; }
+    });
+
+    // S379：agent webview_cookie——读写 webview 所属分区 Cookie（含 httpOnly，
+    // document.cookie 的超集）。session 从 wcId 解析：Cookie 属分区不属标签。
+    // 开关闸在 python 侧（chromeMCPSettings.agentCookies 双闸），这里只管执行。
+    ipcMain.handle('webview-cookie', async (e, payload) => {
+      try {
+        const wcId = Number(payload && payload.wcId);
+        const wc = wcId ? webContents.fromId(wcId) : null;
+        if (!wc || wc.isDestroyed()) return { ok: false, err: 'no-webcontents' };
+        const ses = wc.session;
+        const action = String((payload && payload.action) || '');
+        const d = (payload && payload.details) || {};
+        if (action === 'set') {
+          if (!d.url || !d.name) return { ok: false, err: 'set requires url+name' };
+          const det = { url: String(d.url), name: String(d.name), value: String(d.value || '') };
+          if (d.domain) det.domain = String(d.domain);
+          if (d.path) det.path = String(d.path);
+          det.secure = !!d.secure;
+          det.httpOnly = !!d.httpOnly;
+          if (d.sameSite) det.sameSite = String(d.sameSite);
+          if (d.expirationDate) det.expirationDate = Number(d.expirationDate);
+          await ses.cookies.set(det);
+          return { ok: true, partition: ses.partition, name: det.name,
+                   domain: det.domain || '(derived from url)', path: det.path || '/' };
+        }
+        if (action === 'list') {
+          const filter = {};
+          if (d.url) filter.url = String(d.url);
+          if (d.domain) filter.domain = String(d.domain);
+          if (!filter.url && !filter.domain) return { ok: false, err: 'list requires url or domain' };
+          const all = await ses.cookies.get(filter);
+          const rows = all.slice(0, 50).map((c) => ({
+            name: c.name, value: String(c.value || '').slice(0, 200),
+            domain: c.domain, path: c.path, secure: !!c.secure, httpOnly: !!c.httpOnly,
+            sameSite: c.sameSite, session: !!c.session, expirationDate: c.expirationDate || 0,
+          }));
+          return { ok: true, partition: ses.partition, total: all.length,
+                   returned: rows.length, cookies: rows,
+                   note: all.length > rows.length ? '超出 50 条已截断——缩小 url/domain 范围再查' : '' };
+        }
+        if (action === 'delete') {
+          if (!d.url || !d.name) return { ok: false, err: 'delete requires url+name' };
+          await ses.cookies.remove(String(d.url), String(d.name));
+          return { ok: true, partition: ses.partition };
+        }
+        return { ok: false, err: 'unknown action' };
       } catch (err) { return { ok: false, err: _sapInputErr(err) }; }
     });
 
@@ -2793,6 +2843,7 @@ ipcMain.handle('upload-to-workspace', async (event, { targetDirPath, sourceFileP
           { label: lang.tabReload, click: act('reload') },
           { label: lang.tabCopyUrl, enabled: hasUrl, click: act('copyUrl') },
           { label: lang.tabDuplicate, enabled: hasUrl, click: act('duplicate') },
+          { label: lang.tabDevtools, enabled: hasUrl, click: act('devtools') },
           { type: 'separator' },
           { label: lang.tabClose, click: act('close') },
           { label: lang.tabCloseOthers, click: act('closeOthers') },

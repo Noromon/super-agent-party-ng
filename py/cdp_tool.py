@@ -812,38 +812,63 @@ async def browser_policy_report(page_index=None):
     return await call_vue_method('browserPolicyReport', args, timeout=30)
 
 
-async def devtools_panel(action="open", tab_id=None, mode="detach"):
-    """S378：开关闸内打开/关闭/查询内置浏览器网页标签的 DevTools（F12）面板。
+async def webview_cookie(action="set", tab_id=None, url="", name="", value="",
+                         domain="", path="", secure=False, http_only=False,
+                         same_site="", expires=0):
+    """S379：读写 webview 所属分区的 Cookie（含 httpOnly——document.cookie 做不到的这有）。
 
-    面板是给人眼看的（Console/Network/Elements）；机读数据首选 network_watch/
-    evaluate_script。DevTools 占用调试器期间该标签受信输入降级模拟事件、移动仿真
-    降级 UA/视口（main.js devtools-busy 回退链）——用完 close。
+    Cookie 属分区不属标签：作用于 tab_id（缺省=活动标签）所在 session；
+    persist:agent-direct/persist:agent-proxy/persist:party-browser-session 各自独立，
+    登录态在同分区内共享（含 web_render）。agentCookies 开关双闸（公告+运行时）。
     """
-    a = str(action or "open").lower()
-    if a not in ("open", "close", "status"):
-        return "[Error] devtools_panel: action 需 open|close|status"
-    m = str(mode or "detach").lower()
-    if m not in ("detach", "right", "bottom", "undocked"):
-        m = "detach"
+    a = str(action or "set").lower()
+    if a not in ("set", "list", "delete"):
+        return "[Error] webview_cookie: action 需 set|list|delete"
     try:
         _st = await load_settings()
     except Exception:  # noqa: BLE001
         _st = {}
-    if not (_st.get("chromeMCPSettings") or {}).get("agentDevtools"):
-        return ("[Blocked] 允许 agent 打开 DevTools 未启用：请用户在 "
-                "设置→浏览器控制→「允许 agent 打开 DevTools(F12)」打开后重试。")
+    if not (_st.get("chromeMCPSettings") or {}).get("agentCookies"):
+        return ("[Blocked] 允许 agent 读写浏览器 Cookie 未启用：请用户在 "
+                "设置→浏览器控制→「允许 agent 读写浏览器 Cookie」打开后重试。")
     tid = None
     if tab_id not in (None, ""):
         try:
             tid = int(tab_id)
         except (TypeError, ValueError):
-            return "[Error] devtools_panel: tab_id 需为 list_pages 返回的整型 id。"
-    res = await call_vue_method('setTabDevTools', [tid, a, m], timeout=20)
-    if a == "open" and isinstance(res, str) and "opened" in res and "already" not in res:
-        res += ("\n提示：面板对用户可见；机读数据仍首选 network_watch/evaluate_script。"
-                "DevTools 打开期间该标签调试器被占用：受信输入降级模拟事件、移动仿真降级 "
-                "UA/视口——排查完请及时 action=close。")
-    return res
+            return "[Error] webview_cookie: tab_id 需为 list_pages 返回的整型 id。"
+    if a in ("set", "delete") and not (url and name):
+        return f"[Error] webview_cookie: {a} 需要 url 与 name。"
+    if a == "list" and not (url or domain):
+        return "[Error] webview_cookie: list 至少给 url 或 domain 之一（防整仓导出）。"
+    ss = str(same_site or "").lower().replace("-", "_")
+    if ss not in ("", "unspecified", "no_restriction", "lax", "strict"):
+        ss = ""
+    details = {"action": a, "url": str(url or ""), "name": str(name or ""),
+               "value": str(value or "")}
+    if domain:
+        details["domain"] = str(domain)
+    if path:
+        details["path"] = str(path)
+    details["secure"] = bool(secure)
+    details["httpOnly"] = bool(http_only)
+    if ss:
+        details["sameSite"] = ss
+    try:
+        exp = int(expires or 0)
+    except (TypeError, ValueError):
+        exp = 0
+    if exp > 0:
+        details["expirationDate"] = exp
+    res = await call_vue_method('tabCookieOp', [tid, details], timeout=20)
+    ok = isinstance(res, dict) and res.get("ok")
+    out = res if isinstance(res, str) else json.dumps(
+        res if res is not None else {"ok": False, "err": "渲染层无返回（webview 未就绪？）"},
+        ensure_ascii=False)
+    if a == "set" and ok:
+        out += ("\n注：已写入该标签所在分区（同分区标签与 web_render 共享此登录态；"
+                "要让另一分区的标签也生效，需对指向该分区的标签再设一次）。")
+    return out
 
 
 _WALL_PAT = re.compile(r"(扫码登录|请先登录|登录后查看|登录后可见|登录查看全部|登录查看更多"
@@ -1512,29 +1537,44 @@ all_cdp_tools = [
     }
 ]
 
-# S378：独立 schema——不入 all_cdp_tools（diary_engine/complete_engine 等既有消费方
-# 不被调试 UI 工具污染）；tool_assembly 仅在 agentDevtools 开关开启时公告本工具。
-DEVTOOLS_TOOL = {
+# S379：独立 schema——不入 all_cdp_tools（diary_engine/complete_engine 等既有消费方
+# 不被凭据类工具污染）；tool_assembly 仅在 agentCookies 开关开启时公告本工具。
+COOKIE_TOOL = {
     "type": "function",
     "function": {
-        "name": "devtools_panel",
+        "name": "webview_cookie",
         "description": (
-            "打开/关闭/查询内置浏览器网页标签的 DevTools（F12 开发者面板）。需用户在设置开启"
-            "「允许 agent 打开 DevTools」，未开启时返回提示让用户开启。open=为该标签弹出面板"
-            "（默认 detach 独立窗口，不挤压网页视口，用户可见）；close=关闭；status=查询"
-            "（省略 tab_id 时返回全部标签状态清单）。用途：页面行为异常需人工视角看 Console/网络，"
-            "或用户要求打开面板排查——你自己读不了面板，机读数据首选 network_watch/"
-            "evaluate_script/get_page_markdown。注意：DevTools 打开期间该标签调试器被占用，"
-            "CDP 受信输入降级为模拟事件、移动仿真降级 UA/视口，用完请 close。"),
+            "读写内置浏览器 webview 所属分区的 Cookie（浏览器内核级，含 httpOnly——"
+            "evaluate_script 里 document.cookie 看不见也写不了 httpOnly，本工具可以）。"
+            "Cookie 属分区不属标签：作用于目标标签所在 session，同分区标签与 web_render "
+            "共享登录态。需用户在设置开启「允许 agent 读写浏览器 Cookie」。"
+            "set：给 url 上下文写一条 cookie（name+value 必填，可选 domain/path/secure/"
+            "http_only/same_site/expires）；注入登录态优先 http_only=true 且 same_site 按"
+            "站点实际（SameSite=None 必须 secure=true）。list：按 url 或 domain 查现有 "
+            "cookie（最多回 50 条、值截 200——别整仓导出，值多为登录凭据）。delete：按 "
+            "url+name 删除。返回中的 partition 字段告诉你 cookie 落在哪个分区。"),
         "parameters": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["open", "close", "status"],
-                           "description": "open|close|status，默认 open。"},
+                "action": {"type": "string", "enum": ["set", "list", "delete"],
+                           "description": "set|list|delete，默认 set。"},
                 "tab_id": {"type": "integer",
-                           "description": "可选：list_pages 的整型 id；省略=当前活动标签。"},
-                "mode": {"type": "string", "enum": ["detach", "right", "bottom", "undocked"],
-                         "description": "仅 open 生效：面板停靠方式，默认 detach（独立窗口）。"},
+                           "description": "可选：list_pages 的整型 id，决定操作哪个分区；省略=当前活动标签。"},
+                "url": {"type": "string",
+                        "description": "cookie 的上下文 URL（set/delete 必填；list 与 domain 二选一）。"},
+                "name": {"type": "string", "description": "cookie 名（set/delete 必填）。"},
+                "value": {"type": "string", "description": "cookie 值（set 用）。"},
+                "domain": {"type": "string",
+                           "description": "可选：显式域（如 .example.com 覆盖子域）；省略则随 url 派生。list 时可用。"},
+                "path": {"type": "string", "description": "可选：路径，默认 /。"},
+                "secure": {"type": "boolean", "description": "可选：仅 HTTPS 发送。SameSite=None 时必须 true。"},
+                "http_only": {"type": "boolean",
+                              "description": "可选：true=页面 JS（document.cookie）不可见，更接近真实站点行为。"},
+                "same_site": {"type": "string",
+                              "enum": ["lax", "strict", "no_restriction", "unspecified"],
+                              "description": "可选：跨站策略；no_restriction 需 secure=true。"},
+                "expires": {"type": "integer",
+                            "description": "可选：Unix 秒过期时间；省略/0=会话 cookie（关分区即失效，登录态通常要给）。"},
             },
             "required": []
         }

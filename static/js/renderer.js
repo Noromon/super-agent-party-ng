@@ -774,6 +774,10 @@ const app = Vue.createApp({
                   this.tabCopyUrl(tabId);
               } else if (action === 'duplicate') {
                   this.tabDuplicate(tabId);
+              } else if (action === 'devtools') {
+                  // S379：右键菜单呼出/关闭该标签 DevTools（active 态由面板事件回写）
+                  const tb = this.browserTabs.find(t => t.id === tabId);
+                  this.setTabDevTools(tabId, tb && tb.devtoolsOpen ? 'close' : 'open');
               }
           });
           window.electron.ipcRenderer.on('conversation-action', (payload) => {

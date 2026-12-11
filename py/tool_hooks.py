@@ -182,7 +182,7 @@ def _build_tool_hooks():
         take_screenshot,
         fill_form,
         drag,
-        devtools_panel,  # S378：DevTools 面板（开关闸）
+        webview_cookie,  # S379：分区 Cookie 读写（开关闸）
         handle_dialog, web_render, clean_dom, remove_element, stop_loading, escape_back, reset_page_state, browser_policy_report, get_page_markdown, check_redirect, approve_navigation, scroll_and_find, network_watch, collect_list  # S255/S269: S253 曾漏注册
     )
     from py.image_saver import save_message_image              # S373：附图落盘（写族）
@@ -272,7 +272,7 @@ def _build_tool_hooks():
         "wait_for": wait_for,
         "fill_form":fill_form,
         "drag": drag,
-        "devtools_panel": devtools_panel,  # S378
+        "webview_cookie": webview_cookie,  # S379
         "handle_dialog": handle_dialog, "web_render": web_render, "clean_dom": clean_dom, "remove_element": remove_element, "stop_loading": stop_loading, "escape_back": escape_back, "reset_page_state": reset_page_state, "browser_policy_report": browser_policy_report, "get_page_markdown": get_page_markdown, "check_redirect": check_redirect, "approve_navigation": approve_navigation, "scroll_and_find": scroll_and_find, "network_watch": network_watch, "collect_list": collect_list,  # S255/S269: 补 S253 幽灵工具
         "get_random_topics":get_random_topics,
         "get_categories":get_categories,

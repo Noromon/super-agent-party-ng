@@ -364,7 +364,13 @@ Object.assign(vue_methods, {
                 if (_p && _p.catch) _p.catch(() => {});
             }
         } catch (e) {}
-        //webview.openDevTools();
+        // S379：工具栏按钮 active 态同步——webview 原生面板事件（无论谁开关都反映）
+        webview.addEventListener('devtools-opened', () => {
+            const tb = this.browserTabs.find(t => t.id === tabId); if (tb) tb.devtoolsOpen = true;
+        });
+        webview.addEventListener('devtools-closed', () => {
+            const tb = this.browserTabs.find(t => t.id === tabId); if (tb) tb.devtoolsOpen = false;
+        });
     },
 
     // 1. 修改 IPC 消息处理函数
@@ -751,8 +757,8 @@ Object.assign(vue_methods, {
         if (p && p.then) p.then(() => {}).catch(() => {});
     },
 
-    // S378：agent devtools_panel 专用——打开/关闭/查询网页标签 guest 的 DevTools 面板。
-    // 设置闸在 python 侧（chromeMCPSettings.agentDevtools 双闸），这里只管执行。
+    // S378/S379：切换网页标签 guest 的 DevTools 面板。S379 起供用户直连三入口共用
+    // （工具栏按钮/F12/标签右键菜单，均无开关闸），agent 侧退役（面板它自己用不了）。
     // detach 默认：独立窗口，不挤压 guest 布局/截图。DevTools 占用调试器期间主进程
     // 受信输入/移动仿真自动降级（devtools-busy 回退链），面板关即恢复。
     setTabDevTools(id, action, mode) {
@@ -782,6 +788,36 @@ Object.assign(vue_methods, {
             }
             return JSON.stringify({ id: tabId, devtools: openedOf(wv) });
         } catch (e) { return 'Error: ' + ((e && e.message) || e); }
+    },
+
+    // S379：工具栏按钮/F12——切换当前标签 guest 的 DevTools（用户直连，无开关闸）。
+    // active 态由 devtools-opened/closed 事件驱动；此处先乐观翻转保证点击即响应。
+    toggleTabDevToolsUI() {
+        const tab = this.currentTab;
+        if (!tab || !tab.url) {
+            try { showNotification(this.t('browserDevtoolsNoPage') || '当前没有可检查的页面', 'info'); } catch { /* 通知失败不打断 */ }
+            return;
+        }
+        const out = this.setTabDevTools(tab.id, tab.devtoolsOpen ? 'close' : 'open');
+        if (typeof out === 'string' && (out.startsWith('Error') || out.startsWith('Tab '))) return;
+        tab.devtoolsOpen = !tab.devtoolsOpen;
+    },
+
+    // S379：agent webview_cookie 落点——Cookie 属分区不属标签，从 wcId 解析 session，
+    // 本体活在主进程（ipc webview-cookie → session.cookies，含 httpOnly）。
+    async tabCookieOp(id, details) {
+        const tabId = (id === null || id === undefined) ? this.currentTabId : id;
+        const wv = this.getWebview(tabId);
+        if (!wv) {
+            const tab = this.browserTabs.find(t => t.id === tabId);
+            return { ok: false, err: tab ? (tab.loaded ? 'webview not attached' : 'Tab not loaded yet (lazy tab): call select_page first') : 'tab not found (pass list_pages id)' };
+        }
+        let wcId = 0;
+        try { wcId = wv.getWebContentsId(); } catch (e) { return { ok: false, err: 'getWebContentsId failed: ' + ((e && e.message) || e) }; }
+        if (!wcId) return { ok: false, err: 'no webContentsId (webview not ready)' };
+        try {
+            return await window.electronAPI.webviewCookie({ wcId, action: (details && details.action) || '', details: details || {} });
+        } catch (e) { return { ok: false, err: String((e && e.message) || e) }; }
     },
 
     // ===== S240：标签条右键菜单（主进程只画原生菜单，动作经 browser-tab-action 回传执行）=====

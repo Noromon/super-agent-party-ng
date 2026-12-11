@@ -167,6 +167,10 @@
             <button class="ib-btn" :class="{ 'active': currentTab?.mobile }" @click="toggleTabMobile" :disabled="!currentTab?.url" :title="t('browserMobile')">
                 <i class="fa-solid fa-mobile-screen-button"></i>
             </button>
+            <!-- S379: 当前标签 DevTools(F12) 面板开关（guest 网页；用户自助排查） -->
+            <button class="ib-btn" :class="{ 'active': currentTab?.devtoolsOpen }" @click="toggleTabDevToolsUI" :disabled="!currentTab?.url" :title="t('browserDevtools')">
+                <i class="fa-solid fa-code"></i>
+            </button>
         </div>
 
       </div>

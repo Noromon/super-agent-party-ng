@@ -36,8 +36,18 @@ Object.assign(vue_methods, {
 
     // 【修改】键盘按下事件 (只处理局部 keyTriggered)
     async handleKeyDown(event) {
-      if (event?.repeat) return; 
+      if (event?.repeat) return;
       if (event.isComposing || event.keyCode === 229) return;
+
+      // S379：F12 仅 AI 浏览器视图呼出当前网页标签 DevTools（其它界面不抢键；
+      // 焦点在网页内容内时事件进 guest，请用工具栏按钮/标签右键菜单入口）
+      if (event.key === 'F12') {
+        if (this.activeMenu === 'ai-browser') {
+          event.preventDefault();
+          this.toggleTabDevToolsUI();
+        }
+        return;
+      }
 
       // ====== 局部模式 (按住说话) ======
       if (this.asrSettings.interactionMethod === "keyTriggered") {
