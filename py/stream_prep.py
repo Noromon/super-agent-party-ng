@@ -19,6 +19,7 @@ from PIL import Image
 from py.ask_flow import is_ask_result as ask_flow_is_ask_result
 from py.context_builder import sanitize_tool_chains_logged
 from py.get_setting import UPLOAD_FILES_DIR
+from py import ephemeral as _eph  # S382：无痕轮写盘台账
 from py.image_draw import draw_grid_on_image, scale_to_fit
 from py.llm_recovery import (acreate, llm_retry_cfg)
 from py.msg_utils import content_append
@@ -633,6 +634,9 @@ def _cm_context_enabled(settings: dict) -> bool:
 
 def _write_context_state(settings: dict, request, res: dict):
     """L3: 把压缩产生的结构化摘要落盘为任务检查点（按会话）"""
+    if (getattr(request, "is_quarantined", False) or getattr(request, "ephemeral", False)
+            or _eph.is_ephemeral()):  # S382 无痕轮不落盘
+        return
     try:
         cwd = settings.get("CLISettings", {}).get("cc_path")
         if not cwd or not Path(cwd).exists():
@@ -897,6 +901,7 @@ async def _stream_desktop_capture(request, settings, vision_cfg, vision_control_
             desktop_img_path = os.path.join(UPLOAD_FILES_DIR, desktop_img_name)
                 
             await asyncio.to_thread(display_image.save, desktop_img_path, optimize=True)
+            _eph.track(desktop_img_path)  # S382：无痕轮 wake 截图登记台账
             desktop_url = f"{fastapi_base_url}uploaded_files/{desktop_img_name}"
                 
             # 6. 注入到当前消息

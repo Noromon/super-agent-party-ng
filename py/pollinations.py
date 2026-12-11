@@ -13,6 +13,7 @@ import uuid
 
 from py.llm_tool import get_image_base64, get_image_media_type
 from py import llm_gate
+from py import ephemeral as _eph  # S382：无痕轮写盘台账
 async def pollinations_image(prompt: str, width=512, height=512, model="flux"):
     settings = await load_settings()
     
@@ -110,6 +111,7 @@ async def openai_image(prompt: str, size="auto"):
         # 将图片保存到本地UPLOAD_FILES_DIR，文件名为image_id，返回本地文件路径
         with open(f"{UPLOAD_FILES_DIR}/{image_id}.png", "wb") as f:
             f.write(base64.b64decode(res))
+        _eph.track(f"{UPLOAD_FILES_DIR}/{image_id}.png")  # S382：无痕轮生成图登记台账
         res = f"![image](http://{HOST}:{PORT}/uploaded_files/{image_id}.png)"
     else:
         # S239：显式代理接线（全局自动跟随设置；含 proxyBypass 白名单）
@@ -118,6 +120,7 @@ async def openai_image(prompt: str, size="auto"):
         # 将图片保存到本地UPLOAD_FILES_DIR，文件名为image_id，返回本地文件路径
         with open(f"{UPLOAD_FILES_DIR}/{image_id}.png", "wb") as f:
             f.write(res_data)
+        _eph.track(f"{UPLOAD_FILES_DIR}/{image_id}.png")  # S382
     return res
         
 openai_image_tool = {
@@ -168,6 +171,7 @@ def process_image_content(text):
             file_path = f"{UPLOAD_FILES_DIR}/{image_id}.png"
             with open(file_path, "wb") as f:
                 f.write(base64.b64decode(base64_data))
+            _eph.track(file_path)  # S382
             
             # 返回新的图片链接
             return f"![image](http://{HOST}:{PORT}/uploaded_files/{image_id}.png)"

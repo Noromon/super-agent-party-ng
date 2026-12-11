@@ -7,6 +7,17 @@ Object.assign(vue_methods, {
       this._covsDirty.add(this.stringifyEntityId(convId));
     },
 
+    // S382：无痕判定单点——会话 flag 权威；无 id（新会话未建）看开关当前态
+    convIsEphemeral(id) {
+      if (!id) return !!this.ephemeralMode;
+      const c = this.conversations.find(x => this.stringifyEntityId(x.id) === this.stringifyEntityId(id));
+      return !!(c && c.ephemeral);
+    },
+
+    toggleEphemeralChat() {
+      this.ephemeralMode = !this.ephemeralMode;
+    },
+
     // B2-2(16f079d4): 会话创建/刷新单点——发送首条消息时即分配 conversationId，
     // 保证长耗时流式回复（深度研究等）期间 30s 增量保存正常工作。
     // fork 决策：不带上游的 50 条会话裁剪（fork 为全量保留+行表增量策略）。
@@ -22,6 +33,7 @@ Object.assign(vue_methods, {
           messages: this.messages,
           fileLinks: this.fileLinks,
           system_prompt: this.system_prompt,
+          ephemeral: this.ephemeralMode || undefined,  // S382：无痕会话标记（随对象驻内存，永不入库）
         };
         this.conversations.unshift(newConv);
       } else {
@@ -55,7 +67,7 @@ Object.assign(vue_methods, {
       const payload = [];
       for (const id of ids) {
         const conv = this.conversations.find(c => this.stringifyEntityId(c.id) === id);
-        if (conv) payload.push(this.sanitizeConversationForSave(conv));
+        if (conv && !conv.ephemeral) payload.push(this.sanitizeConversationForSave(conv));  // S382 无痕行不出前端
         this._covsDirty.delete(id);
       }
       if (!payload.length) return Promise.resolve();
@@ -108,7 +120,8 @@ Object.assign(vue_methods, {
 
     getSanitizedConversations() {
       // 使用 map 创建新数组，不影响原始的内存数据
-      return this.conversations.map(conv => ({
+      // S382：无痕会话行永不落库（全量保存路径同样过滤）
+      return this.conversations.filter(conv => !conv.ephemeral).map(conv => ({
         ...conv,
         // 清洗消息列表
         messages: conv.messages.map(msg => {

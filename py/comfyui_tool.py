@@ -13,6 +13,7 @@ import aiohttp
 import asyncio
 
 from py.get_setting import UPLOAD_FILES_DIR, load_settings,get_host,get_port
+from py import ephemeral as _eph  # S382：无痕轮写盘台账
 
 
     
@@ -76,6 +77,7 @@ def get_all(prompt,server_address,settings):
                     image_data = get_image(image["filename"], image["subfolder"], image["type"],server_address)
                     with open(os.path.join(UPLOAD_FILES_DIR, image["filename"]), "wb") as f:
                         f.write(image_data)
+                    _eph.track(os.path.join(UPLOAD_FILES_DIR, image["filename"]))  # S382：无痕轮生成图登记台账
                     image_url = f"http://{HOST}:{PORT}/uploaded_files/{image['filename']}"
                     image_path_list.append(image_url)
     return image_path_list

@@ -223,6 +223,16 @@ Object.assign(vue_methods, {
     },
 
     async deleteConversationById(conversationId, options = {}) {
+      // S382：无痕会话删除=顺带清空其磁盘台账产物（尽力而为，不阻断删除）
+      if (this.convIsEphemeral(conversationId)) {
+        try {
+          await fetch('/api/ephemeral/purge', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conv_id: this.stringifyEntityId(conversationId) }),
+          });
+        } catch { /* purge 失败不阻断 */ }
+      }
       const response = await fetch('/api/conversations/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -501,6 +511,7 @@ Object.assign(vue_methods, {
     },
 
     async syncGroupMemoryAfterReply(userMessage, assistantMessage) {
+      if (this.convIsEphemeral(this.conversationId)) return;  // S382：无痕轮不写群记忆
       const groupId = this.activeConversationGroupId || this.draftConversationGroupId || 'default';
       if (!groupId || groupId === 'default') return;
       if (!userMessage?.id || !assistantMessage?.id) return;

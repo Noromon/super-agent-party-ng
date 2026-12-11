@@ -168,6 +168,8 @@ Object.assign(vue_data, {
 
     conversations: [], // 对话历史记录,
 
+    ephemeralMode: false, // S382：无痕开关（只影响新建会话；已建会话以自身 flag 为准）,
+
     conversationGroups: [],
 
     collapsedConversationGroups: {},

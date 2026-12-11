@@ -1024,6 +1024,8 @@ window.lang_enUS = {
         'HANotice3': '3. The default baseURL is `http://localhost:8123`; change it to `http://<your_IP>:8123`',
         'HANotice4': '4. Click on your user avatar in the bottom left corner of Home Assistant, then go to Security, generate a Long-Lived Access Token at the bottom of the page, and copy the token into the API key field',
         'browserControl': 'Browser Control',
+        'ephemeralOnTip': 'Ephemeral chat on: new chats skip history/memory; artifacts deleted on exit (cloud API side not covered)',
+        'ephemeralOffTip': 'Start an ephemeral chat: new chats skip history/memory; files produced are destroyed on exit or chat deletion',
         'browserNotice1': '1. Click the link above to install the `browser mcp` browser extension',
         'browserNotice2': '2. Your computer needs to have Node.js installed. You can download and install it from `https://nodejs.org/en/download`',
         'browserNotice3': '3. First, start the browser control on this page, then click connect on the new extension page. If no connections are displayed, disconnect from the new extension page and click connect again.',

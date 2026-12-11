@@ -21,6 +21,7 @@ from openai import AsyncOpenAI
 from py.get_setting import UPLOAD_FILES_DIR, load_settings
 from py.llm_recovery import acreate, llm_retry_cfg
 from py.llm_tool import get_image_base64, get_image_media_type
+from py import ephemeral as _eph  # S382：无痕轮写盘台账
 
 logger = logging.getLogger("app")
 
@@ -82,6 +83,7 @@ async def get_image_content(image_url: str) -> str:
             content = f"\n\n图片(URL:{image_url} 哈希值：{image_hash})信息如下：\n\n"+str(response.choices[0].message.content)+"\n\n"
             with open(os.path.join(UPLOAD_FILES_DIR, f"{image_hash}.txt"), "w", encoding='utf-8') as f:
                 f.write(str(response.choices[0].message.content))
+            _eph.track(os.path.join(UPLOAD_FILES_DIR, f"{image_hash}.txt"))  # S382：无痕轮描述缓存登记台账
     else:           
         # 如果uploaded_files/{item['image_url']['hash']}.txt存在，则读取文件内容，否则调用vision api
         if os.path.exists(os.path.join(UPLOAD_FILES_DIR, f"{image_hash}.txt")):
@@ -104,6 +106,7 @@ async def get_image_content(image_url: str) -> str:
             content = f"\n\n图片(URL:{image_url} 哈希值：{image_hash})信息如下：\n\n"+str(response.choices[0].message.content)+"\n\n"
             with open(os.path.join(UPLOAD_FILES_DIR, f"{image_hash}.txt"), "w", encoding='utf-8') as f:
                 f.write(str(response.choices[0].message.content))
+            _eph.track(os.path.join(UPLOAD_FILES_DIR, f"{image_hash}.txt"))  # S382：无痕轮描述缓存登记台账
     return content
 
 async def analyze_image(image_url: str, prompt: str) -> str:
@@ -294,6 +297,7 @@ async def view_images(image_urls: list) -> str:
                     if not os.path.isfile(dest):
                         with open(dest, "wb") as _f:
                             _f.write(raw)
+                        _eph.track(dest)  # S382
                     urls.append(f"http://{_gh}:{_gp}/uploaded_files/{unique}")
             else:
                 # 本机本地路径：存在+扩展名校验后复制进 uploaded_files 生成内部 URL
@@ -311,6 +315,7 @@ async def view_images(image_urls: list) -> str:
                 dest = os.path.join(UPLOAD_FILES_DIR, unique)
                 if not os.path.isfile(dest):
                     shutil.copy2(p, dest)
+                    _eph.track(dest)  # S382
                 urls.append(f"http://{_gh}:{_gp}/uploaded_files/{unique}")
         except Exception as e:
             errs.append(f"{one}: {e!r}")
@@ -532,6 +537,7 @@ async def images_add_in_messages(request_messages: List[Dict], images: List[Dict
                             
                             with open(cache_file, "w", encoding='utf-8') as f:
                                 f.write(result_text)
+                            _eph.track(cache_file)  # S382：无痕轮描述缓存登记台账
     else:           
         for image in images:
             index = image['index']

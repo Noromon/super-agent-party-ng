@@ -23,6 +23,7 @@ from py.tool_registry import PLAN_BLOCKED_TOOLS, SENSITIVE_TOOLS
 from py import agent_activity as _agent_activity  # S232：在途请求计数（对话/长任务繁忙信号）
 from py import tool_cap as _tool_cap  # S233：工具轮数上限热值（轮边界动态读）
 from py import ext_mcp_registry  # S366：扩展 MCP 工具属主登记（单播调用/断连清理）
+from py import ephemeral as _ephem  # S382：无痕对话闸（is_quarantined 置位+会话 id 注册+写盘台账）
 from py.prompt_assembly import (
     AUTO_BEHAVIOR_HINT, DOCKER_ENV_INFO, INFERENCE_THINK_HINT, LATEX_DELIM_HINT,
     STICKER_IMAGE_RULE, TEXT2IMG_IMAGE_RULE, WSL_ENV_INFO,
@@ -458,6 +459,7 @@ def _shutdown_background_engines(diary_task, watcher_task):
 async def lifespan(app: FastAPI):
     sap_auth.write_token_file(USER_DATA_DIR)
     sap_auth.ensure_machine_token(USER_DATA_DIR)
+    _ephem.sweep_journal()  # S382：上次崩溃/强杀残留的无痕台账文件补删
     # M5：外联 API（/v1 /mcp）免 token 开关初始态；后续随 save_settings 刷新
     await _sync_external_api_token_flag()
     # S233：工具轮数上限/破限开关初始态（重启后破限须随已存设置恢复）；后续随 save_settings 刷新
@@ -1142,6 +1144,7 @@ class ChatRequest(BaseModel):
     sanitize_plain_output: bool = False  # S204：输出会被原样归档/转达的自动化轮（diary 等）——正文尸块剥除兜底
     is_sub_agent: bool = False
     is_quarantined: bool = False  # S160：受污染话题会话——跳过 mem0/日记/总结等一切持久化写入，保留读侧
+    ephemeral: bool = False  # S382：无痕会话——is_quarantined 超集：另豁免会话行落库+工具产物台账化
     recall_query: str = None
     enable_tools : List[str] = None
     disable_tools: List[str] = None
@@ -1749,6 +1752,7 @@ async def execute_tool_manually(request: Request):
     # S361b: 时效授权登记需要会话锚（本请求任务上下文，与 chat wrapper 同法）
     from py.approval_store import set_current_im_ctx as _sc
     _sc("web", str(data.get("conversation_id") or ""))
+    _ephem.arm_conv(str(data.get("conversation_id") or ""))  # S382：无痕会话审批工具的落盘登记台账
     result = await execute_approved_tool(
         data.get("tool_name"), data.get("tool_params"),
         data.get("approval_type"), data.get("stream_id"))
@@ -1828,6 +1832,7 @@ async def chat_endpoint(request: ChatRequest, fastapi_request: Request):
         getattr(request, "peer_id", "") or getattr(request, "conversation_id", ""))
     from py.image_saver import bind_conversation_images as _bci
     _bci(getattr(request, "messages", None))  # S373：会话附图 roster（短引用解析绑定）
+    _ephem.arm(request)  # S382：无痕轮置 is_quarantined+登记 conv id+台账 contextvar（非无痕零开销）
     _ceh.note_cap_turn(request)  # S361：turn 延续窗锚点（新任务消息=收回 turn 档）
     await _ceh.note_restart_leftover(request)  # S359：上一进程重启遗留=模型软通知（每 peer 一次性）
     _ceh.note_reap_alert(request)  # S362：本进程流回收=模型交代中断+核对 todo（每事故一次性）
@@ -2597,6 +2602,7 @@ async def _ws_save_conversations(websocket: WebSocket, data: dict):
     落库前敏感词净化；失败必须回 save_error（C-15）。"""
     try:
         cov_data = data.get("data", {})
+        cov_data["conversations"] = _ephem.filter_rows(cov_data.get("conversations") or [])  # S382 双保险
         await _sanitize_conversations_safety(cov_data.get("conversations") or [])
         await save_covs(cov_data)
     except Exception as _save_e:
@@ -2622,7 +2628,9 @@ async def _ws_save_conversations_delta(websocket: WebSocket, data: dict):
     import time as _t
     _m0 = _t.monotonic()
     payload = data.get("data", {}) or {}
-    incoming = [c for c in (payload.get("conversations") or []) if isinstance(c, dict) and c.get("id") is not None]
+    # S382：无痕会话行永不入库（双保险，前端 flush 已过滤）
+    incoming = _ephem.filter_rows(
+        [c for c in (payload.get("conversations") or []) if isinstance(c, dict) and c.get("id") is not None])
     try:
         _sz = len(json.dumps(payload, ensure_ascii=False, default=str))
     except Exception:

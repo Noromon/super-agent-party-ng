@@ -418,11 +418,26 @@ async def shutdown_server():
     if IS_DOCKER:
         return {"message": "Not allowed in Docker mode."}
 
+    try:
+        from py import ephemeral as _ephem  # S382：退出=一切无痕台账文件销毁（用户语义「退出即销毁」）
+        _ephem.purge_all()
+    except Exception as _pe:  # noqa: BLE001
+        logging.getLogger("app").info(f"[Ephemeral] shutdown purge 失败: {_pe}")
     logging.getLogger("app").info("Received shutdown request via API...")
     # 获取当前进程 ID 并发送终止信号
     # Windows 和 Linux/Mac 都支持 SIGTERM
     os.kill(os.getpid(), signal.SIGTERM)
     return {"message": "Shutting down..."}
+
+
+@router.post("/api/ephemeral/purge")
+async def ephemeral_purge(payload: dict):
+    """S382：删除某无痕会话的磁盘台账文件（前端删除无痕会话后调用；幂等）。"""
+    from py import ephemeral as _ephem
+    cid = str((payload or {}).get("conv_id") or "")
+    if not cid:
+        return {"ok": False, "reason": "conv_id 必填"}
+    return {"ok": True, "removed": _ephem.purge(cid)}
 
 
 

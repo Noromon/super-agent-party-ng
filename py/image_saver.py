@@ -19,6 +19,7 @@ import shutil
 from urllib.parse import unquote, urlparse
 
 from py.get_setting import UPLOAD_FILES_DIR, get_host, load_settings
+from py import ephemeral as _eph  # S382：无痕轮写盘台账
 
 _CONV_IMAGES = contextvars.ContextVar("sap_conv_images", default=None)
 
@@ -273,6 +274,7 @@ async def save_message_image(image: str, path: str) -> str:
             try:
                 bak = target.with_suffix(target.suffix + ".bak")
                 shutil.copy2(str(target), str(bak))
+                _eph.track(str(bak))  # S382：无痕轮备份件登记台账
                 backup_msg = "（备份 %s）" % bak.name
             except Exception:
                 backup_msg = ""
@@ -280,6 +282,7 @@ async def save_message_image(image: str, path: str) -> str:
         with open(str(tmp), "wb") as f:
             f.write(raw)
         os.replace(str(tmp), str(target))
+        _eph.track(str(target))  # S382：无痕轮落盘图登记台账
     except Exception as e:
         return "[Error] 落盘失败（%s → %s）：%s" % (src_desc, dest, e)
     return ("[OK] Saved '%s' → '%s'（%d 字节%s）%s。本调用只落盘了这一张图——"

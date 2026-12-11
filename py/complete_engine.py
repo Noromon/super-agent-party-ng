@@ -677,11 +677,13 @@ async def _complete_finalize(request, settings, response, m0, memoryId, cur_memo
                      if (settings.get('llmGuardSettings') or {}).get('enabled', True) else 0.0,
             wait_idle=(settings.get('llmGuardSettings') or {}).get('enabled', True),
             conv_key=_req_key(request))
-    try:
-        from py.turn_log import shadow_append as _shadow_append
-        await _shadow_append(request.conversation_id, request.messages, log=print)
-    except Exception as _tle:
-        logging.getLogger("app").info(f"[TurnLog] complete shadow skip: {_tle}")
+    from py import ephemeral as _eph  # S382
+    if not getattr(request, "is_quarantined", False) and not _eph.is_ephemeral():  # 无痕轮：turn_log 不落盘
+        try:
+            from py.turn_log import shadow_append as _shadow_append
+            await _shadow_append(request.conversation_id, request.messages, log=print)
+        except Exception as _tle:
+            logging.getLogger("app").info(f"[TurnLog] complete shadow skip: {_tle}")
     return response_dict
 
 

@@ -11,6 +11,7 @@ import websockets
 from py import html_to_md
 from py.get_setting import UPLOAD_FILES_DIR, LOG_DIR, get_port, load_settings
 from py.proxy_util import active_proxy
+from py import ephemeral as _eph  # S382：无痕轮写盘台账
 
 # 全局变量，用于保持当前上下文
 CURRENT_PAGE_INDEX = 0
@@ -240,6 +241,7 @@ async def take_snapshot(filePath=None, verbose=False):
         try:
             with open(filePath, 'w', encoding='utf-8') as f:
                 f.write(result)
+            _eph.track(filePath)  # S382：无痕轮快照文件登记台账
             return f"Snapshot saved to {filePath}"
         except Exception as e:
             return f"Error saving snapshot: {str(e)}"
@@ -442,6 +444,7 @@ async def collect_list(item, fields, key="", max_items=120, max_scrolls=40, paus
             fp = _os.path.join(UPLOAD_FILES_DIR, fn)
             with open(fp, "w", encoding="utf-8") as f:
                 f.write(json.dumps(d, ensure_ascii=False))
+            _eph.track(fp)  # S382
             d["preview_first10"] = items[:10]
             d["items"] = None
             d["body_path"] = fp
@@ -522,6 +525,7 @@ async def network_watch(mode="start", pattern="", include_body=False, trigger_sc
                     fp = _os.path.join(UPLOAD_FILES_DIR, fn)
                     with open(fp, "w", encoding="utf-8") as f:
                         f.write(payload)
+                    _eph.track(fp)  # S382
                     rd = d.get("read") or {}
                     d["read"] = {"total": rd.get("total"), "new_items": rd.get("new_items"),
                                  "items": [],
@@ -567,6 +571,7 @@ async def _netw_read_postprocess(d):
             fp = _os.path.join(UPLOAD_FILES_DIR, fn)
             with open(fp, "w", encoding="utf-8") as f:
                 f.write(body)
+            _eph.track(fp)  # S382
             it["body_path"] = fp
             # 127.0.0.1 写死：本机工具调用方，HOST 配成 0.0.0.0/局域网 IP 时反而不可用
             it["body_url"] = f"http://127.0.0.1:{get_port()}/uploaded_files/{fn}"
@@ -600,6 +605,7 @@ async def _netw_read_postprocess(d):
             fp2 = _os.path.join(UPLOAD_FILES_DIR, fn2)
             with open(fp2, "w", encoding="utf-8") as f:
                 f.write(payload)
+            _eph.track(fp2)  # S382
             brief = []
             for it in items[:8]:
                 if isinstance(it, dict):

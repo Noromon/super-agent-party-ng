@@ -109,7 +109,7 @@
                           @contextmenu.prevent.stop="openConvContextMenu(conv)"
                           style="padding-left: 24px;"> <!-- 缩进体现层级 -->
                         
-                        <i class="fa-regular fa-comment item-icon"></i>
+                        <i :class="conv.ephemeral ? 'fa-solid fa-user-secret item-icon' : 'fa-regular fa-comment item-icon'" :title="conv.ephemeral ? t('ephemeralOnTip') : ''"></i>
                         
                         <!-- 【修改点3】：右侧增加 padding-right: 35px 留出操作按钮的空间 -->
                         <div style="flex: 1; display: flex; flex-direction: column; overflow: hidden; justify-content: center; padding-right: 35px;">
@@ -548,6 +548,10 @@
 
                       <el-button :title="t('homeAssistant')" @click="HASettings.enabled = !HASettings.enabled; changeHAEnabled();" class="icon-btn homeAssistant-btn" :type="HASettings.enabled ? 'primary' : 'default'" v-if="MoreButtonDict.find(b => b.name === 'haButton')?.enabled&&!isCapsuleMode" circle>
                           <i class="fa-solid fa-house"></i>
+                        </el-button>
+
+                      <el-button :title="ephemeralMode ? t('ephemeralOnTip') : t('ephemeralOffTip')" @click="toggleEphemeralChat()" class="icon-btn ephemeralChat-btn" :type="ephemeralMode ? 'warning' : 'default'" v-if="!isCapsuleMode" circle>
+                          <i class="fa-solid fa-user-secret"></i>
                         </el-button>
 
                       <el-button :title="t('browserControl')" @click="chromeMCPSettings.enabled = !chromeMCPSettings.enabled; changeChromeMCPEnabled();" class="icon-btn browserControl-btn" :type="chromeMCPSettings.enabled ? 'primary' : 'default'" v-if="MoreButtonDict.find(b => b.name === 'chromeButton')?.enabled&&!isCapsuleMode" circle>

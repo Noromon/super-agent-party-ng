@@ -23,6 +23,7 @@ from py.ask_flow import is_ask_result as ask_flow_is_ask_result
 from py.diary_chat_integration import append_to_chat_buffer
 from py.diary_system import DEFAULT_BOOK_ID as DIARY_DEFAULT_BOOK
 from py.get_setting import UPLOAD_FILES_DIR
+from py import ephemeral as _eph  # S382：无痕轮写盘台账
 from py.guard import check_content_safety
 from py.image_draw import draw_action_feedback, draw_grid_on_image, scale_to_fit
 from py.llm_recovery import (acreate, attach_retry_note as llm_attach,
@@ -1208,6 +1209,7 @@ async def _stream_regrab(request, settings, results, images, fastapi_base_url):
         desktop_img_name = f"desktop_view_{uuid.uuid4().hex}.png"
         desktop_img_path = os.path.join(UPLOAD_FILES_DIR, desktop_img_name)
         await asyncio.to_thread(display_image.save, desktop_img_path, optimize=True)
+        _eph.track(desktop_img_path)  # S382：无痕轮桌面截图登记台账
                             
         desktop_url = f"{fastapi_base_url}uploaded_files/{desktop_img_name}"
                             
@@ -1690,6 +1692,8 @@ async def _stream_finalize_jobs(request, settings, full_content, user_prompt, m0
     """turn-log shadow append + affection extraction + mem0 submit job.
     S317：hold_abort=True 表示本轮因审批弹窗/ask 卡片挂起而结束——会话尚未推进，
     mem0 提取既提取到半截内容，又会打穿本地网关的 KV 前缀缓存，本轮跳过。"""
+    if getattr(request, "is_quarantined", False) or _eph.is_ephemeral():  # S382 无痕轮：全切持久化写
+        return
     try:
         from py.turn_log import shadow_append as _shadow_append
         await _shadow_append(request.conversation_id, request.messages, log=print)

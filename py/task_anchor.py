@@ -146,7 +146,9 @@ async def anchor_stream_in(request):
             return
         live = last_genuine_user_text(msgs)
         if live:
-            await remember_anchor(cid, live)
+            from py import ephemeral as _eph  # S382
+            if not getattr(request, "is_quarantined", False) and not _eph.is_ephemeral():  # 无痕轮锚点不落盘
+                await remember_anchor(cid, live)
             return
         # S331：优先任务原文锚（original，写入一次不被覆盖）；无则回退滚动锚
         anchor = await fetch_anchor_original(cid) or await fetch_anchor(cid)

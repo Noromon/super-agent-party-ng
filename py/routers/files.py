@@ -18,6 +18,7 @@ from py.file_utils import (ALLOWED_EXTENSIONS, ALLOWED_IMAGE_EXTENSIONS,
                            ALLOWED_VRMA_EXTENSIONS, ALLOWED_GAUSS, GAUSS_DIR,
                            animation_dir, make_file_url, scan_motion_files)
 from py import auth as sap_auth
+from py import ephemeral as _eph  # S382：无痕轮写盘台账
 from py.get_setting import DEFAULT_VRM_DIR, EXT_DIR, TOOL_TEMP_DIR, UPLOAD_FILES_DIR, USER_DATA_DIR, load_settings
 from py.load_files import get_file_content
 from pydantic import BaseModel
@@ -62,6 +63,7 @@ async def load_file_endpoint(request: Request, files: List[UploadFile] = File(No
                 with open(destination, "wb") as buffer:
                     content = await file.read()
                     buffer.write(content)
+                _eph.track(destination)  # S382：无痕轮上传文件登记台账
                 
                 # ✨ 修改点：根据后缀决定 type
                 current_type = get_file_type(file_extension)
@@ -102,6 +104,7 @@ async def load_file_endpoint(request: Request, files: List[UploadFile] = File(No
                 
                 with open(file_path, "rb") as src, open(destination, "wb") as dst:
                     dst.write(src.read())
+                _eph.track(destination)  # S382
                 
                 # ✨ 修改点：根据后缀决定 type
                 current_type = get_file_type(file_extension)

@@ -841,6 +841,12 @@ async def _write_settings_row(settings):
     # D-2 护栏：会话不属于主配置；用副本 pop，不改动调用方内存对象
     if "conversations" in settings:
         settings = {k: v for k, v in settings.items() if k != "conversations"}
+    try:
+        from py import ephemeral as _ephem  # S382：无痕会话指针不落设置行（不泄露存在过无痕）
+        if _ephem.is_conv_ephemeral(settings.get("conversationId")):
+            settings = {k: v for k, v in settings.items() if k != "conversationId"}
+    except Exception:  # noqa: BLE001
+        pass
     # M4c/X-12: 敏感字段 DPAPI 封装后落盘（内存对象保持明文）
     import time as _t
     _m0 = _t.monotonic()

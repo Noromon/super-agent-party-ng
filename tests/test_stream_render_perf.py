@@ -346,7 +346,8 @@ def test_s114_native_buttons_and_pending_meter():
     lines = _read("static/templates/page_home.html").split("\n")
     # S197：提问卡模板插入（1-based 321 起 +22 行）→ 后两段热区区间随动平移
     # S337：待办面板后台移交条（1-based 696 起 +9 行）→ 第三段再 +9 平移
-    for i in list(range(184, 200)) + list(range(381, 397)) + list(range(1160, 1191)):
+    # S382：无痕按钮（1-based 553 前区 +4 行）→ 第三段再 +4 平移
+    for i in list(range(184, 200)) + list(range(381, 397)) + list(range(1164, 1195)):
         assert "<el-button" not in lines[i], i + 1
     home = "\n".join(lines)
     assert home.count('<button type="button" class="el-button') >= 16

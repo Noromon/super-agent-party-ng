@@ -481,6 +481,7 @@ Object.assign(vue_methods, {
                     asyncToolsID: this.asyncToolsID || [],
                     reasoning_effort: this.reasoning_effort,
                     conversation_id: this.stringifyEntityId(this.conversationId),
+                    ephemeral: this.convIsEphemeral(this.conversationId),  // S382：无痕轮闸（is_quarantined 超集）
                     group_id: this.stringifyEntityId(this.activeConversationGroupId || this.draftConversationGroupId || 'default'),
                     user_message_id: this.stringifyEntityId(latestUserMessage?.id || null),
                 }),

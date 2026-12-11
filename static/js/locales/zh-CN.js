@@ -1028,6 +1028,8 @@ window.lang_zhCN = {
         'HANotice3': '3. 基础URL默认为`http://localhost:8123`，你需要改成`http://<你的IP>:8123`',
         'HANotice4': '4. 点击Home Assistant左下角的用户头像，再点击安全，在最下方添加长期访问令牌，将令牌复制到API密钥中',
         'browserControl': '浏览器控制',
+        'ephemeralOnTip': '无痕会话已开启：新会话不落库/记忆，期间产物退出即删（云端 API 侧不受控）',
+        'ephemeralOffTip': '开启无痕会话：新会话不写入历史/记忆，期间产生的文件退出或删会话时销毁',
         'browserNotice1': '1. 点击上方的链接，安装`browser mcp`浏览器扩展',
         'browserNotice2': '2. 你的电脑需要安装node环境，可以从 `https://nodejs.org/en/download` 下载安装',
         'browserNotice3': '3. 先在本页面启动浏览器控制，然后在新扩展页面点击连接。如果显示无任何连接，请断开新扩展页面的连接，再点击连接。',

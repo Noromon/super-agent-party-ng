@@ -65,7 +65,9 @@ async def compact_conversation_endpoint(request: Request):
                                      extra_params=None, reasoner_client=r_cli, reasoner_model=r_model)
         if not res:
             return {"ok": False, "reason": "not-worth-compacting"}
-        req_stub = _srv.ChatRequest(messages=messages, conversation_id=conversation_id)
+        from py import ephemeral as _ephem  # S382：无痕会话手动压缩同样豁免摘要落盘
+        req_stub = _srv.ChatRequest(messages=messages, conversation_id=conversation_id,
+                                    ephemeral=_ephem.is_conv_ephemeral(conversation_id))
         _srv._write_context_state(settings, req_stub, res)
         return {"ok": True, "summary": res["summary"], "task_mode": res["task_mode"],
                 "compacted_count": res["compacted_count"]}

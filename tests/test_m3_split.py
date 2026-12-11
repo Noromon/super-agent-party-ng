@@ -18,7 +18,7 @@ GIANT_WHITELIST = {
     # S65-P3：lifespan +19 行（引擎启动/停止钩子）、ws +5 行（save_settings 热更）越过 300 线，冻结现值，后续拆分时下调
     # S146（M5）：lifespan +2 行（外联 API 免 token 开关同步钩子），冻结现值
     # S336：client 创建区装闸（wrap_client/max_retries 注记）+3 越线，重冻结现值
-    "lifespan": 321,  # S337: +后台移交台账装载/停监 ???????? +4
+    "lifespan": 322,  # S382: +无痕 journal 崩溃残留补删钩子 1 行（321→322）
     # S71：ws +4 行（get_diary_im_targets 两行分支，重活已抽 _ws_diary_im_targets 模块级 helper），重冻结 302->306
     "websocket_endpoint": 306,
     # S132/S150/S153/S330：execute_approved_tool 曾因 import+副本表 314→325 冻结；
@@ -106,11 +106,11 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3143,  # S379: devtools_tool 退役换 cookie_tool 导出（行数持平 3143）
+        "server.py": 3151,  # S382: +ephemeral 导入/字段/arm/arm_conv/sweep/ws 双保险过滤（3143→3151）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
-    "py/stream_engine.py": 1794,   # S362: +tool_exec_exempt with 包裹+import（1792→1794）
+    "py/stream_engine.py": 1797,   # S382: +无痕闸+track+import（1794→1797）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
-    "py/stream_prep.py": 1551,  # S363: +闸门 pause 出口句/paused 豁免注释（1549→1551）
+    "py/stream_prep.py": 1554,  # S382: +无痕闸+track+import（1551→1554）
     "py/complete_engine.py": 1010,
     "py/prompt_builders.py": 1062,  # S363: +digest paused 图标/计数/尾行与指令句（1054→1062）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
