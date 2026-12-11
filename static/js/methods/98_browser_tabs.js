@@ -375,6 +375,15 @@ Object.assign(vue_methods, {
 
     // 1. 修改 IPC 消息处理函数
     async handleWebviewIpcMessage(event) {
+        // S380：guest 页内按 F12 的回传（焦点在网页里时宿主 window 听不到键）——
+        // event.target 即按键 webview，按 DOM id（webview-{tabId}）定位标签切面板
+        if (event.channel === 'devtools-request') {
+            const el = event.target;
+            const tid = (el && el.id && String(el.id).startsWith('webview-'))
+                ? Number(String(el.id).slice(9)) : this.currentTabId;
+            this._toggleTabDevtools(tid);
+            return;
+        }
         if (event.channel === 'ai-toolbar-action') {
             const { action, text } = event.args[0];
             if (!text) return;
@@ -790,17 +799,25 @@ Object.assign(vue_methods, {
         } catch (e) { return 'Error: ' + ((e && e.message) || e); }
     },
 
-    // S379：工具栏按钮/F12——切换当前标签 guest 的 DevTools（用户直连，无开关闸）。
-    // active 态由 devtools-opened/closed 事件驱动；此处先乐观翻转保证点击即响应。
+    // S379：工具栏按钮/宿主 F12——切换当前标签 guest 的 DevTools（用户直连，无开关闸）。
     toggleTabDevToolsUI() {
         const tab = this.currentTab;
         if (!tab || !tab.url) {
             try { showNotification(this.t('browserDevtoolsNoPage') || '当前没有可检查的页面', 'info'); } catch { /* 通知失败不打断 */ }
             return;
         }
-        const out = this.setTabDevTools(tab.id, tab.devtoolsOpen ? 'close' : 'open');
-        if (typeof out === 'string' && (out.startsWith('Error') || out.startsWith('Tab '))) return;
-        tab.devtoolsOpen = !tab.devtoolsOpen;
+        this._toggleTabDevtools(tab.id);
+    },
+
+    // S380：三入口（工具栏/宿主 F12、guest 回传、右键菜单）共用的 toggle 单一实现——
+    // 乐观翻转保证点击即响应，权威态由 devtools-opened/closed 事件回写。
+    _toggleTabDevtools(id) {
+        const tab = this.browserTabs.find(t => t.id === id);
+        const out = this.setTabDevTools(id, tab && tab.devtoolsOpen ? 'close' : 'open');
+        if (tab && !(typeof out === 'string' && (out.startsWith('Error') || out.startsWith('Tab ')))) {
+            tab.devtoolsOpen = !tab.devtoolsOpen;
+        }
+        return out;
     },
 
     // S379：agent webview_cookie 落点——Cookie 属分区不属标签，从 wcId 解析 session，

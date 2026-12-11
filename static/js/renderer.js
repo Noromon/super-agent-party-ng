@@ -775,9 +775,8 @@ const app = Vue.createApp({
               } else if (action === 'duplicate') {
                   this.tabDuplicate(tabId);
               } else if (action === 'devtools') {
-                  // S379：右键菜单呼出/关闭该标签 DevTools（active 态由面板事件回写）
-                  const tb = this.browserTabs.find(t => t.id === tabId);
-                  this.setTabDevTools(tabId, tb && tb.devtoolsOpen ? 'close' : 'open');
+                  // S379/S380：右键菜单 toggle DevTools（与工具栏/guest 回传共用 _toggleTabDevtools）
+                  this._toggleTabDevtools(tabId);
               }
           });
           window.electron.ipcRenderer.on('conversation-action', (payload) => {

@@ -3,6 +3,17 @@
 // static/js/webview-preload.js
 const { ipcRenderer, webFrame } = require('electron');
 
+// S380：guest 页内 F12 回传——焦点在网页内容里时宿主 window 的 handleKeyDown
+// 收不到键（guest 是独立渲染进程），这里在顶层文档捕获后回传宿主切换本标签
+// DevTools。捕获阶段防页面自行吞键；已知边缘：跨源 iframe 内焦点不跨帧冒泡，
+// 请用工具栏按钮/标签右键菜单入口。
+window.addEventListener('keydown', (e) => {
+    if (e && e.key === 'F12' && !e.repeat) {
+        e.preventDefault();
+        try { ipcRenderer.sendToHost('devtools-request'); } catch { /* webview 已分离 */ }
+    }
+}, true);
+
 const stealthScript = `
 (() => {
     // 0. 防重复注入标记

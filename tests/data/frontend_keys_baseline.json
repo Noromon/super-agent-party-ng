@@ -237,6 +237,7 @@
   "_showStreamRetryNote",
   "_syncAssistantBody",
   "_toggleHighlight",
+  "_toggleTabDevtools",
   "_waitLoadStop",
   "_wvExec",
   "abortTranslate",
