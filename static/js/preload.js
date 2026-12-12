@@ -116,6 +116,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   requestFreezeCapture: () => ipcRenderer.send('sap-freeze-capture'),
   startVRMWindow: (windowConfig) => ipcRenderer.invoke('start-vrm-window', windowConfig),
   stopVRMWindow: () => ipcRenderer.invoke('stop-vrm-window'),
+  // S384：无边框窗自关闭（Electron 39 起 window.close() 对 BrowserWindow 开窗无效）
+  closeCurrentWindow: () => ipcRenderer.invoke('close-current-window'),
   // S91(THA)：桌宠窗口
   startTHAWindow: (windowConfig) => ipcRenderer.invoke('start-tha-window', windowConfig),
   stopTHAWindow: () => ipcRenderer.invoke('stop-tha-window'),

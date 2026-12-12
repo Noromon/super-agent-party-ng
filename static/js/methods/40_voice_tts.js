@@ -999,6 +999,7 @@ Object.assign(vue_methods, {
         const windowConfig = {
           width: this.VRMConfig.windowWidth,
           height: this.VRMConfig.windowHeight,
+          profile: 'default',  // S384：主进程按 profile 去重（连点=聚焦，不堆叠）
         };
         await window.electronAPI.startVRMWindow(windowConfig);
       } catch (error) {
@@ -1024,6 +1025,7 @@ Object.assign(vue_methods, {
         const windowConfig = {
           width: this.VRMConfig.newVRM[name].windowWidth,
           height: this.VRMConfig.newVRM[name].windowHeight,
+          profile: name,  // S384：角色卡各一窗互不踩踏，同卡连点=聚焦
         };
         await window.electronAPI.startVRMWindow(windowConfig);
     } else {
@@ -1035,6 +1037,17 @@ Object.assign(vue_methods, {
   } finally {
     this.isVRMStarting = false;
   }
+  },
+
+    async stopVRM() {
+    // S384：关闭全部 VRM 桌宠窗（deploy-bot 卡停止键；stopVRMWindow 无参=全关，
+    // 与 THA 卡停止按钮对称——窗内×走 close-current-window 单窗关闭）
+    if (!this.isElectron) return;
+    try {
+      await window.electronAPI.stopVRMWindow();
+    } catch (error) {
+      console.error('停止VRM失败:', error);
+    }
   },
 
   async startVRMweb() {

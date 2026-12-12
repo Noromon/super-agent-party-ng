@@ -1121,6 +1121,7 @@
   "stopTTSActivities",
   "stopTelegramBot",
   "stopTimer",
+  "stopVRM",
   "stopVTS",
   "stopWeComBot",
   "stopWechatBot",

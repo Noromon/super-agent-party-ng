@@ -3200,7 +3200,11 @@ function addcontrolPanel() {
         closeButton.addEventListener('mouseleave', () => {
             closeButton.style.background = 'rgba(255,255,255,0.95)'; closeButton.style.transform = 'scale(1)'; closeButton.style.boxShadow = '0 4px 12px rgba(0,0,0,0.15)';
         });
-        bindTapEvent(closeButton, (e) => { window.close(); });
+        // S384：Electron 下 window.close() 对本窗静默无效——显式走主进程；浏览器/OBS 源回退
+        bindTapEvent(closeButton, (e) => {
+            if (window.electronAPI && window.electronAPI.closeCurrentWindow) window.electronAPI.closeCurrentWindow();
+            else window.close();
+        });
 
         // ======= 以下为收纳在子面板中的按钮 =======
 

@@ -17,6 +17,7 @@ let workspaceWatcher = null; // 声明全局的 watcher 变量
 let vmcUdpPort = null;          // osc.UDPPort 实例
 let vmcReceiverActive = false;  // 接收是否运行
 let vrmWindows = []; 
+const vrmProfiles = new Map(); // S384：profile→窗口登记（default/角色卡名各一窗，连点=聚焦防堆叠）
 let thaWindows = []; // S91(THA)：桌宠窗口列表
 let minimalWindow = null; // S135(minimal)：极简模式窗口（上游 A4；island 联动行不随迁=R6）
 let dynamicIslandWindow = null; // S139(R6)：灵动岛全屏覆盖窗口（上游终态）
@@ -1696,6 +1697,16 @@ ipcMain.handle('upload-to-workspace', async (event, { targetDirPath, sourceFileP
 });
 
     ipcMain.handle('start-vrm-window', async (_, windowConfig = {}) => {
+      // S384：按 profile 去重（仿 SoulX 单例先例）——同 profile 已存在=聚焦；
+      // 多角色卡各自成窗的能力保留，连点不再堆叠窗群
+      const profile = String(windowConfig.profile || 'default');
+      const prevWin = vrmProfiles.get(profile);
+      if (prevWin && !prevWin.isDestroyed()) {
+        if (prevWin.isMinimized()) prevWin.restore();
+        prevWin.show();
+        prevWin.focus();
+        return prevWin.id;
+      }
       const { width, height } = screen.getPrimaryDisplay().workAreaSize;
 
       // 使用传入的配置或默认值
@@ -1744,16 +1755,27 @@ ipcMain.handle('upload-to-workspace', async (event, { targetDirPath, sourceFileP
       vrmWindow.setAlwaysOnTop(true);
       // 保存窗口引用
       vrmWindows.push(vrmWindow);
+      vrmProfiles.set(profile, vrmWindow);
 
       // 窗口关闭处理
       vrmWindow.on('closed', () => {
         vrmWindows = vrmWindows.filter(w => w !== vrmWindow);
+        if (vrmProfiles.get(profile) === vrmWindow) vrmProfiles.delete(profile);  // S384
       });
 
       return vrmWindow.id;  // 可选：返回窗口 ID 用于后续操作
     });
     // S91(THA)：桌宠窗口（透明置顶无边框，仿 vrm 窗先例，参数随上游终态）
     ipcMain.handle('start-tha-window', async (_, windowConfig = {}) => {
+      // S384：单例复用（仿 SoulX 先例）——连点聚焦已有窗，不再堆叠
+      thaWindows = thaWindows.filter(w => !w.isDestroyed());
+      if (thaWindows.length > 0) {
+        const existing = thaWindows[0];
+        if (existing.isMinimized()) existing.restore();
+        existing.show();
+        existing.focus();
+        return existing.id;
+      }
       const { width, height } = screen.getPrimaryDisplay().workAreaSize;
       const windowWidth = windowConfig.width || 540;
       const windowHeight = windowConfig.height || 540;
@@ -2390,6 +2412,13 @@ ipcMain.handle('upload-to-workspace', async (event, { targetDirPath, sourceFileP
     ipcMain.handle('get-ignore-mouse-status', (event) => {
         const win = BrowserWindow.fromWebContents(event.sender);
         return win.isIgnoreMouseEvents();
+    });
+    // S384：无边框悬浮窗自关闭通道——Electron 39 起 renderer 的 window.close()
+    // 对非 window.open 开窗静默无效（桌宠×成死键的病根）；主窗不在授权面
+    ipcMain.handle('close-current-window', (event) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (win && win !== mainWindow && !win.isDestroyed()) win.close();
+      return true;
     });
     ipcMain.handle('stop-vrm-window', (_, windowId) => {
       if (windowId !== undefined) {

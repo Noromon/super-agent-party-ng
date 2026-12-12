@@ -2294,7 +2294,7 @@
                                   <i class="fa-solid fa-play"></i>
                                 </template>
                               </el-button>
-                            <!-- 在浏览器启动按钮 -->
+                              <!-- 在浏览器启动按钮 -->
                               <el-button 
                                 type="primary" 
                                 @click="startVRMweb" 
@@ -2306,6 +2306,15 @@
                                 <template v-else>
                                   <i class="fa-solid fa-window-maximize"></i>
                                 </template>
+                              </el-button>
+                            <!-- S384：停止按钮——关闭全部 VRM 桌宠窗（与 THA 卡对称） -->
+                              <el-button 
+                                v-if="isElectron"
+                                type="danger" 
+                                @click="stopVRM" 
+                                circle
+                               :title="t('stop_table_pet')">
+                                <i class="fa-solid fa-stop"></i>
                               </el-button>
                           </div>
                         </div>

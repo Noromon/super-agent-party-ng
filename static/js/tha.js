@@ -590,7 +590,11 @@ bindTapEvent(subtitleBtn, async () => {
 
 // --- App Control ---
 bindTapEvent(refreshBtn, () => location.reload());
-bindTapEvent(closeBtn, () => window.close());
+// S384：Electron 下 window.close() 对本窗静默无效——显式走主进程；浏览器源回退
+bindTapEvent(closeBtn, () => {
+  if (window.electronAPI && window.electronAPI.closeCurrentWindow) window.electronAPI.closeCurrentWindow();
+  else window.close();
+});
 bindTapEvent(wsStatusBtn, () => { disconnectRender(); disconnectTTS(); setTimeout(() => { connectRender(); connectTTS(); }, 500); });
 
 // Initial Tooltip Bindings (Dynamic i18n mapping)
