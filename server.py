@@ -1360,8 +1360,9 @@ async def tools_change_messages(request: ChatRequest, settings: dict):
         desktop_message = "\n\n用户与你对话时，如果发了图片给你，有可能是给你发当前的桌面截图。\n\n"
         content_append(request.messages, 'system', desktop_message)
     if settings['tools']['time']['enabled'] and settings['tools']['time']['triggerMode'] == 'beforeThinking':
+        # S385：秒级时刻原 content_prepend 进 msg[0]=每新请求前缀必炸（400k 全重算），移动态尾
         time_message = f"\n\n最后一条消息发送时间：{local_timezone}  {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime())}\n\n"
-        content_prepend(request.messages, 'system', time_message)
+        append_dynamic_block(request, time_message)
     if settings['tools']['inference']['enabled']:
         inference_message = INFERENCE_THINK_HINT
         content_prepend(request.messages, 'user', f"{inference_message}\n\n用户：")
@@ -1833,6 +1834,11 @@ async def chat_endpoint(request: ChatRequest, fastapi_request: Request):
     from py.image_saver import bind_conversation_images as _bci
     _bci(getattr(request, "messages", None))  # S373：会话附图 roster（短引用解析绑定）
     _ephem.arm(request)  # S382：无痕轮置 is_quarantined+登记 conv id+台账 contextvar（非无痕零开销）
+    try:  # S385：清快照/重放带回的陈旧 runtime_note，防逐轮累积击穿其后历史前缀（正常请求=零命中）
+        from py.prompt_builders import purge_runtime_note
+        purge_runtime_note(getattr(request, "messages", None))
+    except Exception:
+        pass
     _ceh.note_cap_turn(request)  # S361：turn 延续窗锚点（新任务消息=收回 turn 档）
     await _ceh.note_restart_leftover(request)  # S359：上一进程重启遗留=模型软通知（每 peer 一次性）
     _ceh.note_reap_alert(request)  # S362：本进程流回收=模型交代中断+核对 todo（每事故一次性）

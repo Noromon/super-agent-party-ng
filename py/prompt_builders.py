@@ -79,6 +79,40 @@ def append_dynamic_block(request, block):
         content_append(request.messages, 'system', block)
 
 
+def purge_runtime_note(messages) -> int:
+    """S385：装配前清除重放带入的陈旧 runtime_note——审批快照/重放路径会把
+    上一轮的 note 原样带回，注入按并入语义逐轮累积，note 之后的历史前缀
+    每轮被击穿；入口先清后注=每轮全新重建。返回清除条数。"""
+    if not isinstance(messages, list):
+        return 0
+    drop = [i for i, m in enumerate(messages)
+            if isinstance(m, dict) and m.get("name") == RUNTIME_NOTE_NAME]
+    for i in reversed(drop):
+        messages.pop(i)
+    return len(drop)
+
+
+def format_recall_memories(mem_obj) -> str:
+    """S385：长期记忆召回瘦身——剥离模型读不懂的 id/hash/score/时间戳等
+    JSON 噪声，仅保留记忆正文行；兼容 mem0 {results:[...]} 与 [...] 两种
+    形状；解析失败返回 ''（调用方跳过注入，省 token 且免动态段抖动）。"""
+    try:
+        if isinstance(mem_obj, str):
+            mem_obj = json.loads(mem_obj) if mem_obj.strip() else None
+        items = mem_obj.get("results") if isinstance(mem_obj, dict) else mem_obj
+        if not isinstance(items, list):
+            return ""
+        lines = []
+        for it in items:
+            text = (str(it.get("memory") or it.get("text") or "") if isinstance(it, dict)
+                    else str(it or "")).strip()
+            if text:
+                lines.append(f"- {text}")
+        return "\n".join(lines)
+    except Exception:
+        return ""
+
+
 async def read_todos_local(cwd: str) -> list:
     """读取本地待办事项（跨平台）"""
     todo_file = Path(cwd) / ".agent" / "ai_todos.json"

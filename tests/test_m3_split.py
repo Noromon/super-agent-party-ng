@@ -106,13 +106,13 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3151,  # S382: +ephemeral 导入/字段/arm/arm_conv/sweep/ws 双保险过滤（3143→3151）
+        "server.py": 3157,  # S385: 时刻移尾+入口 purge_runtime_note（3151→3157）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1797,   # S382: +无痕闸+track+import（1794→1797）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
-    "py/stream_prep.py": 1554,  # S382: +无痕闸+track+import（1551→1554）
+    "py/stream_prep.py": 1557,  # S385: 召回剥噪+移尾（1554→1557）
     "py/complete_engine.py": 1010,
-    "py/prompt_builders.py": 1062,  # S363: +digest paused 图标/计数/尾行与指令句（1054→1062）
+    "py/prompt_builders.py": 1096,  # S385: +purge_runtime_note/format_recall_memories（1062→1096）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
     "py/stream_response.py": 611,  # S383: +inflight 无痕豁免条件 1 行（610→611）
     "py/vision_tools.py": 600,

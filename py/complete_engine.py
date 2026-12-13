@@ -210,12 +210,15 @@ async def _complete_character_context(request, settings, user_prompt, cur_memory
                 )
                 if is_diary:
                     relevant_memories = _diary_recall_sample(relevant_memories, memoryLimit)
-                relevant_memories = json.dumps(neutralize_deep(relevant_memories, "recall"), ensure_ascii=False)
+                # S385：召回剥噪+移尾（与 stream 路径同法，见 stream_prep）
+                from py.prompt_builders import append_dynamic_block, format_recall_memories
+                slim = format_recall_memories(neutralize_deep(relevant_memories, "recall"))
             except Exception as e:
                 logging.getLogger("app").warning(f"m0.search error: {e}")
-                relevant_memories = ""
-            logging.getLogger("app").info("添加相关记忆：\n\n" + relevant_memories + "\n\n相关结束\n\n")
-            content_append(request.messages, 'system', "之前的相关记忆：\n\n" + relevant_memories + "\n\n相关结束\n\n") 
+                slim = ""
+            if slim:
+                logging.getLogger("app").info("添加相关记忆：\n\n" + slim + "\n\n相关结束\n\n")
+                append_dynamic_block(request, "之前的相关记忆：\n\n" + slim + "\n\n相关结束\n\n") 
 
 
 async def _complete_web_search_setup(request, settings, user_prompt, tools, enable_web_search):

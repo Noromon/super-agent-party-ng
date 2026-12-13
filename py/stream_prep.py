@@ -1062,12 +1062,15 @@ async def _stream_character_context(request, settings, user_prompt, cur_memory, 
                 user_id=memoryId, 
                 limit=memoryLimit
             )
-            relevant_memories = json.dumps(neutralize_deep(relevant_memories, "recall"), ensure_ascii=False)
+            # S385：召回剥噪（id/hash/score/时间戳模型读不懂）+移尾（每轮变，拼 msg[0]=前缀缓存全灭）
+            from py.prompt_builders import append_dynamic_block, format_recall_memories
+            slim = format_recall_memories(neutralize_deep(relevant_memories, "recall"))
         except Exception as e:
             logging.getLogger("app").warning(f"m0.search error: {e}")
-            relevant_memories = ""
-        logging.getLogger("app").info("添加相关记忆：\n\n" + relevant_memories + "\n\n相关结束\n\n")
-        content_append(request.messages, 'system', "之前的相关记忆：\n\n" + relevant_memories + "\n\n相关结束\n\n")                   
+            slim = ""
+        if slim:
+            logging.getLogger("app").info("添加相关记忆：\n\n" + slim + "\n\n相关结束\n\n")
+            append_dynamic_block(request, "之前的相关记忆：\n\n" + slim + "\n\n相关结束\n\n")                   
 
 
 async def _stream_async_tools(request, async_tools_id):
