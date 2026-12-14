@@ -5,6 +5,7 @@
 # 入口 purge_runtime_note 清快照重放带回的旧 note（防逐轮累积击穿其后前缀）。
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -18,9 +19,9 @@ if "py" in sys.modules and not hasattr(sys.modules["py"], "__path__"):
 os.environ.setdefault("SAP_DATA_DIR", os.path.join(os.environ.get("TEMP", "/tmp"), "sap-s385"))
 
 from py import prompt_builders as pb  # noqa: E402
-from py.prompt_builders import (RUNTIME_NOTE_NAME, append_dynamic_block,  # noqa: E402
-                                append_runtime_note, format_recall_memories,
-                                purge_runtime_note)
+from py.prompt_builders import (RUNTIME_NOTE_NAME, _recall_time_str,  # noqa: E402
+                                append_dynamic_block, append_runtime_note,
+                                format_recall_memories, purge_runtime_note)
 
 ROOT = Path(_ROOT)
 
@@ -90,6 +91,40 @@ class TestFormatRecallMemories:
         assert format_recall_memories(None) == ""
         assert format_recall_memories({"results": [{"memory": "  "}, None, 5]}) == "- 5"
 
+    # S386：记录时间回补
+    def test_timestamp_prefixed_lines(self):
+        out = format_recall_memories({"results": [
+            {"memory": "A", "created_at": "2026-10-18T06:37:47.014893-07:00"},
+            {"memory": "B", "metadata": {"timetamp": "2026-10-18 21:31:39"}},
+        ]})
+        pat = re.compile(r"^- \[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] [AB]$")
+        lines = out.splitlines()
+        assert len(lines) == 2 and all(pat.match(ln) for ln in lines)
+
+    def test_created_at_preferred_over_timetamp(self):
+        from datetime import datetime
+        expect = datetime.fromisoformat("2026-01-02T03:04:05+00:00").astimezone().strftime("%Y-%m-%d %H:%M")
+        out = format_recall_memories({"results": [
+            {"memory": "A", "created_at": "2026-01-02T03:04:05+00:00",
+             "metadata": {"timetamp": "2020-12-31 23:59:59"}},
+        ]})
+        assert out == f"- [{expect}] A"
+
+    def test_same_instant_renders_identically(self):
+        a = _recall_time_str({"created_at": "2026-10-18T06:37:47-07:00"})
+        b = _recall_time_str({"created_at": "2026-10-18T13:37:47+00:00"})
+        assert a == b and re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", a)
+
+    def test_z_suffix_accepted(self):
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}",
+                            _recall_time_str({"created_at": "2026-10-18T13:37:47Z"}))
+
+    def test_bad_or_missing_time_bare_line(self):
+        assert _recall_time_str({}) == ""
+        assert _recall_time_str({"created_at": "t"}) == ""
+        assert _recall_time_str({"metadata": "not-dict"}) == ""
+        assert format_recall_memories({"results": [{"memory": "A", "created_at": "t"}]}) == "- A"
+
 
 class TestDynamicBlockRouting:
     def test_fallback_to_msg0_when_off(self, monkeypatch):
@@ -119,6 +154,8 @@ class TestSourcePins:
             src = (ROOT / rel).read_text(encoding="utf-8")
             assert "format_recall_memories" in src, rel
             assert "之前的相关记忆" in src, rel
+            # S386：块头带记录时间说明（一次/块）
+            assert "之前的相关记忆（[]内为记录时间）：" in src, rel
             assert "content_append(request.messages, 'system', \"之前的相关记忆" not in src, rel
 
     def test_entry_purges_note_before_injection(self):

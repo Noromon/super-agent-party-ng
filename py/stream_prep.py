@@ -1070,7 +1070,7 @@ async def _stream_character_context(request, settings, user_prompt, cur_memory, 
             slim = ""
         if slim:
             logging.getLogger("app").info("添加相关记忆：\n\n" + slim + "\n\n相关结束\n\n")
-            append_dynamic_block(request, "之前的相关记忆：\n\n" + slim + "\n\n相关结束\n\n")                   
+            append_dynamic_block(request, "之前的相关记忆（[]内为记录时间）：\n\n" + slim + "\n\n相关结束\n\n")                   
 
 
 async def _stream_async_tools(request, async_tools_id):

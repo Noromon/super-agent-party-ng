@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import platform
+from datetime import datetime
 from pathlib import Path
 
 import aiofiles
@@ -92,10 +93,33 @@ def purge_runtime_note(messages) -> int:
     return len(drop)
 
 
+def _recall_time_str(item: dict) -> str:
+    """S386：记忆记录时刻（本地时区、分钟精度）——created_at（ISO 带偏移）
+    优先，回落 metadata.timetamp（本机 naive 串）；不可解析返回 ''。
+    S385 剥噪时误丢了时间，而记忆时效是模型判断偏好变更先后的关键信息。"""
+    dt = None
+    for raw in (str(item.get("created_at") or "").strip(),
+                str((item.get("metadata") or {}).get("timetamp") or "").strip()
+                if isinstance(item.get("metadata"), dict) else ""):
+        if not raw:
+            continue
+        try:
+            dt = datetime.fromisoformat(raw.replace(" ", "T").replace("Z", "+00:00"))
+            break
+        except Exception:
+            dt = None
+    if dt is None:
+        return ""
+    try:
+        return dt.astimezone().strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return ""
+
+
 def format_recall_memories(mem_obj) -> str:
-    """S385：长期记忆召回瘦身——剥离模型读不懂的 id/hash/score/时间戳等
-    JSON 噪声，仅保留记忆正文行；兼容 mem0 {results:[...]} 与 [...] 两种
-    形状；解析失败返回 ''（调用方跳过注入，省 token 且免动态段抖动）。"""
+    """S385/S386：长期记忆召回瘦身——剥离模型读不懂的 id/hash/score 等
+    JSON 噪声，保留「- [记录时间] 正文」行（时间缺失则裸正文）；兼容 mem0
+    {results:[...]} 与 [...] 两种形状；解析失败返回 ''（调用方跳过注入）。"""
     try:
         if isinstance(mem_obj, str):
             mem_obj = json.loads(mem_obj) if mem_obj.strip() else None
@@ -106,8 +130,10 @@ def format_recall_memories(mem_obj) -> str:
         for it in items:
             text = (str(it.get("memory") or it.get("text") or "") if isinstance(it, dict)
                     else str(it or "")).strip()
-            if text:
-                lines.append(f"- {text}")
+            if not text:
+                continue
+            ts = _recall_time_str(it) if isinstance(it, dict) else ""
+            lines.append(f"- [{ts}] {text}" if ts else f"- {text}")
         return "\n".join(lines)
     except Exception:
         return ""

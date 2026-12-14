@@ -112,7 +112,7 @@ FILE_LINE_BUDGETS = {
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1557,  # S385: 召回剥噪+移尾（1554→1557）
     "py/complete_engine.py": 1010,
-    "py/prompt_builders.py": 1096,  # S385: +purge_runtime_note/format_recall_memories（1062→1096）
+    "py/prompt_builders.py": 1122,  # S386: +_recall_time_str 记忆时刻回补（1096→1122）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
     "py/stream_response.py": 611,  # S383: +inflight 无痕豁免条件 1 行（610→611）
     "py/vision_tools.py": 600,
