@@ -470,8 +470,10 @@ async def images_in_messages(messages: List[Dict], fastapi_base_url: str) -> Lis
                             # S264: 本地推理服务器解码器不认 webp/avif 等格式（400 炸整轮实证），
                             # 白名单外统一转码 JPEG。主流程与 browser_vision 注入共用本函数=单点全覆盖。
                             if media_key == 'image_url':
-                                from py.llm_tool import _normalize_image_for_server
+                                from py.llm_tool import _fit_image_for_server, _normalize_image_for_server
                                 base64_data, mime_type = _normalize_image_for_server(base64_data, mime_type)
+                                # S388：超限降采样（主模型/注入/附图共用本单点）
+                                base64_data, mime_type = _fit_image_for_server(base64_data, mime_type)
 
                             item[media_key]["url"] = f"data:{mime_type};base64,{base64_data}"
                             item[media_key]["hash"] = hashlib.md5(item[media_key]["url"].encode()).hexdigest()

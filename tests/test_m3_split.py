@@ -115,7 +115,7 @@ FILE_LINE_BUDGETS = {
     "py/prompt_builders.py": 1122,  # S386: +_recall_time_str 记忆时刻回补（1096→1122）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
     "py/stream_response.py": 611,  # S383: +inflight 无痕豁免条件 1 行（610→611）
-    "py/vision_tools.py": 600,
+    "py/vision_tools.py": 601,  # S388: 注入降采样接线 +2（599→601）
     # S330：one-shot grant 规则 C3 +6
     "py/tool_hooks.py": 650,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权
     # S332：让位 L1/L2 三级化+动态尾窗（对齐 opencode 完整压缩闭环）

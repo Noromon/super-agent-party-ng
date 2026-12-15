@@ -247,6 +247,63 @@ def _normalize_image_for_server(base64_data: str, mime_type: str):
         logging.getLogger("app").warning("[S264] 图像转码失败（保持原格式）: %s", str(e)[:120])
         return base64_data, mime_type
 
+def image_inject_limits():
+    """S388：注入图片上限（systemSettings.imageInjectMaxSide / imageInjectMaxPixels，
+    0=不限；默认 4096 / 4_000_000）。读取失败回默认，永不 raise。"""
+    try:
+        from py.srv_ref import srv as _srv
+        ss = ((_srv().settings or {}).get("systemSettings") or {})
+        side = int(ss.get("imageInjectMaxSide", 4096))
+        pixels = int(ss.get("imageInjectMaxPixels", 4_000_000))
+    except Exception:
+        side, pixels = 4096, 4_000_000
+    return max(0, side), max(0, pixels)
+
+
+def _fit_image_for_server(base64_data: str, mime_type: str):
+    """S388：注入前降采样（downscale_only，超限才压）。超长截图全量像素
+    = 引擎视觉 prefill 分钟级 + 单图数万 token（事故 1919x4709+1080x7923
+    ≈29k tok，body 隧道拖包假死）。动图/解码失败原样直通；重编码
+    JPEG q85（含透明通道保 PNG）。"""
+    if not base64_data:
+        return base64_data, mime_type
+    side_cap, px_cap = image_inject_limits()
+    if not side_cap and not px_cap:
+        return base64_data, mime_type
+    try:
+        import io as _io
+        from PIL import Image
+        raw = base64.b64decode(base64_data)
+        img = Image.open(_io.BytesIO(raw))
+        if getattr(img, "is_animated", False):
+            return base64_data, mime_type
+        w, h = img.size
+        scale = 1.0
+        if side_cap and max(w, h) > side_cap:
+            scale = min(scale, side_cap / float(max(w, h)))
+        if px_cap and w * h > px_cap:
+            scale = min(scale, (px_cap / float(w * h)) ** 0.5)
+        if scale >= 0.999:
+            return base64_data, mime_type
+        nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
+        img = img.resize((nw, nh), Image.LANCZOS)
+        has_alpha = (img.mode in ("RGBA", "LA", "PA")
+                     or (img.mode == "P" and "transparency" in img.info))
+        buf = _io.BytesIO()
+        if has_alpha:
+            img.convert("RGBA").save(buf, format="PNG", optimize=True)
+            out_mime = "image/png"
+        else:
+            img.convert("RGB").save(buf, format="JPEG", quality=85)
+            out_mime = "image/jpeg"
+        logging.getLogger("app").info(
+            "[S388] 注入图降采样 %dx%d→%dx%d (%d→%d bytes)",
+            w, h, nw, nh, len(raw), len(buf.getvalue()))
+        return base64.b64encode(buf.getvalue()).decode("utf-8"), out_mime
+    except Exception:
+        return base64_data, mime_type
+
+
 async def custom_llm_tool(tool_name, query, image_url=None):
     logging.getLogger("app").info(f"调用LLM工具：{tool_name}")
     settings = await load_settings()

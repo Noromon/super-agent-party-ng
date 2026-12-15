@@ -617,6 +617,16 @@
                   <div class="form-tip" style="width: 100%;">{{ t('dynamicTailHint') }}</div>
                 </el-form-item>
 
+                <!-- S388：进模型图片降采样上限（0=不限；超限才压，动图不压） -->
+                <el-form-item :label="t('imageInjectMaxSide')" class="form-item-align" label-position="left">
+                  <el-input-number v-model="systemSettings.imageInjectMaxSide" :min="0" :max="16384" :step="512" @change="autoSaveSettings"></el-input-number>
+                  <div class="form-tip" style="width: 100%;">{{ t('imageInjectMaxSideHint') }}</div>
+                </el-form-item>
+                <el-form-item :label="t('imageInjectMaxPixels')" class="form-item-align" label-position="left">
+                  <el-input-number v-model="systemSettings.imageInjectMaxPixels" :min="0" :max="50000000" :step="1000000" @change="autoSaveSettings"></el-input-number>
+                  <div class="form-tip" style="width: 100%;">{{ t('imageInjectMaxPixelsHint') }}</div>
+                </el-form-item>
+
                 <!-- S361b：限时授权档位时长（审批「N分钟」按钮的实际分钟数） -->
                 <el-form-item :label="t('approvalTtlMinutes')" class="form-item-align" label-position="left">
                   <el-input-number v-model="systemSettings.approvalTtlMinutes" :min="1" :max="240" @change="autoSaveSettings"></el-input-number>

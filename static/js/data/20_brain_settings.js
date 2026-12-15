@@ -145,6 +145,8 @@ Object.assign(vue_data, {
     stopTraceWriteback: true,
     dynamicTail: true,
     approvalTtlMinutes: 10,  // S361b：审批「限时」档时长（重启后时效授权全失效）
+    imageInjectMaxSide: 4096,  // S388：进模型图片最长边上限（0=不限；仅超限压缩）
+    imageInjectMaxPixels: 4000000,  // S388：进模型图片总像素上限（0=不限）
       backupIncludeUploads: true,
       backupAutoItems: null,  // S281：自动备份内容项（null=按遗留开关推导）
       islandFetchRace: true,  // S284：灵动岛外联并发竞速（false=回退逐路串行）
