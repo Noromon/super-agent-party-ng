@@ -18,7 +18,7 @@ GIANT_WHITELIST = {
     # S65-P3：lifespan +19 行（引擎启动/停止钩子）、ws +5 行（save_settings 热更）越过 300 线，冻结现值，后续拆分时下调
     # S146（M5）：lifespan +2 行（外联 API 免 token 开关同步钩子），冻结现值
     # S336：client 创建区装闸（wrap_client/max_retries 注记）+3 越线，重冻结现值
-    "lifespan": 322,  # S382: +无痕 journal 崩溃残留补删钩子 1 行（321→322）
+    "lifespan": 324,  # S387: global client 改 ProxiedAsyncClient 按目标选路（322→324）
     # S71：ws +4 行（get_diary_im_targets 两行分支，重活已抽 _ws_diary_im_targets 模块级 helper），重冻结 302->306
     "websocket_endpoint": 306,
     # S132/S150/S153/S330：execute_approved_tool 曾因 import+副本表 314→325 冻结；
@@ -106,7 +106,7 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3157,  # S385: 时刻移尾+入口 purge_runtime_note（3151→3157）
+        "server.py": 3167,  # S387: 代理按目标选路接线（3157→3167）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1797,   # S382: +无痕闸+track+import（1794→1797）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）

@@ -588,7 +588,8 @@ async def lifespan(app: FastAPI):
         # 都只会得到 None+warning，永不炸启动；env 兜底让全部 SDK 同步生效
         # S239：三模式统一走 active_proxy（manual/system 探测/旧库兼容/none=None），
         # httpx 出口改为显式 transport，不再依赖 trust_env（与热 swap 同一通道）
-        from py.proxy_util import active_proxy, apply_env_proxy
+        from py.proxy_util import active_proxy, apply_env_proxy, bypass_list
+        from py.proxy_client import ProxiedAsyncClient
         proxy_url = active_proxy(settings)
         apply_env_proxy(settings)
         _announce_agent_proxy(settings)  # S236：启动即下发 agent-proxy 分区代理
@@ -604,9 +605,10 @@ async def lifespan(app: FastAPI):
     # 初始化全局带连接池的 HTTP 客户端
     timeout_config = httpx.Timeout(None, connect=10.0)
     try:
-        app_state.global_http_client = httpx.AsyncClient(
-            timeout=timeout_config, transport=_build_proxy_transport(proxy_url),
-            trust_env=False)
+        # S387：按目标选路——本机/内网/白名单直连，其余走代理（引擎流量绝不进隧道）
+        app_state.global_http_client = ProxiedAsyncClient(
+            timeout=timeout_config, trust_env=False, bypass_items=bypass_list(settings))
+        app_state.global_http_client._transport = _build_proxy_transport(proxy_url)
     except Exception as _px_e:  # S85-D：socks 依赖缺失等 → 降级直连，绝不阻断启动
         logger.error(f"HTTP 客户端带代理初始化失败（{_px_e}），已降级为直连")
         app_state.global_http_client = httpx.AsyncClient(
@@ -2549,15 +2551,18 @@ def _build_proxy_transport(px=None):
     return httpx.AsyncHTTPTransport(proxy=px) if px else httpx.AsyncHTTPTransport()
 
 
-def _swap_global_http_proxy(px):
+def _swap_global_http_proxy(px, bypass_items=None):
     """S239：原地热 swap global_http_client 的 transport——修「启动值钉死」。
     不换客户端实例：AsyncOpenAI/各工具持同一引用，原地替换引用零波及即全链路
-    实时生效（agent 看到的出口=设置实时值）。失败保持原出口，绝不 raise。"""
+    实时生效（agent 看到的出口=设置实时值）。失败保持原出口，绝不 raise。
+    S387：bypass_items 同步热更（自定义直连白名单与出口一体生效）。"""
     try:
         client = getattr(app_state, "global_http_client", None)
         if client is None:
             return
         client._transport = _build_proxy_transport(px)
+        if bypass_items is not None:
+            client._bypass_items = list(bypass_items)
         from py.proxy_util import mask_proxy_url
         logger.info(f"[Proxy] global HTTP 客户端出口已切换 -> "
                     f"{mask_proxy_url(px) or 'direct'}")
@@ -2574,7 +2579,12 @@ def _apply_proxy_env_safe(settings):
     except Exception as e:
         logger.info(f"代理环境同步异常: {e}")
     _announce_agent_proxy(settings)  # S236：Electron agent-proxy 分区随设置热更新
-    _swap_global_http_proxy(px)      # S239：全局 HTTP 客户端出口随设置热更新
+    try:
+        from py.proxy_util import bypass_list as _bl
+        _swap_global_http_proxy(px, _bl(settings))  # S239/S387：出口+直连白名单一体热更
+    except Exception as e:
+        _swap_global_http_proxy(px)
+        logger.info(f"代理白名单热更异常（仅出口已切）: {e}")
 
 
 async def _sanitize_conversations_safety(covs: list) -> None:

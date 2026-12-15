@@ -636,6 +636,16 @@ def render_ctx_text(entries_raw, flat, cs, running=None, lang="zh",
                       f"（排队插话 {running.get('queued', 0)}）" if zh else
                       f"In-flight: stream {running['stream_id'][:8]}"
                       f" (queued interjections {running.get('queued', 0)})"))
+        # S387：引擎最近回包——一眼分辨「在算图/在途」与「真没流量」
+        _la = running.get("last_activity")
+        import time as _t
+        if _la:
+            _laage = max(0, int(_t.time() - float(_la)))
+            lines.append(f"引擎最近回包: {_laage}s 前" if zh
+                         else f"Last engine chunk: {_laage}s ago")
+        else:
+            lines.append("引擎尚无回包（连接/排队/预填中）" if zh
+                         else "No engine chunks yet (connecting/queued/prefilling)")
         # S360/S360c：在途流当次请求量（实测优先；provider 不回 usage 时
         # 降级为发送前估算=与 [Context] 管线日志同尺；重放预估行是下轮原料）
         _lu = running.get("last_usage") or {}

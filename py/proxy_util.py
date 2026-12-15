@@ -128,6 +128,42 @@ def proxy_bypass_rules(settings):
     return ",".join(bypass_list(settings))
 
 
+def host_is_self(host) -> bool:
+    """S387：目标是否本机（localhost / 本机主机名及其短形式）。自建引擎的
+    base_url 常写主机名字面量（DESKTOP-XXX:1234），字面 IP 判定会漏。"""
+    try:
+        if not host:
+            return False
+        h = str(host).lower().strip("[]").rstrip(".")
+        if h == "localhost" or h.endswith(".localhost"):
+            return True
+        import socket
+        hn = str(socket.gethostname() or "").lower().rstrip(".")
+        return bool(hn) and (h == hn or h == hn.split(".")[0])
+    except Exception:
+        return False
+
+
+def host_prefers_direct(host, bypass_items=()) -> bool:
+    """S387：目标应否直连（绕开代理）——回环/RFC1918/link-local/未指定字面
+    IP、本机、自定义 proxyBypass 白名单命中 → True；公网 IP/域名 False。
+    本机引擎流量绝不允许进代理隧道（S387 事故：2MB 多模态请求被 socks5
+    拖成 ~220s，引擎端呈现"根本没收到请求"）。永不 raise。"""
+    try:
+        if not host:
+            return False
+        if host_is_self(host):
+            return True
+        h = str(host).lower().strip("[]").rstrip(".")
+        if is_literal_ip(h):
+            ip = ipaddress.ip_address(h)
+            if ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_unspecified:
+                return True
+        return host_in_bypass(h, bypass_items or ())
+    except Exception:
+        return False
+
+
 def http_ua(settings, default=""):
     """S88：全局抓取 User-Agent。systemSettings.httpUserAgent 非空 → 覆盖
     抓取/搜索族的 UA（DDG/jina/searxng/markdown.new/网页与图片下载/robots）；

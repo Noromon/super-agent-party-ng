@@ -157,7 +157,9 @@ def ctx_state(platform: str, peer: str) -> Dict[str, Any]:
     return {"stream_id": sid, "queued": len(entry.get("_interjections") or []),
             "held": held,
             # S360：引擎实测 usage（有则透传给 /ctx 渲染在途真值）
-            "last_usage": entry.get("last_usage")}
+            "last_usage": entry.get("last_usage"),
+            # S387：引擎最近回包时刻（区分「在途计算」与「无流量假死」）
+            "last_activity": entry.get("last_activity")}
 
 
 def take_held(key: Tuple[str, str]) -> List[str]:

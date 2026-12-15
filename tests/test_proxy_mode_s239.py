@@ -183,7 +183,9 @@ def test_announce_dual_protocol_lines(capsys):
 
 def test_server_boot_uses_live_active_proxy_and_transport():
     assert "def _build_proxy_transport" in SERVER
-    assert "transport=_build_proxy_transport(proxy_url)" in SERVER
+    # S387：boot 即用活代理的形态改为 ProxiedAsyncClient+属性赋值（选路按目标）
+    assert "_transport = _build_proxy_transport(proxy_url)" in SERVER
+    assert "ProxiedAsyncClient(" in SERVER
     assert "trust_env=trust_env" not in SERVER            # trust_env 通道废除=钉死源头移除
     assert "_swap_global_http_proxy(px)" in SERVER[SERVER.index("def _apply_proxy_env_safe"):]
     assert 'print(f"SAP_PROXY_BYPASS:{bl}"' in SERVER

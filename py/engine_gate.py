@@ -133,9 +133,17 @@ def set_engine_limit(raw):
 
 def _is_gated_engine(base_url) -> bool:
     """仅回环自建引擎（llama.cpp/LM Studio 等单机 KV 池）受闸；云端不限。
-    SAP 自身端口（loopback IM 入口/agent_tool）不算引擎——由调用侧排除。"""
+    SAP 自身端口（loopback IM 入口/agent_tool）不算引擎——由调用侧排除。
+    S387：本机主机名字面量（DESKTOP-XXX:1234）同认——否则硬闸被旁路。"""
     u = str(base_url or "").lower()
-    return ("127.0.0.1" in u or "localhost" in u or "[::1]" in u)
+    if "127.0.0.1" in u or "localhost" in u or "[::1]" in u:
+        return True
+    try:
+        from urllib.parse import urlparse
+        from py.proxy_util import host_is_self
+        return host_is_self(urlparse(u).hostname)
+    except Exception:
+        return False
 
 
 def _sap_base_marks():
@@ -214,14 +222,64 @@ def release_slot(engine_key, token):
 
 # ---------------- 3) client 包装 ----------------
 
+_WATCH_AT = (30.0, 90.0)   # S387：无首响应哨兵档位（测试可调小）
+_WATCH_REFS = set()        # 防 GC（loop 只持弱引用）
+
+
+def _start_stall_watch(ek, kw, watch_at=None):
+    """S387：静默哨兵——请求发出后 30s/90s 仍无首 chunk 打 INFO（含请求体
+    量级，代理拖包/引擎长算一眼可辨）。ready 由首 chunk 消费或非流式返回
+    置位。返回 (ready, task)。"""
+    ready = asyncio.Event()
+
+    async def _w():
+        for limit in (watch_at or _WATCH_AT):
+            try:
+                await asyncio.wait_for(ready.wait(), timeout=limit)
+                return
+            except asyncio.TimeoutError:
+                pass
+            except Exception:
+                return
+            try:
+                _mb = sum(len(str(m)) for m in (kw.get("messages") or [])) / 1048576.0
+                extra = " 请求体≈%.1fMB" % _mb
+            except Exception:
+                extra = ""
+            logger.info("[S387] 引擎请求发出 %ds 仍无响应（代理拖包/引擎计算中）%s engine=%s",
+                        limit, extra, str(ek)[:48])
+
+    t = asyncio.ensure_future(_w())
+    _WATCH_REFS.add(t)
+    t.add_done_callback(_WATCH_REFS.discard)
+    return ready, t
+
+
+def _touch_stream_activity():
+    """S387：把引擎最近回包时刻记进本树活跃流 entry（/ctx 可显示）。"""
+    try:
+        tree = _CURRENT_TREE.get()
+        if not tree:
+            return None
+        o = _OWNER.get(tree)
+        if not o:
+            return None
+        from py.stream_relay import _active_streams
+        return _active_streams.get(o.get("sid"))
+    except Exception:
+        return None
+
+
 class _SlottedStream:
     """透明代理：槽的生命周期=流的实际消费期间（KV 占用真实窗口）。"""
 
-    def __init__(self, stream, engine_key, token):
+    def __init__(self, stream, engine_key, token, ready=None, entry=None):
         self._s = stream
         self._ek = engine_key
         self._token = token
         self._released = False
+        self._ready = ready
+        self._entry = entry
 
     def _rel(self):
         if not self._released:
@@ -234,6 +292,10 @@ class _SlottedStream:
     async def __aiter__(self):
         try:
             async for chunk in self._s:
+                if self._ready is not None:
+                    self._ready.set()
+                if self._entry is not None:
+                    self._entry["last_activity"] = time.time()
                 yield chunk
         finally:
             self._rel()
@@ -280,16 +342,19 @@ def wrap_client(client):
         tree = _CURRENT_TREE.get()
         ek = base.rstrip("/")
         token = await acquire(ek, tree)
+        ready, _wt = _start_stall_watch(ek, kw)  # S387：静默哨兵
         if kw.get("stream"):
             try:
                 stream = await orig(*a, **kw)
             except BaseException:
+                ready.set()
                 release_slot(ek, token)
                 raise
-            return _SlottedStream(stream, ek, token)
+            return _SlottedStream(stream, ek, token, ready, _touch_stream_activity())
         try:
             return await orig(*a, **kw)
         finally:
+            ready.set()
             release_slot(ek, token)
 
     create._s336 = True
