@@ -275,6 +275,11 @@ class XmppClient:
         在 bot loop 内执行（run() 的 finally / 协作取消路径），取消可正常投递。
         """
         self._tearing_down = True
+        try:  # S389：注销补发渠道（新实例接管后旧实例退出不得摘新）
+            from py import interject as _ij389
+            _ij389.unregister_refire("xmpp", self._refire_interjections)
+        except Exception:
+            pass
         try:
             xmpp = getattr(self, "xmpp", None)
             if xmpp is not None:
@@ -322,8 +327,22 @@ class XmppClient:
                 manager.is_running = True
         if self._ready_future and not self._ready_future.done():
             self._ready_future.set_result(True)
+        # S389: 注册插话补发渠道（本进程唯一持有者语义：直接覆盖）
+        try:
+            from py import interject as _ij389
+            _ij389.register_refire("xmpp", self._refire_interjections)
+        except Exception:
+            pass
         # S359: 会话就绪后主动交代重启遗留的未闭合轮（用户不该对着沉默猜）
         asyncio.create_task(self._notify_restart_leftover())
+
+    async def _refire_interjections(self, peer: str, texts):
+        """S389：未消费插话合并成一条用户消息补发新轮（对端 JID 即 peer）。
+        补发任务在 server 主 loop 调度——S155 桥回 bot loop（transport/session 归属地）。"""
+        text = "\n".join(t for t in texts if t)
+        if not text:
+            return
+        await self._on_bot_loop(lambda: self._process_llm(peer, text, []))
 
     async def _notify_restart_leftover(self):
         """S359: 扫描上一进程遗留的 #inflight 检查点（updated_at 早于本进程

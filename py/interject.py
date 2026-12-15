@@ -7,19 +7,24 @@
   轮边界注入 request.messages，随下一轮推理一并处理；
 - 审批挂起期间的 IM 消息进挂起区（_HELD），批复闭环（同意/拒绝/超时自动
   拒绝）时由 approval_store._fire 并入快照消息随重放续跑；
-- 流自然结束/被用户停止而未消费的插话由前端兜底（自动补发/留待发区）。
+- 流自然结束/被用户停止而未消费的插话由前端兜底（自动补发/留待发区）；
+- S389：IM 渠道（无待发区可用）流自然终结时未消费插话由后端自动补发新轮
+  （各渠道 register_refire 注册补发函数）；用户主动取消=静默意愿，丢弃留痕。
 
 本模块零业务依赖（仅标准库+仓内轻模块），不得反向 import server。
 """
+import asyncio
 import json
 import logging
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("app")
 
 _IM_TARGETS: Dict[Tuple[str, str], str] = {}   # (platform, peer_id) -> stream_id
 _HELD: Dict[Tuple[str, str], List[str]] = {}   # (platform, peer_id) -> [content]
+_STREAM_IM: Dict[str, Tuple[str, str]] = {}    # S389: stream_id -> (platform, peer_id)
+_REFIRE: Dict[str, Callable[[str, List[str]], Any]] = {}  # S389: platform -> async fn(peer, texts)
 
 MAX_INTERJECT_LEN = 8000
 
@@ -31,8 +36,57 @@ def register_stream(request, stream_id: str, entry: Dict[str, Any]) -> None:
         if (getattr(request, "is_app_bot", False) and getattr(request, "platform", "")
                 and getattr(request, "peer_id", "")):
             _IM_TARGETS[(request.platform, request.peer_id)] = stream_id
+            _STREAM_IM[stream_id] = (request.platform, request.peer_id)  # S389 终结补发反查
     except Exception as e:  # 登记失败不伤主流程
         logger.warning("[S188] register_stream 异常（忽略）: %r", e)
+
+
+def register_refire(platform: str, fn: Callable[[str, List[str]], Any]) -> None:
+    """S389：渠道注册补发函数 async fn(peer_id, texts)——流自然终结时未消费
+    插话合并成一条用户消息重走正常轮（幂等覆盖；teardown 时 unregister）。"""
+    _REFIRE[platform] = fn
+
+
+def unregister_refire(platform: str, fn=None) -> None:
+    if platform in _REFIRE and (fn is None or _REFIRE[platform] is fn):
+        _REFIRE.pop(platform, None)
+
+
+def schedule_im_refire(stream_id: str, entry: Dict[str, Any]) -> int:
+    """S389：生产者终结兜底（stream_relay._stream_producer_wrapper finally 调用）。
+
+    自然终结且队列有未消费插话 → 起任务经渠道补发函数自动开新轮；
+    用户取消（cancelled）→ 静默意愿，丢弃留痕。返回补发条数。"""
+    key = _STREAM_IM.pop(stream_id, None)
+    texts = list((entry or {}).get("_interjections") or [])
+    if isinstance(entry, dict):
+        entry["_interjections"] = []
+    if not key or not texts:
+        return 0
+    if entry.get("cancelled"):
+        logger.info("[S389] 流已取消，%d 条 IM 插话丢弃（用户已要求停止）%s:%s",
+                    len(texts), key[0], str(key[1])[:8])
+        return 0
+    fn = _REFIRE.get(key[0])
+    if not fn:
+        logger.info("[S389] 平台 %s 未注册补发渠道，%d 条 IM 插话丢弃", key[0], len(texts))
+        return 0
+
+    async def _run():
+        try:
+            await fn(key[1], texts)
+            logger.info("[S389] IM 插话已自动补发新轮 %s:%s ×%d",
+                        key[0], str(key[1])[:8], len(texts))
+        except Exception as e:
+            logger.warning("[S389] IM 插话补发新轮异常（丢弃）%s:%s: %r",
+                           key[0], str(key[1])[:8], e)
+
+    try:
+        asyncio.create_task(_run())
+    except RuntimeError:
+        logger.info("[S389] 事件循环不可用，%d 条 IM 插话丢弃", len(texts))
+        return 0
+    return len(texts)
 
 
 def _alive(entry) -> bool:

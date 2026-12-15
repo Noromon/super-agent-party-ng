@@ -74,6 +74,12 @@ async def _stream_producer_wrapper(stream_id: str, gen):
         logger.error(f"Stream producer {stream_id} error: {e}")
     finally:
         entry["done"] = True
+        # S389: IM 流终结兜底——未消费插话自动补发新轮（取消轮丢弃留痕）
+        try:
+            from py import interject as _ij389
+            _ij389.schedule_im_refire(stream_id, entry)
+        except Exception as _re389:
+            logger.warning("[S389] 补发兜底异常（忽略）: %r", _re389)
         # T-4: 生产者退出统一排程兜底（消费者已全退时 30s 后清理；仍有消费者则由
         # _release_consumer 归零时触发，TTL sweeper 为最终兜底）
         if entry.get("consumer_count", 0) <= 0:
