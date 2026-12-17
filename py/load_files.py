@@ -968,6 +968,36 @@ view_images_tool = {
     },
 }
 
+see_desktop_tool = {
+    "type": "function",
+    "function": {
+        "name": "see_desktop",
+        "description": ("【FIRST-HAND 桌面截图】按物理分辨率截取当前桌面（服务器进程已 DPI 感知），"
+                        "实际像素直接注入本会话，你亲自查看桌面/GUI 的真实状态。"
+                        "优于在 shell 里手搓 PowerShell CopyFromScreen——后者 DPI 不感知会截到"
+                        "虚拟化降采样的糊图，且窗口转换瞬间会截到全黑帧（本工具自带黑帧重试）。"
+                        "target=full 全屏（多显示器合成面）；target=window 配合 window_title"
+                        "（窗口标题子串，大小写不敏感）裁剪单个窗口（取可见区域，被遮挡部分不可见，"
+                        "必要时先让用户把该窗口置前）。截图自动随本轮附上，据图作答即可，"
+                        "无需再调用 view_images 查看本工具产物。"),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "target": {
+                    "type": "string",
+                    "enum": ["full", "window"],
+                    "description": "full=全屏；window=指定窗口（需 window_title）",
+                },
+                "window_title": {
+                    "type": "string",
+                    "description": "target=window 时的窗口标题子串（大小写不敏感），如 '代理客户端'",
+                },
+            },
+            "required": ["target"],
+        },
+    },
+}
+
 from fastapi import HTTPException
 import logging
 

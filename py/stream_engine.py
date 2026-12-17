@@ -1241,7 +1241,7 @@ async def _stream_regrab(request, settings, results, images, fastapi_base_url):
     return images
 
 
-_BROWSER_VISION_TOOLS = {"take_screenshot", "view_images"}  # S228 截图 / S243 一手直看，结果含可注入 URL
+_BROWSER_VISION_TOOLS = {"take_screenshot", "view_images", "see_desktop"}  # S228/S243/S390，结果含可注入 URL
 
 
 def _collect_new_vision_requests(messages):
@@ -1296,6 +1296,8 @@ async def _maybe_inject_browser_vision(request, settings, images, fastapi_base_u
         # 当作用户消息并反复复述（像素必须挂在 user-role 上，vendor 禁 tool-role 多模态，
         # 无法并入 tool 结果，故以显式元声明消歧）。
         _txt = ("[Browser screenshot]【框架视觉注入·非用户发言】内置浏览器截图的实际画面，请据图判断。" if _src == "take_screenshot" else
+                "[First-hand desktop]【框架视觉注入·非用户发言】这是你刚用 see_desktop 截取的桌面实际画面，"
+                "请直接看图并据此作答。" if _src == "see_desktop" else
                 "[First-hand image]【框架视觉注入·非用户发言】这是你用 view_images 请求亲自查看的图片，原图像素已附上，"
                 "请直接看图并据此作答，无需再调用 secondhand_* 转述工具。")
         request.messages.append({

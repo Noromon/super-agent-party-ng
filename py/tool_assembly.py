@@ -200,6 +200,7 @@ async def build_llm_tools(request, settings, tk):
         tools.append(tk["file_tool"])
         tools.append(tk["image_tool"])
         tools.append(tk["view_images_tool"])  # S243: 一手视觉优先
+        tools.append(tk["see_desktop_tool"])  # S390: 桌面一手截图（能看图即可截屏，同开关）
         tools.append(tk["analyze_image_tool"])
         tools.append(tk["review_image_tool"])
         tools.append(tk["analyze_images_tool"])

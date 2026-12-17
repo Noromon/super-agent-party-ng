@@ -8,6 +8,19 @@ import os
 import argparse
 import socket
 import errno
+
+# S390-A: 进程级 DPI 感知——必须在任何图形 API/沉重库之前声明。缺失时 DWM 会
+# 把全部截图与坐标虚拟化降采样（高分屏高缩放实证只截到一部分像素的糊图+黑帧绕圈事故）。
+if sys.platform == "win32":
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PerMonitorV2
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
 from py.cli_tool import read_file_tool_local
 from py.context_builder import sanitize_tool_chains, sanitize_tool_chains_logged
 from py import auth as sap_auth
@@ -44,7 +57,8 @@ def _assemble_toolkit():
     from py.a2a_tool import get_a2a_tool
     from py.cli_tool import get_tools_for_permission, get_local_tools_for_permission, get_wsl_tools_for_permission
     from py.cli_tool import LOCAL_TOOLS_REGISTRY
-    from py.load_files import file_tool, image_tool, analyze_image_tool, review_image_tool, analyze_images_tool, view_images_tool
+    from py.load_files import (file_tool, image_tool, analyze_image_tool, review_image_tool,
+                               analyze_images_tool, view_images_tool, see_desktop_tool)  # S390
     from py.pollinations import pollinations_image_tool, openai_image_tool, openai_chat_image_tool
     from py.code_interpreter import e2b_code_tool, local_run_code_tool
     from py.utility_tools import (time_tool, weather_tool, location_tool, timer_weather_tool,
@@ -95,6 +109,7 @@ def _assemble_toolkit():
         "file_tool": file_tool,
         "image_tool": image_tool,
         "view_images_tool": view_images_tool,  # S243: 一手视觉
+        "see_desktop_tool": see_desktop_tool,  # S390: 桌面一手截图
         "analyze_image_tool": analyze_image_tool,
         "review_image_tool": review_image_tool,
         "analyze_images_tool": analyze_images_tool,

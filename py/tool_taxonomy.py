@@ -68,7 +68,7 @@ _CATEGORIES: Dict[str, tuple] = {
     }),
     "media_analysis": ("media analysis", {
         "secondhand_describe_image", "secondhand_describe_images",
-        "secondhand_review_image", "view_images",
+        "secondhand_review_image", "view_images", "see_desktop",  # S390
     }),
     "settings_admin": ("workspace settings", {
         "update_workspace_settings",
@@ -138,6 +138,7 @@ _X_TOOLS = frozenset({
 _R_EXTRA = frozenset({
     "get_image_content", "secondhand_describe_image", "secondhand_review_image",
     "secondhand_describe_images", "view_images", "get_file_content", "custom_llm_tool",
+    "see_desktop",  # S390：只读观察能力，与 view_images 同域
 })
 
 

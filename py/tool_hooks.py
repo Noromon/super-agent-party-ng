@@ -26,6 +26,7 @@ from py.tool_dispatch import (_approval_payload, _is_approval_result,
 from py.tool_registry import (GLOBAL_APPROVAL_TOOLS, PLAN_BLOCKED_TOOLS,
                               SENSITIVE_TOOLS)
 from py.vision_tools import analyze_image, analyze_images, get_image_content, review_image, view_images
+from py.desktop_shot import see_desktop  # S390: 桌面一手截图（DPI 感知物理分辨率）
 from py.ws_manager import ws_manager
 
 logger = logging.getLogger("app")  # S301：与 server.setup_logger 返回值同一对象
@@ -234,6 +235,7 @@ def _build_tool_hooks():
         "secondhand_review_image": review_image,
         "secondhand_describe_images": analyze_images,
         "view_images": view_images,  # S243: 一手视觉直注
+        "see_desktop": see_desktop,  # S390: 桌面截图→S243 像素注入管道
         "save_message_image": save_message_image,  # S373: 附图落盘（写族，短引用 roster）
         "e2b_code": e2b_code,
         "local_run_code": local_run_code,
