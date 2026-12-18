@@ -690,6 +690,22 @@ def deep_update(target: dict, updates: dict) -> dict:
     return target
 
 
+def vision_max_tokens(vision: dict):
+    """S392：二手视觉/屏幕旁观共用的输出上限（vision.max_tokens 单键）。
+    未配置/非法 → 8192；显式 0 → None（= 无上限，不下发该参数，用户自担）。"""
+    try:
+        v = int((vision or {}).get("max_tokens"))
+    except (TypeError, ValueError):
+        return 8192
+    return None if v == 0 else v
+
+
+def vision_max_kwargs(vision: dict) -> dict:
+    """create(**...) 用：有上限时 {"max_tokens": n}，无上限时 {}。"""
+    mt = vision_max_tokens(vision)
+    return {} if mt is None else {"max_tokens": mt}
+
+
 def vision_model_cfg(settings: dict) -> dict:
     """S224 统一交给主模型：unifiedModel 开启时，所有\"看图/推理\"的认知角色一律解析到主
     模型端点/密钥（返回与 vision 角色同形的 dict，enabled 恒 True）；否则原样返回独立

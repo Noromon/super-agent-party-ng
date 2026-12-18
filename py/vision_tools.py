@@ -18,7 +18,7 @@ from typing import Dict, List
 
 from openai import AsyncOpenAI
 
-from py.get_setting import UPLOAD_FILES_DIR, load_settings
+from py.get_setting import UPLOAD_FILES_DIR, load_settings, vision_max_tokens
 from py.llm_recovery import acreate, llm_retry_cfg
 from py.llm_tool import get_image_base64, get_image_media_type
 from py import ephemeral as _eph  # S382：无痕轮写盘台账
@@ -41,6 +41,14 @@ def _sampling_into(extra, settings, role_key=None):
         apply_role_sampling(extra, effective_role_params(settings, settings.get(role_key) or {}))
     else:
         apply_role_sampling(extra, effective_main_params(settings))
+    # S392: 二手视觉输出上限统一单键=vision.max_tokens（与屏幕旁观 _vlm 共用；
+    # 缺省 8192、显式 0=无上限不下发）。覆盖式装配，保证全链语义唯一。
+    mt = vision_max_tokens((settings or {}).get("vision") or {})
+    extra.pop("max_completion_tokens", None)
+    if mt is None:
+        extra.pop("max_tokens", None)
+    else:
+        extra["max_tokens"] = mt
 
 
 def _role_param(*a, **k):

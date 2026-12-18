@@ -1265,6 +1265,13 @@
                           {{ t('samplingExtHint') }}
                         </div>
                       </el-form-item>
+                      <!-- S392：二手视觉/屏幕旁观共用输出上限（留空=8192，0=无上限） -->
+                      <el-form-item :label="t('outputLength')" class="form-item-align">
+                        <el-input-number v-model="visionSettings.max_tokens" :min="0" :max="1048576" :step="1024" size="small" controls-position="right" @change="autoSaveSettings"></el-input-number>
+                        <div style="font-size:12px;color:var(--el-text-color-secondary);line-height:1.5;">
+                          {{ t('visionMaxTokensHint') }}
+                        </div>
+                      </el-form-item>
                     </div>
                   </div>
                 </el-form>

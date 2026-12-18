@@ -119,7 +119,9 @@ class TestWiring:
         assert "extra_body=eb" in SW_SRC
 
     def test_vision_model_cfg_import_dropped(self):
-        assert "from py.get_setting import SCREEN_WATCH_DIR, load_settings\n" in SW_SRC
+        assert "from py.get_setting import SCREEN_WATCH_DIR, load_settings" in SW_SRC  # S392 后行尾可有追加导入
+        imp = [x for x in SW_SRC.splitlines() if x.startswith("from py.get_setting import")]
+        assert all("vision_model_cfg" not in x for x in imp)
 
 
 # ---------------------------------------------------------------- 设置链

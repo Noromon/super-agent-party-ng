@@ -23,7 +23,7 @@ from py import llm_gate
 from py import screen_memory
 from py import screen_observe
 from py import screen_speak
-from py.get_setting import SCREEN_WATCH_DIR, load_settings
+from py.get_setting import SCREEN_WATCH_DIR, load_settings, vision_max_kwargs
 from py.llm_recovery import acreate
 
 GUI_AVAILABLE = False
@@ -481,19 +481,18 @@ class ScreenWatcher:
         temp = vision.get("temperature")
         if isinstance(temp, (int, float)) and temp != 1 and "temperature" not in eb:
             extra["temperature"] = temp
-        # S391：①max_tokens 兜底 2048（观察输出=结构化 JSON，必然远小于此；
-        # 曾不设上限——冗长模型单发生成 200k+ token 吃满上下文不止）。
-        # ②stream=True：非流式下客户端 60s 超时放手后引擎无从 abort，僵尸生成
-        # 继续烧（事故链主责之一）；流式断开即传导引擎中断。
+        # S391→S392：①max_tokens=vision.max_tokens（与全部二手视觉共用单键，
+        # 缺省 8192、0=无上限）；曾不设上限——冗长模型单发生成 200k+ token
+        # 吃满上下文不止。②stream=True：非流式下客户端 60s 超时放手后引擎无从
+        # abort，僵尸生成继续烧（事故链主责之一）；流式断开即传导引擎中断。
         resp = await acreate(
             lambda: client.chat.completions.create(
                 model=vision.get("model"),
                 messages=[{"role": "user", "content": [
                     {"type": "text", "text": _VLM_PROMPT},
                     {"type": "image_url", "image_url": {"url": data_uri}}]}],
-                max_tokens=vision.get("max_tokens") or 2048,
                 stream=True,
-                extra_body=eb, **extra),
+                extra_body=eb, **vision_max_kwargs(vision), **extra),
             attempts=1, base_delay=1.0, label="s215-screen-watcher")
         parts = []
         try:

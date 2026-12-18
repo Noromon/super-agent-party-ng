@@ -183,7 +183,7 @@ async def _a_test_vlm_streams_and_caps_tokens(w, monkeypatch):
     out = await w._vlm({"base_url": "http://x/v1", "model": "m"}, "data:,")
     assert out == '{"a":1}'
     assert captured.get("stream") is True
-    assert captured.get("max_tokens") == 2048  # vision 未配置 → 兜底
+    assert captured.get("max_tokens") == 8192  # S392: vision 未配置 → 单键兜底
     out2 = await w._vlm({"base_url": "http://x/v1", "model": "m", "max_tokens": 999}, "data:,")
     assert captured.get("max_tokens") == 999  # 配置优先
     assert out2 == '{"a":1}'

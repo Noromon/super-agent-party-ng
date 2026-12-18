@@ -1,4 +1,5 @@
 window.lang_zhCN = {
+        'visionMaxTokensHint': '二手视觉转述与屏幕旁观观察共用此上限。留空=8192；0=无上限（不推荐：冗长模型可能无限生成）。',
         'xmppSessRecovered': '恢复件',
         'xmppSessViewActive': '当前会话',
         'xmppSessViewFull': '完整记录',

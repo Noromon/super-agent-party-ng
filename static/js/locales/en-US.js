@@ -1,4 +1,5 @@
 window.lang_enUS = {
+        'visionMaxTokensHint': 'Shared by secondhand vision tools and screen watching. Blank = 8192; 0 = no limit (not recommended: verbose models may run away).',
         'xmppSessRecovered': 'restored',
         'xmppSessViewActive': 'Active',
         'xmppSessViewFull': 'Full transcript',
