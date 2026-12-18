@@ -90,7 +90,7 @@ def privacy_refused() -> bool:
     try:
         from py import screen_watcher as _sw
         from py.srv_ref import srv as _srv
-        cfg = ((_srv().settings or {}).get("screenWatcherSettings") or {})
+        cfg = ((_srv().settings or {}).get("screenWatchSettings") or {})  # S391: 键名修正（S390 误读了 Watcher 变体拼法）
         kws = cfg.get("privacyKeywords")
         kws = kws if isinstance(kws, list) else list(_sw.DEFAULT_PRIVACY_KEYWORDS)
         return bool(_sw.privacy_blocked(_sw.foreground_window_title(), kws))

@@ -20,9 +20,9 @@ def build_stream_extras(request, settings, chat_vendor, reasoner_vendor, reasone
     _eff_main = effective_main_params(settings)
     _eff_reasoner = effective_role_params(settings, settings.get('reasoner') or {})
     if chat_vendor == 'OpenAI':
-        extra['max_completion_tokens'] = request.max_tokens or _eff_main.get('max_tokens')
+        extra['max_completion_tokens'] = request.max_tokens or _eff_main.get('max_tokens') or 8192  # S391 兜底
     else:
-        extra['max_tokens'] = request.max_tokens or _eff_main.get('max_tokens')
+        extra['max_tokens'] = request.max_tokens or _eff_main.get('max_tokens') or 8192  # S391 兜底
     if settings.get('enableOmniTTS', False) and not request.is_sub_agent:
         extra['modalities'] = ["text", "audio"]
         extra['audio'] = {"voice": settings.get('omniVoice', "Cherry"), "format": "wav"}

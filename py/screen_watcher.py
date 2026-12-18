@@ -157,6 +157,18 @@ class ScreenWatcher:
         self._warmup_since = 0.0
         self._warmup_last_on = False
         self._enabled_last_on = False
+        self._speak_tasks = set()  # S391: 在途发言任务登记表（关闭连带撤销+背压计数）
+
+    def _cancel_speak_tasks(self, reason):
+        """S391：撤销全部在途发言生成（曾裸 create_task 无登记，关闭开关后
+        发言仍继续打主链——关闭后引擎猛跑事故链之一）。"""
+        if not self._speak_tasks:
+            return
+        n = len(self._speak_tasks)
+        for t in list(self._speak_tasks):
+            t.cancel()
+        self._speak_tasks.clear()
+        logging.getLogger("app").info(f"[S391] {reason}，撤销在途旁观发言 ×{n}")
 
     def update_config(self, cfg):
         self.config = dict(cfg) if isinstance(cfg, dict) else {}
@@ -166,6 +178,9 @@ class ScreenWatcher:
         if self.config.get("enabled") and self._cooldown_until:
             self._cooldown_until = 0.0
             logging.getLogger("app").info("[ScreenWatcher] 配置已更新，观察退避已清除（即时重试）")
+        # S391：enabled 降沿（开→关）=用户静默意愿——在途发言立即撤销
+        if self._enabled_last_on and not self.config.get("enabled"):
+            self._cancel_speak_tasks("旁观已关闭")
 
     def _cfg_int(self, name, default):
         try:
@@ -258,6 +273,7 @@ class ScreenWatcher:
             self._stop_event.set()
         if self._observe_task and not self._observe_task.done():
             self._observe_task.cancel()
+        self._cancel_speak_tasks("旁观引擎停止")  # S391
 
     # ---------------- 循环 ----------------
 
@@ -328,6 +344,13 @@ class ScreenWatcher:
             if _mode == "burstBefore":
                 burst_frames, vlm_img = await self._sample_burst(first_img=shot)
                 h, cur_rgb = compute_ahash(vlm_img), mean_rgb(vlm_img)
+            # S391 背压：引擎槽被主链占用、或在途旁观发言≥2 → 本轮跳过（不记失败
+            # 不退避，水印回滚，下个 interval 自然重试）。实时观察宁可跳帧不排队
+            # ——10s 间隔对慢引擎雪崩积压，关掉开关后引擎还要替积压烧很久。
+            if len(self._speak_tasks) >= 2 or self._engine_slot_busy(vision.get("base_url")):
+                self._last_hash, self._last_rgb = _prev_pair
+                logging.getLogger("app").debug("[S391] 背压：引擎忙/发言在途≥2，本轮观察跳过")
+                return
             self._last_hash, self._last_rgb = h, cur_rgb
             data_uri = encode_jpeg_data_uri(vlm_img, self._cfg_int("maxImageWidth", 768))
             # S225：附截图开关 + unifiedModel 双开时复用本次观察帧（VLM 已编码，零额外编码）取裸
@@ -379,6 +402,17 @@ class ScreenWatcher:
         cfg = self.config.get("speak")
         if not isinstance(cfg, dict) or not cfg.get("enabled", False):
             return
+        # S391 TTL：分析链路过慢=画面早已翻篇（VLM 无限生成/引擎排队时尤甚）——
+        # 单帧采集+分析耗时超过 maxAge 只存档不发言，防陈旧解说炸出。
+        max_age = self._cfg_int("speakMaxAgeSeconds", 90)
+        try:
+            took = float(ev.get("took_s") or 0)
+        except (TypeError, ValueError):
+            took = 0.0
+        if took > max_age:
+            logging.getLogger("app").info(
+                f"[旁观发言] 分析过慢（{took:.0f}s>{max_age}s），画面过期只存档不发言")
+            return
         try:
             from py.behavior_engine import global_behavior_engine
             state = await asyncio.to_thread(screen_speak.load_state)
@@ -404,7 +438,10 @@ class ScreenWatcher:
             elif attach_b64:
                 item.screen_image = attach_b64
             for p in platforms:
-                asyncio.create_task(global_behavior_engine.handlers[p]("", item))
+                # S391：登记在途任务（关闭连带撤销+背压计数；done 回调自摘除）
+                t = asyncio.create_task(global_behavior_engine.handlers[p]("", item))
+                self._speak_tasks.add(t)
+                t.add_done_callback(self._speak_tasks.discard)
             screen_speak.record_sent(state, time.time())
             await asyncio.to_thread(screen_speak.save_state, state)
             logging.getLogger("app").info(
@@ -414,6 +451,16 @@ class ScreenWatcher:
             logging.getLogger("app").warning(f"[旁观发言] 投递失败: {e}")
 
     # ---------------- 真机接缝（单测整体替换，零真机依赖） ----------------
+
+    @staticmethod
+    def _engine_slot_busy(base_url) -> bool:
+        """S391：观察目标引擎是否被主链占用（背压判据；观察 VLM 与主模型常同引擎
+        直连不经闸门，这里主动查询共享槽位）。异常=不背压（放行观察）。"""
+        try:
+            from py import engine_gate
+            return engine_gate.slot_busy(str(base_url or "").rstrip("/"))
+        except Exception:
+            return False
 
     def _grab(self):
         return pyautogui.screenshot()
@@ -434,15 +481,31 @@ class ScreenWatcher:
         temp = vision.get("temperature")
         if isinstance(temp, (int, float)) and temp != 1 and "temperature" not in eb:
             extra["temperature"] = temp
+        # S391：①max_tokens 兜底 2048（观察输出=结构化 JSON，必然远小于此；
+        # 曾不设上限——冗长模型单发生成 200k+ token 吃满上下文不止）。
+        # ②stream=True：非流式下客户端 60s 超时放手后引擎无从 abort，僵尸生成
+        # 继续烧（事故链主责之一）；流式断开即传导引擎中断。
         resp = await acreate(
             lambda: client.chat.completions.create(
                 model=vision.get("model"),
                 messages=[{"role": "user", "content": [
                     {"type": "text", "text": _VLM_PROMPT},
                     {"type": "image_url", "image_url": {"url": data_uri}}]}],
+                max_tokens=vision.get("max_tokens") or 2048,
+                stream=True,
                 extra_body=eb, **extra),
             attempts=1, base_delay=1.0, label="s215-screen-watcher")
-        return resp.choices[0].message.content
+        parts = []
+        try:
+            async for ch in resp:
+                if ch.choices and ch.choices[0].delta and ch.choices[0].delta.content:
+                    parts.append(ch.choices[0].delta.content)
+        finally:
+            try:
+                await resp.close()
+            except Exception:
+                pass
+        return "".join(parts)
 
 
 global_screen_watcher = ScreenWatcher()

@@ -40,13 +40,26 @@ async def _generate(item) -> str:
     client = AsyncOpenAI(api_key="super-secret-key",
                          base_url=f"http://127.0.0.1:{get_port()}/v1",
                          timeout=_GENERATE_TIMEOUT)
-    resp = await client.chat.completions.create(
+    # S391：stream=True——非流式下本调用 90s 超时放手后引擎无从 abort，僵尸生成
+    # 继续满烧（旁观事故「关掉还在跑」主链之一）；流式消费后超时/取消即断开，
+    # 引擎感知断连停止生成。聚合语义与原返回一致（失败仍由 handler 回退直发事实文本）。
+    stream = await client.chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": f"[system]: {_prompt_of(item)}"}],
-        stream=False,
+        stream=True,
         extra_body={"is_app_bot": True, "platform": "island",
                     "behavior_trigger": True, **item.tools_override()})
-    return (resp.choices[0].message.content or "").strip()
+    parts = []
+    try:
+        async for ch in stream:
+            if ch.choices and ch.choices[0].delta and ch.choices[0].delta.content:
+                parts.append(ch.choices[0].delta.content)
+    finally:
+        try:
+            await stream.close()
+        except Exception:
+            pass
+    return "".join(parts).strip()
 
 
 async def island_behavior_handler(chat_id, item):

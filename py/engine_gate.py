@@ -202,6 +202,13 @@ async def acquire(engine_key, tree):
                         ",".join(sorted(str(t)[:24] for t in st["held"])) or "-")
 
 
+def slot_busy(engine_key: str) -> bool:
+    """S391：该引擎当前是否被占用（背压只读判据；不建槽不排队）。"""
+    with _L:
+        st = _SLOTS.get((engine_key or "").rstrip("/"))
+        return bool(st and st["held"])
+
+
 def release_slot(engine_key, token):
     if not token:
         return

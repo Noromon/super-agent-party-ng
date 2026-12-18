@@ -1,3 +1,4 @@
+import json
 import time
 import logging
 import datetime
@@ -116,21 +117,36 @@ async def summarize_and_save_buffers(idle_minutes: int = 15, timeout_seconds=Non
 
             port = get_port()
             url = f"http://127.0.0.1:{port}/v1/chat/completions"
+            # S391：流式消费——非流式下客户端超时放手后引擎无从 abort，僵尸生成
+            # 烧到自然结束（旁观事故链）；SSE 断开即传导引擎中断。read timeout
+            # 语义不变（=块间隔超时，卡住照样断）。
             payload = {
                 "model": "super-model",
                 "messages": messages,
-                "stream": False,
+                "stream": True,
                 "is_app_bot": True,
                 "platform": "diary",
                 "enable_tools": [],
             }
+            parts = []
             async with httpx.AsyncClient(timeout=http_cfg) as client:
-                resp = await client.post(url, json=payload)
-                resp.raise_for_status()
-                data = resp.json()
-                summary = (data.get("choices", [{}])[0]
-                           .get("message", {})
-                           .get("content", "") or "").strip()
+                async with client.stream("POST", url, json=payload) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        body = line[5:].strip()
+                        if body == "[DONE]":
+                            break
+                        try:
+                            obj = json.loads(body)
+                        except ValueError:
+                            continue
+                        choices = obj.get("choices") or [{}]
+                        c = (choices[0].get("delta") or {}).get("content")
+                        if isinstance(c, str):
+                            parts.append(c)
+            summary = "".join(parts).strip()
             if summary:
                 title = summary.strip().splitlines()[0][:24] if summary.strip() else ""
                 await append_diary_entry("chatSummary", summary, title=title,
