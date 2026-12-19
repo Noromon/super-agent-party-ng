@@ -29,6 +29,7 @@ and upstream release history.
 | `qrcode.min.js` | [qrcodejs](https://github.com/soldair/node-qrcode) | 1.5.1 | MIT | `licenses/qrcode.txt` |
 | `driver.js` / `driver.css` | [kamranahmedse/driver.js](https://github.com/kamranahmedse/driver.js) | ~1.3 | MIT | `licenses/driver.js.txt` |
 | `morphdom-umd.min.js` | [patm1988/MorphDOM](https://github.com/patm1988/MorphDOM) | ~2.7 | MIT | `licenses/morphdom.txt` |
+| `purify.min.js` | [cure53/DOMPurify](https://github.com/cure53/DOMPurify) | 3.2.7 | Apache-2.0 OR MPL-2.0 | `licenses/dompurify.txt` |
 | `uuid.min.js` | [uuid](https://github.com/uuidjs/uuid) | ~11 | MIT | `licenses/uuid.txt` |
 | `ort.js` | [onnxruntime-web](https://github.com/microsoft/onnxruntime) | ~1.20 | MIT | `licenses/onnxruntime-web.txt` |
 | `bundle.min.js` | [@ricky0123/vad-web](https://github.com/ricky0123/vad-web) (silero-vad bundle) | ~0.0.x | ISC (code) / MIT (Silero model) | `licenses/vad-web.txt`, `licenses/silero-vad-model.txt` |

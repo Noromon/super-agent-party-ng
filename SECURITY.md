@@ -11,12 +11,14 @@ Super Agent Party 是一个**本机优先**的桌面应用。默认网络边界�
 
 ## 外联 API（`/v1`、`/mcp`）/ External API
 
-OpenAI 兼容面 `/v1` 与 MCP 面 `/mcp` **默认免 token**，以保持既有脚本/局域网集成兼容。
-这意味着：能访问该端口的任何程序都可以调用你的模型配额。
+OpenAI 兼容面 `/v1` 与 MCP 面 `/mcp` **默认要求令牌**（S394 起）。免 token + CORS `*`
+曾让任意网页 drive-by 驱动完整 agent 工具链（本机执行级风险），故默认收紧。
 
-- 收紧方式：系统设置 →「外联 API 需要令牌」（`systemSettings.externalApiRequireToken`），
-  或环境变量 `SAP_EXTERNAL_API_REQUIRE_TOKEN=1`。
-- 开启后需 `Authorization: Bearer <machine token>`，token 位于数据目录 `.machine_token`。
+- 需 `Authorization: Bearer <machine token>`，token 位于数据目录 `.machine_token`。
+- 显式降级（LAN 脚本兼容，自担风险）：系统设置 →「外联 API 需要令牌」关闭
+  （`systemSettings.externalApiRequireToken=false`），或环境变量
+  `SAP_EXTERNAL_API_REQUIRE_TOKEN=0`。存量安装首次启动会一次性翻转为需 token
+  并在日志提示；此后在设置页关闭即视为显式选择，不再自动翻转。
 - 服务启动时若处于免 token 模式，日志会输出一条 warning。
 
 ## 已知边界 / Known Boundaries

@@ -592,12 +592,12 @@ const A2UIRendererComponent = {
     // 渲染 Markdown 的核心方法
     renderMarkdown(text) {
         if (!text) return '';
-        // 尝试使用全局定义的 md 对象
+        // S394：A2UI 组件的 markdown 出口统一净化（LLM/工具产物进 v-html）
         if (typeof md !== 'undefined' && md.render) {
-            return md.render(text);
+            return window.sapSanitize(md.render(text));
         }
         // 兜底：如果没有 md，简单的换行处理
-        return text.replace(/\n/g, '<br>');
+        return window.sapSanitize(text).replace(/\n/g, '<br>');
     },
     isObj(val) {
       return val && typeof val === 'object';
@@ -2376,13 +2376,16 @@ function showNotification(message, type = 'success', title = '') {
     const notification = document.createElement('div');
     notification.className = `notification ${type}`;
     
+    // S394：title/message 可携带后端回显/注入内容，进 innerHTML 前净化
+    const _st = window.sapSanitize ? window.sapSanitize(title || '') : String(title || '');
+    const _sm = window.sapSanitize ? window.sapSanitize(message || '') : String(message || '');
     notification.innerHTML = `
         <div class="notif-icon-box">
             <i class="${iconClass}"></i>
         </div>
         <div class="notif-content">
-            ${title ? `<div class="notif-title">${title}</div>` : ''}
-            <div class="notif-desc" style="${!title ? 'color: var(--el-text-color-primary);' : ''}">${message}</div>
+            ${title ? `<div class="notif-title">${_st}</div>` : ''}
+            <div class="notif-desc" style="${!title ? 'color: var(--el-text-color-primary);' : ''}">${_sm}</div>
         </div>
         <div class="notif-progress" style="transition-duration: ${duration}ms"></div>
     `;

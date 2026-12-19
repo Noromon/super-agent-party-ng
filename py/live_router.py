@@ -16,6 +16,7 @@ import py.blivedm.models.web as web_models
 import py.blivedm.models.open_live as open_models
 from py.ytdm import YouTubeDMClient
 from py.twitch_service import start_twitch_task, stop_twitch_task
+from py.auth import ws_auth_ok
 # ==========================  关键：一次写死前缀 ==========================
 router = APIRouter(prefix="/api/live", tags=["live"])
 # ====================================================================
@@ -270,6 +271,10 @@ ws_router = APIRouter(prefix="/ws/live", tags=["live"])
 # WebSocket路由
 @ws_router.websocket("/danmu")
 async def websocket_endpoint(websocket: WebSocket):
+    # S394：本端点此前全仓唯一零鉴权 WS——任意网页跨站即可收全部弹幕/礼物/SC。
+    if not ws_auth_ok(websocket):
+        await websocket.close(code=4401)
+        return
     await manager.connect(websocket)
     try:
         while True:

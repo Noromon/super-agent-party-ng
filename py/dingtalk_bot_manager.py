@@ -125,6 +125,15 @@ class DingtalkInternalHandler(dingtalk_stream.ChatbotHandler):
         try:
             # 解析原始消息
             incoming_message = ChatbotMessage.from_dict(callback.data)
+            # S394：发送者白名单（roster 配置即收紧；按 senderStaffId/senderId）。
+            # 置于 process 而非 on_message：后者复杂度贴 C901 上限，闸在此层同样前置。
+            from py.im_access import record_and_check
+            _rd = callback.data or {}
+            _sender = str(_rd.get("senderStaffId") or _rd.get("senderId") or "")
+            _ok, _r = record_and_check("dingtalk", _sender, await load_settings())
+            if not _ok:
+                logging.getLogger("app").info("[IMAccess] dingtalk 拒绝发送者: %s", _r)
+                return AckMessage.STATUS_OK, 'OK'
             # 传入完整数据 callback.data 以便解析更多隐藏字段
             await self.bot_logic.on_message(callback.data, incoming_message, self)
         except Exception as e:

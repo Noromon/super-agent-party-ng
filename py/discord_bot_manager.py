@@ -130,6 +130,13 @@ class DiscordClient(discord.Client):
     async def on_message(self, msg: discord.Message):
         if self._shutdown_requested or msg.author == self.user:
             return
+        # S394：发送者白名单（roster 配置即收紧；静默拒绝+记 seen）
+        from py.im_access import record_and_check
+        from py.get_setting import load_settings
+        _ok, _r = record_and_check("discord", str(msg.author.id), await load_settings())
+        if not _ok:
+            logging.info("[IMAccess] discord 拒绝发送者: %s", _r)
+            return
         # 统一入口
         try:
             await self._handle_message(msg)

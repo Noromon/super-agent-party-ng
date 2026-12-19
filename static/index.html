@@ -140,8 +140,11 @@ function updateElement(el, rawMarkdown, formatFn) {
 }
   </script>
   <!-- Include markdown-it and highlight.js scripts -->
-  <script src="libs/markdown-it.min.js"></script>
-  <!-- S81(A8)：1. KaTeX 样式 -->
+<script src="libs/markdown-it.min.js"></script>
+<!-- S394：DOMPurify（所有 md.render/用户消息 v-html 输出统一净化） -->
+<script src="libs/purify.min.js"></script>
+<script src="js/sanitize.js"></script>
+<!-- S81(A8)：1. KaTeX 样式 -->
   <link rel="stylesheet" href="libs/katex.min.css">
   <!-- 2. KaTeX 核心脚本 -->
   <script src="libs/katex.min.js"></script>

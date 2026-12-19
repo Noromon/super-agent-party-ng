@@ -221,7 +221,14 @@ Object.assign(vue_methods, {
         return `<a href="${formattedHref}" target="_blank"${otherAttrs}>`;
       });
 
-      return rendered;
+      // S394：markdown-it html:true 的产物（含 IM/网页/工具注入内容）统一过
+      // DOMPurify——E3 链（XSS→webSecurity:false→exec-command）的根闸。
+      return window.sapSanitize(rendered);
+    },
+
+    // S394：用户消息等「非 markdown 管线」的 v-html 出口净化（模板改调此方法）。
+    sanitizeHtml(content) {
+      return window.sapSanitize(content == null ? '' : String(content));
     },
 
     formatMessageWrapper(content) {

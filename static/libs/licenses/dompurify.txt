@@ -1,0 +1,8 @@
+DOMPurify — cure53/DOMPurify (https://github.com/cure53/DOMPurify)
+Version: 3.2.7 (dist/purify.min.js, sha256 40cff492b54353a55cdf9ffb369786539ffb7d54d25f97dd4a1e8975b309c35d)
+
+Distributed under, at your option, either of:
+  - Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+  - Mozilla Public License 2.0: https://www.mozilla.org/en-US/MPL/2.0/
+
+(c) Cure53 and other contributors.

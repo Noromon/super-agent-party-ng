@@ -86,7 +86,7 @@ function updateElement(el, rawMarkdown, formatFn) {
   if (typeof formatFn === 'function') {
     newHtml = formatFn(contentToRender); 
   } else if (window.md) {
-    newHtml = window.md.render(contentToRender);
+    newHtml = window.sapSanitize(window.md.render(contentToRender)); // S394
   }
 
   // C. 构造新 DOM 树容器
@@ -119,6 +119,9 @@ function updateElement(el, rawMarkdown, formatFn) {
   </script>
   <!-- Include markdown-it and highlight.js scripts -->
   <script src="libs/markdown-it.min.js"></script>
+  <!-- S394：DOMPurify -->
+  <script src="libs/purify.min.js"></script>
+  <script src="js/sanitize.js"></script>
   <!-- S81(A8)：1. KaTeX 样式 -->
   <link rel="stylesheet" href="libs/katex.min.css">
   <!-- 2. KaTeX 核心脚本 -->

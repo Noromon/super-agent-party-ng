@@ -20,7 +20,7 @@ if str(_ROOT) not in sys.path:
 # 325 删副本直连主表；_chat_endpoint_impl 299 → chat_endpoint_helpers；
 # stream_generator 315 → 261（stream_gen_helpers + 死码清除）——均已离开表
 FROZEN = {
-    ("py/feishu_bot_manager.py", "handle_message"): 324,     # S357d stop 痕迹回写 +3（S356 拆分管线在案）
+    ("py/feishu_bot_manager.py", "handle_message"): 337,     # S394a 发送者白名单 +13（324→337）
     ("py/stream_engine.py", "_stream_tool_round"): 301,      # 引擎域（m3 同盯）；S362 +tool_exec_exempt with 行
     ("server.py", "lifespan"): 324,                          # 启动装配（m3 同盯；S387 ProxiedAsyncClient 选路）
 }

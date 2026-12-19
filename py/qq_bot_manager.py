@@ -271,6 +271,12 @@ class MyClient(botpy.Client):
         if not self.is_running:
             return
         settings = await load_settings()
+        # S394：发送者白名单（roster 配置即收紧；静默拒绝+记 seen）
+        from py.im_access import record_and_check
+        _ok, _r = record_and_check("qq", str(message.author.user_openid), settings)
+        if not _ok:
+            logging.info("[IMAccess] qq c2c 拒绝发送者: %s", _r)
+            return
         client = AsyncOpenAI(
             api_key="super-secret-key",
             base_url=f"http://127.0.0.1:{self.port}/v1"
@@ -581,6 +587,12 @@ class MyClient(botpy.Client):
         if not self.is_running:
             return
         settings = await load_settings()
+        # S394：群内发言人白名单（按 author.user_openid，非群 id）
+        from py.im_access import record_and_check
+        _ok, _r = record_and_check("qq", str(message.author.user_openid), settings)
+        if not _ok:
+            logging.info("[IMAccess] qq group 拒绝发送者: %s", _r)
+            return
         client = AsyncOpenAI(
             api_key="super-secret-key",
             base_url=f"http://127.0.0.1:{self.port}/v1"

@@ -7,13 +7,17 @@ from test_token import port_of, tok
 
 class TestCorsAndHost:
     def test_v1_options_preflight_ok(self, sap):
+        # S394: 预检不带凭据仍须放行（否则带 token 的跨源客户端也发不出请求）
         r = requests.options(f"{sap}/v1/chat/completions", timeout=10)
         assert r.status_code == 200
         assert r.headers.get("access-control-allow-origin") == "*"
+        assert "authorization" in (r.headers.get("access-control-allow-headers") or "").lower()
 
     def test_v1_response_carries_cors_header(self, sap, mock_llm):
+        # S394: 真实 POST 改走 Bearer 后仍带 CORS 头；免 token 的钉在 test_token.py
         mock_llm.script([{"kind": "text", "content": "cors"}])
         r = requests.post(f"{sap}/v1/chat/completions",
+                          headers={"Authorization": f"Bearer {tok(sap)}"},
                           json={"messages": [{"role": "user", "content": "x"}],
                                 "stream": False}, timeout=60)
         assert r.status_code == 200

@@ -137,6 +137,14 @@ class WeComClient:
     async def handle_message(self, frame, msg_type) -> None:
         body = frame.get('body', {})
         chat_id = body.get('chatid', body.get('from', {}).get('userid', ''))
+        # S394：发送者白名单（roster 配置即收紧；按 from.userid）
+        from py.im_access import record_and_check
+        from py.get_setting import load_settings
+        _ok, _r = record_and_check("wecom", str(body.get('from', {}).get('userid', '')),
+                                   await load_settings())
+        if not _ok:
+            logging.info("[IMAccess] wecom 拒绝发送者: %s", _r)
+            return
         global_behavior_engine.report_activity("wecom", chat_id)
         
         client = AsyncOpenAI(api_key="sk", base_url=f"http://127.0.0.1:{self.port}/v1")

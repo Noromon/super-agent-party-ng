@@ -84,6 +84,14 @@ class SlackBotManager(BaseBotManager):
                 if event.get("user") == self.bot_user_id or event.get("bot_id") or "subtype" in event:
                     return
                 if event.get("type") in ["message", "app_mention"]:
+                    # S394：发送者白名单（roster 配置即收紧；静默拒绝+记 seen）
+                    from py.im_access import record_and_check
+                    from py.get_setting import load_settings
+                    _ok, _r = record_and_check("slack", str(event.get("user") or ""),
+                                               await load_settings())
+                    if not _ok:
+                        logging.getLogger("app").info("[IMAccess] slack 拒绝发送者: %s", _r)
+                        return
                     asyncio.ensure_future(self._handle_message(event, web_client))
 
         socket_client.socket_mode_request_listeners.append(process_listener)

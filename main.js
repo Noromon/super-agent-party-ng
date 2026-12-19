@@ -356,7 +356,11 @@ let IS_INTERNAL_MODE_ACTIVE = false;
 app.commandLine.appendSwitch('remote-debugging-port', '0');
 // ★ 显式绑定到 127.0.0.1，防止防火墙报警
 app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1');
-app.commandLine.appendSwitch('remote-allow-origins', '*');
+// S394：撤掉 remote-allow-origins='*'——它让任意网页（drive-by 扫回环端口）
+// 都能 attach DevTools ws 对主窗 Runtime.evaluate=绕过全部 HTTP 鉴权的 RCE。
+// 无 Origin 的本地客户端（后端 cdp_tool、node 扩展、browsermcp/playwright）
+// 不受影响；内置 F12 DevTools 走内部通道也不依赖本开关。
+// 需要远程 chrome://inspect 调试时临时加回 'devtools://devtools'。
 IS_INTERNAL_MODE_ACTIVE = true;
 console.log('[CDP] 已请求系统自动分配内置浏览器调试端口...');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=8192'); // 允许使用 8GB 内存
@@ -392,7 +396,10 @@ function createSkeletonWindow() {
       sandbox: false,
       contextIsolation: true,
       enableRemoteModule: false,
-      webSecurity: false,
+      // S394：webSecurity 恢复默认（true）。此前 false 让任一枚 XSS 变成
+      // 「带对方 cookie 跨源读写银行/路由器/局域网」的放大器（审计 E1/E3）。
+      // 若 html 预览导出（html2canvas 画外链图）遇 canvas taint SecurityError，
+      // 属预期代价：按 66_render_preview 的 catch 提示用户，勿再全局关闸。
       devTools: isDev,
       partition: 'persist:main-session',
       webviewTag: true,
@@ -1613,7 +1620,8 @@ app.whenReady().then(async () => {
           contextIsolation: true,
           nodeIntegration: false,
           sandbox: false,
-          webSecurity: false,
+          // S394：webSecurity 恢复默认（true）——扩展窗 preload 同为全量 API，
+          // 跨源读写放大面不再敞开（同主窗 395 处说明）。
           webviewTag: true,
           devTools: isDev,
           preload: path.join(__dirname, 'static/js/preload.js')

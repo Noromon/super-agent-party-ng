@@ -96,7 +96,9 @@
   function el(tag, cls, html) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
-    if (html != null) n.innerHTML = html;
+    // S394：toast/列表文本可含后端广播转发的消息片段（注入面）——统一净化；
+    // 静态图标经 DOMPurify 存活。页面须预载 libs/purify.min.js+js/sanitize.js。
+    if (html != null) n.innerHTML = window.sapSanitize ? window.sapSanitize(html) : String(html);
     return n;
   }
 

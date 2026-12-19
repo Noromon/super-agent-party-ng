@@ -7,6 +7,9 @@
   <link rel="stylesheet" href="fontawesome/css/all.min.css">
   <link rel="stylesheet" href="css/island.css">
   <link rel="stylesheet" href="css/hud-capsule.css">
+  <!-- S394：岛窗含 preload API，后端广播文本（审批卡/消息摘要）进 innerHTML 前须净化 -->
+  <script src="libs/purify.min.js"></script>
+  <script src="js/sanitize.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {

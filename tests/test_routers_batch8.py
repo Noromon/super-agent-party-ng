@@ -16,7 +16,8 @@ def _h(sap):
 
 class TestAgentsRouterContract:
     def test_agents_list(self, sap):
-        r = requests.get(f"{sap}/v1/agents", timeout=10)
+        # S394: /v1 面默认需 token（泄露面也收紧）
+        r = requests.get(f"{sap}/v1/agents", timeout=10, headers=_h(sap))
         assert r.status_code == 200
         assert isinstance(r.json(), list)
 
@@ -63,7 +64,7 @@ class TestStatusRouterContract:
             assert r.status_code == 200, f"{path} -> {r.status_code}"
 
     def test_provider_model_listing_reachable(self, sap):
-        r = requests.get(f"{sap}/v1/models", timeout=20)
+        r = requests.get(f"{sap}/v1/models", timeout=20, headers=_h(sap))
         assert r.status_code < 500, r.status_code
         r = requests.post(f"{sap}/v1/providers/models", json={}, timeout=20,
                           headers=_h(sap))

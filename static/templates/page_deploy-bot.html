@@ -1896,6 +1896,9 @@
                               <el-option v-for="p in imPeerPlatforms" :key="p.id" :label="t(p.labelKey)" :value="p.id"></el-option>
                             </el-select>
                           </el-form-item>
+                          <div v-if="!imPeerRows().length" style="font-size:12px; color:var(--el-color-warning); margin-bottom:8px;">
+                            <i class="fa-solid fa-triangle-exclamation"></i> {{ t('imPeerEmptyWarn') }}
+                          </div>
                           <div v-for="row in imPeerRows()" :key="row.id"
                                style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px;">
                             <span :title="row.id" style="min-width:160px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:monospace; font-size:12px;">{{ row.id }}</span>

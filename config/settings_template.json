@@ -45,7 +45,7 @@
       "proxyBypass": "",
       "proxyMode": "system",
       "isChinaProxy": false,
-      "externalApiRequireToken": false,
+      "externalApiRequireToken": true,
       "maxToolIterations": 100,
       "toolCapUnlimited": false,
       "enableShortcuts": true,

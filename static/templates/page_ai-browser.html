@@ -231,7 +231,7 @@
                       
                       <!-- User 消息主体 -->
                       <div v-if="message.role === 'user'" class="user-content" data-mjx-disabled="true">
-                          <div v-html="message.content" class="user-msg"></div>
+                          <div v-html="sanitizeHtml(message.content)" class="user-msg"></div>
 
                           <!-- 附件展示区：增加 user-msg-attachments 类名用于样式区分 -->
                           <div class="message-attachments-display user-msg-attachments" 
@@ -386,7 +386,7 @@
                       
                       <!-- System -->
                       <div v-else class="system-content" data-mjx-disabled="true">
-                        <div v-html="index===0 ? (t('system_prompt') + message.content):message.content" class="scroll-on-hover" @click="openEditDialog(message.role, message.content,index)" :style="{ 'max-height': index===0 ? '200px' : 'none', 'overflow-y': index===0 ? 'auto' : 'hidden' }"></div>
+                        <div v-html="sanitizeHtml(index===0 ? (t('system_prompt') + message.content):message.content)" class="scroll-on-hover" @click="openEditDialog(message.role, message.content,index)" :style="{ 'max-height': index===0 ? '200px' : 'none', 'overflow-y': index===0 ? 'auto' : 'hidden' }"></div>
                       </div>
 
                     </div>

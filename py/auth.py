@@ -8,8 +8,9 @@ domain) could otherwise drive state-changing endpoints. Defense layers here:
    and tests; same-origin pages bootstrap via GET /session_token (sets a
    SameSite=Lax cookie so fetch AND WebSocket handshakes carry it with zero
    frontend patching). Non-browser local clients may send X-SAP-Token header.
-/v1 and /mcp outbound-facing surfaces stay exempt by design (user keeps them
-as external features); dev escape hatch: SAP_DISABLE_TOKEN=1.
+/v1 and /mcp outbound-facing surfaces require Bearer <MACHINE_TOKEN> by
+default since S394 (opt out via externalApiRequireToken=false or
+SAP_EXTERNAL_API_REQUIRE_TOKEN=0); dev escape hatch: SAP_DISABLE_TOKEN=1.
 """
 import os
 import secrets
@@ -26,10 +27,12 @@ SESSION_TOKEN = os.environ.get("SAP_SESSION_TOKEN") or secrets.token_urlsafe(24)
 MACHINE_TOKEN = os.environ.get("SAP_MACHINE_TOKEN") or ""
 DISABLED = os.environ.get("SAP_DISABLE_TOKEN", "") == "1"
 
-# M5：外联 API（/v1 OpenAI 兼容面、/mcp）免 token 开关。默认免鉴权以兼容既有
-# LAN/脚本用法；settings.externalApiRequireToken=true（或环境变量
-# SAP_EXTERNAL_API_REQUIRE_TOKEN=1）后要求 Authorization: Bearer <MACHINE_TOKEN>。
-EXTERNAL_TOKEN_FREE = os.environ.get("SAP_EXTERNAL_API_REQUIRE_TOKEN", "") != "1"
+# M5：外联 API（/v1 OpenAI 兼容面、/mcp）免 token 开关。S394：默认改为
+# **要求** Authorization: Bearer <MACHINE_TOKEN>（token 在数据目录
+# .machine_token）——免 token + CORS * 曾让任意网页 drive-by 驱动全 agent
+# 工具链（本机 RCE 级）。降级退出：settings.externalApiRequireToken=false
+# 或环境变量 SAP_EXTERNAL_API_REQUIRE_TOKEN=0（LAN 脚本兼容，自担风险）。
+EXTERNAL_TOKEN_FREE = os.environ.get("SAP_EXTERNAL_API_REQUIRE_TOKEN", "1") == "0"
 _TOKENFREE_PREFIXES = ("/v1", "/mcp")
 
 EXEMPT_PREFIXES = (
@@ -102,12 +105,32 @@ def host_ok(request) -> bool:
         return False
 
 
+def ws_origin_ok(websocket) -> bool:
+    """S394: cross-site WebSocket hijacking defense. Browsers always send
+    Origin on WS handshakes; a foreign page (evil.com) must not ride the
+    SameSite=Lax session cookie into /ws. No Origin (node clients, native
+    tools, curl) keeps the local-client semantics and passes."""
+    origin = websocket.headers.get("origin") or ""
+    if not origin:
+        return True
+    try:
+        u = urlparse(origin)
+    except Exception:
+        return False
+    if u.scheme not in ("http", "https"):
+        return False
+    host = (u.hostname or "").lower()
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
 def ws_auth_ok(websocket) -> bool:
     """WebSocket handshakes carry the cookie automatically; non-browser local
     clients (node extensions, headless tools) send the X-SAP-Token header or
-    use ?sap_token= ."""
+    use ?sap_token= . S394: foreign Origin is refused regardless of token."""
     if DISABLED:
         return True
+    if not ws_origin_ok(websocket):
+        return False
     got = websocket.query_params.get("sap_token") or ""
     if not got:
         got = websocket.headers.get("x-sap-token") or ""

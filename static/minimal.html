@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="css/github.min.css">
   <link rel="stylesheet" href="css/styles.css">
   <script src="libs/markdown-it.min.js"></script>
+  <script src="libs/purify.min.js"></script><!-- S394：DOMPurify -->
+  <script src="js/sanitize.js"></script>
   <script src="libs/highlight.min.js"></script>
   <style>
     :root { color-scheme: light dark; }
@@ -413,7 +415,7 @@
       function appendBubbles(raw, wrapper) {
         var filtered = filterNonStandardTags(raw);
         var blks;
-        try { blks = splitBlocks(md.render(filtered)); }
+        try { blks = splitBlocks(window.sapSanitize(md.render(filtered))); } // S394
         catch(e) {
           var b = document.createElement('div');
           b.className = 'msg-bubble';

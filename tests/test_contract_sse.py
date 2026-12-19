@@ -8,6 +8,15 @@ import json
 import pytest
 import requests
 
+from test_token import tok  # S394: /v1 默认需 Bearer，测试客户端同步补头
+
+
+def bearer(base):
+    try:
+        return {"Authorization": f"Bearer {tok(base)}"}
+    except Exception:
+        return {}
+
 
 def sse(resp):
     for raw in resp.iter_lines(decode_unicode=True):
@@ -25,6 +34,7 @@ def sse(resp):
 
 def post_chat(base, body, stream=True):
     r = requests.post(f"{base}/v1/chat/completions",
+                      headers=bearer(base),
                       json={"model": "super-model", "stream": stream, **body},
                       stream=stream, timeout=120)
     assert r.status_code == 200, r.text[:400]
@@ -66,6 +76,7 @@ class TestTextStream:
         sid = next(f["choices"][0]["delta"]["stream_id"] for f in frames
                    if f.get("choices", [{}])[0].get("delta", {}).get("stream_id"))
         rr = requests.post(f"{sap}/v1/chat/resume",
+                           headers=bearer(sap),
                            json={"stream_id": sid, "from_index": 0}, stream=True, timeout=30)
         assert rr.status_code == 200
         rr.encoding = "utf-8"
@@ -164,11 +175,13 @@ class TestCancel:
             if d.get("content"):
                 seen += 1
             if seen == 2 and sid:
-                c = requests.post(f"{sap}/v1/streams/cancel/{sid}", timeout=10)
+                c = requests.post(f"{sap}/v1/streams/cancel/{sid}",
+                                  headers=bearer(sap), timeout=10)
                 assert c.status_code == 200
                 break
         assert sid
         rr = requests.post(f"{sap}/v1/chat/resume",
+                           headers=bearer(sap),
                            json={"stream_id": sid, "from_index": 0}, timeout=10)
         assert rr.status_code == 410, "cancelled stream resume must be 410 (B1 contract)"
 

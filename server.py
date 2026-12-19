@@ -905,6 +905,10 @@ async def external_api_cors(request: Request, call_next):
 @app.middleware("http")
 async def auth_guard(request: Request, call_next):
     # M2: loopback session-token kernel (X-1/X-2/X-10)
+    # S394: CORS 预检 OPTIONS 按语义不携带凭据——外联面前置直通，由
+    # external_api_cors 短接响应；真正的方法请求仍走 token 校验。
+    if request.method == "OPTIONS" and request.url.path.startswith(_EXTERNAL_PREFIXES):
+        return await call_next(request)
     if not sap_auth.is_exempt(request.url.path):
         if not sap_auth.host_ok(request):
             return JSONResponse(status_code=403,
@@ -2527,19 +2531,33 @@ settings_lock = asyncio.Lock()
 
 
 async def _sync_external_api_token_flag():
-    """M5：把 systemSettings.externalApiRequireToken 同步进 auth 模块；
-    免 token 模式启动时打一条 warning 提醒配额暴露面。"""
+    """M5/S394：把 systemSettings.externalApiRequireToken 同步进 auth 模块。
+    S394：默认值翻为需 token；存量 false 视为模板默认，启动时一次性翻转
+    （标记 s394TokenDefaultMigrated 防重复；用户此后在 UI 关闭=显式选择不再翻）。"""
     try:
         from py import get_setting as _gs
         settings = await _gs.load_settings()
+        sys_s = settings.setdefault("systemSettings", {})
+        if sys_s.get("externalApiRequireToken", True) is False and not sys_s.get("s394TokenDefaultMigrated"):
+            sys_s["externalApiRequireToken"] = True
+            sys_s["s394TokenDefaultMigrated"] = True
+            try:
+                await _gs.save_settings(settings)
+                logging.getLogger("app").warning(
+                    "[Auth][S394] 外联 API(/v1 /mcp) 默认已收紧为需要令牌："
+                    "Bearer <MACHINE_TOKEN>（见数据目录 .machine_token）。"
+                    "既有 LAN 脚本请补该头，或在系统设置显式关闭「外联 API 需要令牌」。")
+            except Exception as _me:
+                logging.getLogger("app").warning(f"[Auth][S394] 默认令牌迁移写回失败(仅本次生效): {_me}")
         sap_auth.EXTERNAL_TOKEN_FREE = not bool(
-            settings.get("systemSettings", {}).get("externalApiRequireToken", False))
+            sys_s.get("externalApiRequireToken", True))
     except Exception:
         return
     if sap_auth.EXTERNAL_TOKEN_FREE:
         logging.getLogger("app").warning(
-            "[Auth] /v1 /mcp 外联 API 当前免 token（本机其他程序/局域网可直调，消耗模型配额）。"
-            "可在设置开启「外联 API 需要令牌」改用 Authorization: Bearer <MACHINE_TOKEN>。")
+            "[Auth] /v1 /mcp 外联 API 当前免 token（本机其他程序/局域网可直调，"
+            "消耗模型配额甚至驱动工具）。建议开启「外联 API 需要令牌」"
+            "（Authorization: Bearer <MACHINE_TOKEN>）。")
 
 
 def _announce_agent_proxy(settings):
@@ -2717,9 +2735,9 @@ async def _ws_save_settings(websocket: WebSocket, data: dict):
             deep_update(current, settings_dict)
             await save_settings(current, _rmw_held=True)
         _apply_proxy_env_safe(current)
-        # M5：外联 API 免 token 开关随设置热更新
+        # M5：外联 API 免 token 开关随设置热更新（S394：默认需 token）
         sap_auth.EXTERNAL_TOKEN_FREE = not bool(
-            current.get("systemSettings", {}).get("externalApiRequireToken", False))
+            current.get("systemSettings", {}).get("externalApiRequireToken", True))
         await sync_all_bots_behavior(current)
         try:
             from py.diary_engine import global_diary_engine

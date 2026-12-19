@@ -158,7 +158,7 @@ Object.assign(vue_data, {
       autoCollapseInput: false,
       enableNotifications: false,
       rememberWindowSize: true,
-      externalApiRequireToken: false,
+      externalApiRequireToken: true,  // S394：外联 API 默认需 Bearer <MACHINE_TOKEN>
       maxToolIterations: 100,
       toolCapUnlimited: false,
     },

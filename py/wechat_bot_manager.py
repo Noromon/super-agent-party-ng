@@ -303,6 +303,12 @@ class WeChatClient:
         if self._shutdown_requested: return
         
         chat_id = getattr(msg, 'user_id', 'unknown_user')
+        # S394：发送者白名单（roster 配置即收紧；静默拒绝+记 seen）
+        from py.im_access import record_and_check
+        _ok, _r = record_and_check("wechat", str(chat_id), await load_settings())
+        if not _ok:
+            logging.info("[IMAccess] wechat 拒绝发送者: %s", _r)
+            return
         self.last_active_chat_id = chat_id 
         global_behavior_engine.report_activity("wechat", chat_id)
         

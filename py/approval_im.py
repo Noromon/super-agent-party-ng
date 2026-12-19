@@ -167,7 +167,9 @@ def replace_sentinel_content(messages: list, result_text: str) -> bool:
 
 
 async def approver_gate(platform: str, peer_id: str) -> Tuple[bool, str]:
-    """名录含 approver 时启用门禁（未配置=向后兼容，任何对端可批复）。"""
+    """S146/S394：审批门禁。该平台名录为空 → 向后兼容放行；**名录非空但没有
+    任何 approver 标记** → 拒绝并指引（S394 翻转：群共享 peer 场景下「任何
+    成员可批」不再默认成立——登记过成员=主人已在管理此平台）。"""
     try:
         from py.get_setting import load_settings
         settings = await load_settings()
@@ -177,8 +179,11 @@ async def approver_gate(platform: str, peer_id: str) -> Tuple[bool, str]:
     plat = roster.get(platform) or {}
     approvers = [pid for pid, e in plat.items()
                  if isinstance(e, dict) and e.get("approver")]
-    if not approvers:
+    if not plat:
         return True, ""
+    if not approvers:
+        return False, ("ℹ️ 该平台已启用对端名录但尚未标记审批人，审批暂时全关："
+                       "请在 部署-Bot → IM 对端名录 中为可信对端勾选「可批准工具调用」。")
     if peer_id in approvers:
         return True, ""
     return False, "ℹ️ 你不在该机器人的审批人名录中，本次审批需由审批人回复（/y /n /a）。"

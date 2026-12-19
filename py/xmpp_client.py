@@ -787,6 +787,14 @@ class XmppClient:
             return
         text = (msg.get("body") or "").strip()
 
+        # S394：JID 白名单（roster 配置即收紧；含审批批复在内的一切入口前置）
+        from py.im_access import record_and_check
+        from py.get_setting import load_settings
+        _ok, _r = record_and_check("xmpp", frm, await load_settings())
+        if not _ok:
+            logging.getLogger("app").info("[IMAccess] xmpp 拒绝发送者: %s", _r)
+            return
+
         from py.behavior_engine import global_behavior_engine
         global_behavior_engine.report_activity("xmpp", frm)
 

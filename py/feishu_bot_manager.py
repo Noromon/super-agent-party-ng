@@ -344,7 +344,20 @@ class FeishuClient:
         msg = data.event.message
         msg_type = msg.message_type
         chat_id = msg.chat_id
-        
+
+        # S394：发送者白名单（roster 配置即收紧；按飞书 open_id/user_id）
+        from py.im_access import record_and_check
+        _snd = getattr(data.event, "sender", None)
+        _sid_obj = (getattr(_snd, "sender_id", None) or {}) if _snd is not None else {}
+        if isinstance(_sid_obj, dict):
+            _sender = _sid_obj.get("open_id") or _sid_obj.get("user_id") or ""
+        else:
+            _sender = getattr(_sid_obj, "open_id", "") or getattr(_sid_obj, "user_id", "")
+        _ok, _r = record_and_check("feishu", str(_sender), await load_settings())
+        if not _ok:
+            logging.getLogger("app").info("[IMAccess] feishu 拒绝发送者: %s", _r)
+            return
+
         # --- 新增：上报活跃状态到引擎，用于无输入检测 ---
         global_behavior_engine.report_activity("feishu", chat_id)
         

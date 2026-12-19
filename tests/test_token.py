@@ -36,9 +36,18 @@ class TestTokenKernel:
                                   "Origin": f"http://127.0.0.1:{port_of(sap)}"}, timeout=10)
         assert r.status_code not in (401, 403)
 
-    def test_v1_stays_exempt(self, sap, mock_llm):
-        mock_llm.script([{"kind": "text", "content": "tokenless ok"}])
+    def test_v1_requires_token_by_default(self, sap, mock_llm):
+        # S394: /v1 默认需 Bearer <token>——免 token drive-by 全 agent 工具链已断
+        mock_llm.script([{"kind": "text", "content": "x"}])
         r = requests.post(f"{sap}/v1/chat/completions",
+                          json={"messages": [{"role": "user", "content": "hi"}],
+                                "stream": False}, timeout=60)
+        assert r.status_code == 401
+
+    def test_v1_bearer_token_ok(self, sap, mock_llm):
+        mock_llm.script([{"kind": "text", "content": "token ok"}])
+        r = requests.post(f"{sap}/v1/chat/completions",
+                          headers={"Authorization": f"Bearer {tok(sap)}"},
                           json={"messages": [{"role": "user", "content": "hi"}],
                                 "stream": False}, timeout=60)
         assert r.status_code == 200

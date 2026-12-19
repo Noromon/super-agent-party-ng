@@ -81,6 +81,14 @@ class TelegramClient:
         msg = u["message"]
         self.offset = u["update_id"] + 1
         chat_id = msg["chat"]["id"]
+        # S394：发送者白名单（roster 配置即收紧；静默拒绝+记 seen 供主人登记）
+        from py.im_access import record_and_check
+        from py.get_setting import load_settings
+        _ok, _r = record_and_check("telegram", str(((msg.get("from") or {}).get("id")) or ""),
+                                   await load_settings())
+        if not _ok:
+            logging.info("[IMAccess] telegram 拒绝发送者: %s", _r)
+            return
 
         # 文字
         if "text" in msg:
