@@ -23,6 +23,23 @@ _APPROVAL_PREFIX = '{"__sap_approval_v1__":1,'
 
 def _approval_payload(tool_name, tool_params, permission_mode, cwd,
                       scope=None, reason=None) -> str:
+    # S394b(V21)：子代理上下文命中审批=无人可批——不发 pending（曾静默停摆到
+    # max_iterations），显式 auto-deny 回传：模型立即改道/上报，主代理接手送审。
+    try:
+        from py.tool_hooks import SUB_AGENT_CTX
+        _sub = bool(SUB_AGENT_CTX.get())
+    except Exception:
+        _sub = False
+    if _sub:
+        return json.dumps({
+            "__sap_approval_v1__": 1,
+            "type": "approval_denied_sub_agent",
+            "tool_name": tool_name,
+            "auto_denied": True,
+            "reason": (f"子代理上下文无法人工审批：{tool_name}"
+                       + (f"（{reason}）" if reason else "")
+                       + "。请勿重试本工具；把需要授权的操作写进结果上报，由主代理（有用户在场）执行。"),
+        }, ensure_ascii=False, separators=(",", ":"))
     obj = {
         "__sap_approval_v1__": 1,
         "type": "approval_required",

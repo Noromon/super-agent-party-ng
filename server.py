@@ -1866,9 +1866,15 @@ async def chat_endpoint(request: ChatRequest, fastapi_request: Request):
     _counted = (getattr(request, "platform", "") or "") != "diary"
     if _counted:
         _agent_activity.begin()
+    # S394b(V21)：子代理上下文置位——其内一切审批哨兵显式 auto-deny（无人可批，
+    # 不再静默停摆）；流式 producer task 于本调用链创建，继承本 contextvar。
+    # 紧贴 try 置位=与 finally 复位之间无可抛语句（零泄漏窗口）。
+    from py.tool_hooks import SUB_AGENT_CTX as _SCTX
+    _sctx_tok = _SCTX.set(bool(getattr(request, "is_sub_agent", False)))
     try:
         return await _chat_endpoint_impl(request, fastapi_request)
     finally:
+        _SCTX.reset(_sctx_tok)
         if _counted:
             _agent_activity.end()
 

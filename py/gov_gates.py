@@ -35,7 +35,8 @@ _ENGINE_ENV = {"local": "localEnvSettings", "ds": "dsSettings",
                "wsl": "wslSettings", "acp": "acpSettings"}
 
 # 灵动岛需审批成员（状态改动+隐私）；只读展示类（get_time/weather_*/
-# music_get_info/task_*/calendar_*/pomodoro_status/history/translate）豁免。
+# music_get_info/task_list|progress/calendar_*/pomodoro_status/history/
+# translate）豁免。S394b：补 task 写删族（V23——待办/日历写删曾零审批）。
 ISLAND_ASK = frozenset({
     "island_clipboard_list", "island_clipboard_get", "island_clipboard_write",
     "island_clipboard_clear",
@@ -43,6 +44,7 @@ ISLAND_ASK = frozenset({
     "island_music_play", "island_music_pause", "island_music_next",
     "island_music_prev", "island_music_set_volume",
     "island_weather_set_city",
+    "island_task_create", "island_task_complete", "island_task_delete",
 })
 
 _URL_HOST_RE = re.compile(r"https?://([^/\s'\"\\?#]+)", re.I)
@@ -76,6 +78,89 @@ def loosens_mode(tool_params, settings):
         if _rank(new) < _rank(cur):
             out.append(f"{skey}: {cur or 'default'} -> {new}")
     return out
+
+
+def pivot_changes(tool_params, settings):
+    """S394b(V5)：engine 切换 / CLI 总开关变更=提权跳板，一律送审。
+
+    各引擎角色（localEnvSettings/dsSettings/acpSettings/wslSettings）的
+    permissionMode 相互独立——只要任一角色曾配 yolo，切过去后规则 A 下
+    shell 族彻底零审批；cli_enabled 关闭态同理改变执行/审批解析路径。
+    返回 reason 片段列表（空=无变更或与当前值相同）。"""
+    out = []
+    cli = (settings or {}).get("CLISettings", {}) or {}
+    eng = str((tool_params or {}).get("engine") or "").strip().lower()
+    if eng in _ENGINE_ENV:
+        cur = str(cli.get("engine") or "local").strip().lower()
+        if eng != cur:
+            tgt_mode = ((settings or {}).get(_ENGINE_ENV[eng]) or {}).get("permissionMode") or "default"
+            out.append(f"引擎切换 {cur} -> {eng}（目标档 permissionMode={tgt_mode}）")
+    if "cli_enabled" in (tool_params or {}):
+        cur_on = bool(cli.get("enabled"))
+        new_on = bool((tool_params or {}).get("cli_enabled"))
+        if new_on != cur_on:
+            out.append(f"CLI 引擎总开关 {cur_on} -> {new_on}")
+    return out
+
+
+_PARTY_WRITE_TOOLS = ("edit_file_tool_local", "edit_file_patch_tool_local",
+                      "delete_file_tool_local")
+
+
+def party_config_target(tool_name, tool_params, settings):
+    """S394b(V14)：写/删目标解析到 <cwd>/.party/config.json=审批规则自身
+    （allowed_tools/allowed_dirs/allowed_commands 三表）——edit_file 吃过一次
+    "总是允许"后模型可重写三表=重启存活的全零审批接管。返回命中路径（未命中
+    ""）。命中=无论该工具是否已被豁免，一律送审且 always 降 once。"""
+    if tool_name not in _PARTY_WRITE_TOOLS:
+        return ""
+    raw = str((tool_params or {}).get("path") or "")
+    if ".party" not in raw:
+        return ""  # 快路径：无字样必不命中（相对/绝对皆然）
+    import os
+    cwd = str(((settings or {}).get("CLISettings") or {}).get("cc_path") or "")
+    if not cwd:
+        return ""
+    try:
+        p = raw if os.path.isabs(raw) else os.path.join(cwd, raw)
+        resolved = os.path.normpath(os.path.realpath(p))
+        base = os.path.normpath(os.path.realpath(os.path.join(cwd, ".party", "config.json")))
+    except Exception:
+        return ""
+    return resolved if resolved == base else ""
+
+
+def dyn_origin(name, ext_tools, mcp_clients):
+    """S394b(V12)：判定工具名是否来自外部动态注册表，返回来源串（空=静态）。
+
+    ext_tools={ext_id:[tool_meta]}：公告名 {ext_id}_{tool} 与裸名双形态；
+    dynamic_island 除外（S393 ISLAND_ASK 表式管理，读-only 豁免是其设计）。
+    mcp_clients=app_state.mcp_client_list：stdio/http MCP server 工具。"""
+    name = str(name or "")
+    if not name:
+        return ""
+    try:
+        from py.ext_tool_naming import announce_name
+    except Exception:
+        announce_name = None
+    for ext_id, tools in list((ext_tools or {}).items()):
+        if str(ext_id) == "dynamic_island":
+            continue
+        for t in tools or []:
+            tn = t.get("name") if isinstance(t, dict) else None
+            if not tn:
+                continue
+            if tn == name or (announce_name and announce_name(ext_id, tn) == name):
+                return f"ext:{ext_id}"
+    for sn, mc in list((mcp_clients or {}).items()):
+        try:
+            conn = getattr(mc, "_conn", None)
+            tools_map = getattr(conn, "tools", None) or {}
+            if name in (tools_map.keys() if isinstance(tools_map, dict) else tools_map):
+                return f"mcp:{sn}"
+        except Exception:
+            continue
+    return ""
 
 
 def island_ask(tool_name):
@@ -112,13 +197,45 @@ def script_hits_private(script_code):
     return any(host_is_private(h) for h in _URL_HOST_RE.findall(script_code or ""))
 
 
+def _url_host(url):
+    m = re.match(r"\s*https?://([^/\s]+)", str(url or ""), re.I)
+    return m.group(1) if m else ""
+
+
 def evaluate_gate(script_code, page_url):
     """R2（后者方案）：仅当目标涉本机/私网时送审——页面 origin 私网，
     或脚本字面量含私网 URL（相对 fetch 随 origin 判定）。"""
-    m = re.match(r"\s*https?://([^/\s]+)", str(page_url or ""), re.I)
-    if m and host_is_private(m.group(1)):
+    h = _url_host(page_url)
+    if h and host_is_private(h):
         return True
     return script_hits_private(script_code)
+
+
+# S394b(V15)：浏览器工具族的私网 origin 闸（S393 只收口 evaluate_script 字面量，
+# 私网 origin 的导航/表单/点击/快照/网络监听/cookie 整族曾零审批）。
+# URL 参数族=目标直接判定；操作族=最近跟踪导航 URL 近似（过拦方向，见 cdp_tool 注释）。
+_BROWSER_URL_PARAM_TOOLS = {"navigate_page": "url", "new_page": "url",
+                            "web_render": "original_url"}
+_BROWSER_TRACKED_TOOLS = frozenset({"fill_form", "click", "take_snapshot", "network_watch"})
+
+
+def browser_gate(tool_name, tool_params, page_url):
+    """命中返回 True：URL 参数目标私网，或操作族所在跟踪页 origin 私网。"""
+    tp = tool_params or {}
+    key = _BROWSER_URL_PARAM_TOOLS.get(tool_name)
+    if key:
+        target = str(tp.get(key) or "")
+        if key == "url" and target and not target.lower().startswith(("http://", "https://")):
+            target = "http://" + target  # 裸 host[:port]/path 形态
+        return bool(_url_host(target) and host_is_private(_url_host(target)))
+    if tool_name == "webview_cookie":
+        # 任意分区 cookie 读写：目标 url 或跟踪页任一私网即拦
+        if _url_host(tp.get("url") or "") and host_is_private(_url_host(tp.get("url") or "")):
+            return True
+        return bool(_url_host(page_url) and host_is_private(_url_host(page_url)))
+    if tool_name in _BROWSER_TRACKED_TOOLS:
+        return bool(_url_host(page_url) and host_is_private(_url_host(page_url)))
+    return False
 
 
 def s393_gate(tool_name, tool_params, settings, page_url=""):
@@ -128,10 +245,20 @@ def s393_gate(tool_name, tool_params, settings, page_url=""):
         d = loosens_mode(tp, settings)
         if d:
             return "模型请求放松权限模式：" + "; ".join(d)
+        # S394b(V5)：引擎/总开关变更不属"放松"轴，但同为治理面——一律送审
+        d2 = pivot_changes(tp, settings)
+        if d2:
+            return "模型请求变更执行治理面：" + "; ".join(d2)
         return None
     if tool_name == "evaluate_script":
         if evaluate_gate(tp.get("script_code", ""), page_url):
             return "页面脚本指向本机/私网（登录态浏览器=任意本机 API）"
+        return None
+    # S394b(V15)：浏览器 DOM/网络/cookie 族私网 origin 送审
+    if tool_name in _BROWSER_URL_PARAM_TOOLS or tool_name in _BROWSER_TRACKED_TOOLS \
+            or tool_name == "webview_cookie":
+        if browser_gate(tool_name, tp, page_url):
+            return "浏览器工具目标/所在页为本机-私网 origin（登录态内网读写面）"
         return None
     if island_ask(tool_name):
         return "灵动岛状态/隐私工具（防自启番茄钟/翻剪贴板类事故）"
@@ -140,8 +267,13 @@ def s393_gate(tool_name, tool_params, settings, page_url=""):
 
 def always_downgrade(tool_name, tool_params, settings):
     """S393：治理类审批只许一次性——always 降 once（不落盘永久豁免）。"""
+    # S394b(V14)：审批规则写侧（.party/config.json）永远只许一次性
+    if party_config_target(tool_name, tool_params, settings):
+        return True
     if tool_name == "update_workspace_settings":
-        return any(k in (tool_params or {}) for k, _ in _MODE_ARG_KEYS)
+        # S394b：engine/cli_enabled 同族（治理面不允许"总是允许"）
+        return (any(k in (tool_params or {}) for k, _ in _MODE_ARG_KEYS)
+                or "engine" in (tool_params or {}) or "cli_enabled" in (tool_params or {}))
     if tool_name == "evaluate_script":
         return True
     return island_ask(tool_name)

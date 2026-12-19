@@ -10,6 +10,7 @@ headless_enabled：全局开=统一开（无视单扩展开关）；全局关=�
 有效（默认关）。两开关都关=零行为变化（S366 兼容性承诺）。
 """
 import asyncio
+import logging
 import uuid
 
 
@@ -18,6 +19,15 @@ _owner_ws = {}  # ext_id -> WebSocket（最后注册者）
 
 def note_owner(ext_id, websocket):
     if ext_id is not None and websocket is not None:
+        cur = _owner_ws.get(str(ext_id))
+        if cur is not None and cur is not websocket:
+            # S394b(V12)：属主覆盖=工具冒充面。合法路径=扩展窗重载（旧 ws 断连
+            # 应已 forget_owner，但 finally 时序无保证）；若旧属主仍在册即被
+            # 顶替，记 warning 留取证痕迹（跨站来源已被 a-3 WS Origin 闸挡住，
+            # 此处只防"已持 token 的本地页冒充"，不硬拒以免岛重载误伤）。
+            logging.getLogger("app").warning(
+                "[ExtMCP] ext_id=%s 属主被重新登记（原属主在册未断连）——"
+                "若非扩展窗重载请检查最近连接的页面", ext_id)
         _owner_ws[str(ext_id)] = websocket
 
 

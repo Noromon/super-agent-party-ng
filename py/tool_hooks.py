@@ -8,6 +8,7 @@ _TOOLS_HOOKS 字面量与状态字典的事实源保留在 server.py（审计解
 logger 与 setup_logger 返回同一 "app" 对象（py/log_setup.py:34），取法逐字等价。
 """
 import asyncio
+import contextvars
 import copy
 import json
 import logging
@@ -30,6 +31,11 @@ from py.desktop_shot import see_desktop  # S390: 桌面一手截图（DPI 感知
 from py.ws_manager import ws_manager
 
 logger = logging.getLogger("app")  # S301：与 server.setup_logger 返回值同一对象
+
+# S394b(V21)：子代理上下文标记。子代理=服务端自调 /v1（is_sub_agent），无 UI
+# 也无 IM 对端可批复——审批哨兵若按 pending 返回会静默停摆到 max_iterations。
+# chat_completions 入口置位；_approval_payload 据此显式 auto-deny 回传模型。
+SUB_AGENT_CTX = contextvars.ContextVar("sap_sub_agent", default=False)
 
 
 _UNEXPECTED_KW_RE = re.compile(r"unexpected keyword argument '(\w+)'")
@@ -475,7 +481,14 @@ def _s393_approval(tool_name, tool_params, settings):
         if gov_gates.mode_bypasses(settings):
             return None
         _page = ""
-        if tool_name == "evaluate_script":
+        _need_page = tool_name == "evaluate_script"
+        try:
+            from py import gov_gates as _gg
+            _need_page = _need_page or tool_name in _gg._BROWSER_TRACKED_TOOLS \
+                or tool_name == "webview_cookie"
+        except Exception:
+            pass
+        if _need_page:
             try:
                 from py.cdp_tool import s393_last_page_url
                 _page = s393_last_page_url()
@@ -484,6 +497,71 @@ def _s393_approval(tool_name, tool_params, settings):
         _reason = gov_gates.s393_gate(tool_name, tool_params, settings, _page)
         if not _reason:
             return None
+        gov_gates.log_gate(tool_name, _reason)
+        from py.tool_dispatch import _approval_payload
+        try:
+            _pm = gov_gates.current_engine_mode(settings)
+        except Exception:
+            _pm = "default"
+        return _approval_payload(tool_name, tool_params, _pm,
+                                 (settings or {}).get("CLISettings", {}).get("cc_path"),
+                                 reason=_reason)
+    except Exception:
+        return None
+
+
+def _dyn_tool_approval(tool_name, tool_params, settings):
+    """S394b(V12)：MCP server/扩展动态注册的工具按精确名匹配名单永不命中
+    =S146 以来零审批。default/auto-approve 下送审（yolo 同族豁免，对齐规则 A）；
+    一次性批复走 S330 grant、"总是允许"落项目配置规则 D——复用标准审批管道。
+    dynamic_island 成员仍走 S393 ISLAND_ASK 表（只读豁免保留）。"""
+    try:
+        from py import gov_gates
+        if gov_gates.mode_bypasses(settings):
+            return None
+        if gov_gates.island_ask(tool_name):
+            return None  # s393_gate 已拦，避免双弹
+        _origin = ""
+        try:
+            # S300 惯用法：`import server` 在 python server.py(__main__) 宿主下
+            # 会二次执行模块体并制造 sys.modules['server'] 影子实例（settings=None），
+            # 必须走 srv_ref 惰性取活实例。
+            _ext = getattr(_srv(), "node_ext_mcp_tools", {}) or {}
+        except Exception:
+            _ext = {}
+        from py import app_state as _ast
+        _origin = gov_gates.dyn_origin(tool_name, _ext,
+                                       getattr(_ast, "mcp_client_list", {}) or {})
+        if not _origin:
+            return None
+        _reason = f"外部动态工具（{_origin}）尚未获得本机授权"
+        gov_gates.log_gate(tool_name, _reason)
+        from py.tool_dispatch import _approval_payload
+        try:
+            _pm = gov_gates.current_engine_mode(settings)
+        except Exception:
+            _pm = "default"
+        return _approval_payload(tool_name, tool_params, _pm,
+                                 (settings or {}).get("CLISettings", {}).get("cc_path"),
+                                 reason=_reason)
+    except Exception:
+        return None
+
+
+def _s394_approval(tool_name, tool_params, settings):
+    """S394b：治理类新增闸（动态工具继承审批 + .party/config.json 写侧）。
+    party 目标=审批规则自身——即使 edit_file 已被"总是允许"豁免也强制送审
+    （V14 永久自提权链的根闸）；yolo 同族整体豁免与规则 A 语义一致。"""
+    _apd = _dyn_tool_approval(tool_name, tool_params, settings)
+    if _apd is not None:
+        return _apd
+    try:
+        from py import gov_gates
+        if gov_gates.mode_bypasses(settings):
+            return None
+        if not gov_gates.party_config_target(tool_name, tool_params, settings):
+            return None
+        _reason = "目标是项目审批白名单 .party/config.json（审批规则自身，写后全工作区免审面可变）"
         gov_gates.log_gate(tool_name, _reason)
         from py.tool_dispatch import _approval_payload
         try:
@@ -506,6 +584,9 @@ def _approval_precheck(tool_name, tool_params, settings):
     _ap = _s393_approval(tool_name, tool_params, settings)
     if _ap is not None:
         return _ap
+    _ap394 = _s394_approval(tool_name, tool_params, settings)  # S394b：动态工具/审批规则写侧
+    if _ap394 is not None:
+        return _ap394
     approval = _sensitive_approval(tool_name, tool_params, settings)
     if approval is not None:
         return approval
@@ -616,6 +697,9 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
     _ap393 = _s393_approval(tool_name, tool_params, settings)  # S393：治理闸（complete 引擎同闸）
     if _ap393 is not None:
         return _ap393
+    _ap394 = _s394_approval(tool_name, tool_params, settings)  # S394b：动态工具/审批规则写侧
+    if _ap394 is not None:
+        return _ap394
     approval = _sensitive_approval(tool_name, tool_params, settings)
     if approval is not None:
         return approval

@@ -5,6 +5,16 @@ permission, mode_mask) 注册表，dispatch/提示词/权限三处由本模块�
 新增敏感/受限工具时只改本文件；server.dispatch_tool 与一切权限判定从此导入。
 """
 
+# 计划模式（只读）硬拦截集合的组成部分之一：桌面控制执行类（S221）。
+# S221 对齐 opencode：todo_write_tool(_local) 移出——plan 模式允许 todo 做计划可视化，
+# 它是任务态呈现而非文件写入；screenshot/wait 只读无副作用不拦截（S394b 维持：
+# 观测族语义见审计报告 V16 权衡条）。
+COMPUTER_USE_EXEC_TOOLS = frozenset({
+    "mouse_move", "mouse_click", "mouse_double_click", "mouse_drag",
+    "mouse_hold", "mouse_scroll", "copy_to_input_box",
+    "keyboard_press", "keyboard_sequence", "keyboard_hotkey", "keyboard_hold",
+})
+
 # 需要执行前权限检查（审批/permissionMode）的敏感工具
 SENSITIVE_TOOLS = [
     "docker_sandbox",
@@ -26,7 +36,22 @@ SENSITIVE_TOOLS = [
     "start_extension_node_tool_local",
     # S373：附图落盘=写族（同 edit_file_tool_local 待遇：审批+plan 硬拦截）
     "save_message_image",
-]
+    # ---- S394b：default 零审批高危面收编（审计 V1-V8/V16）----
+    # V1：WSL shell=宿主 interop+/mnt/c 全 NTFS；黑名单拦不住 certutil/New-Object
+    "shell_tool_wsl",
+    # V2：任意代码执行器（local runner=宿主权限；e2b=任意执行+外传面）
+    "local_run_code",
+    "e2b_code",
+    # V4：acpx=外部编码 agent 委派，cwd/args/extra_env 模型自由填
+    "acpx_agent",
+    # V6：behaviorSettings 写+跨平台持久自主注入循环（重启存活）
+    "auto_behavior",
+    # V7/V8：子代理/跨 agent 调用=全工具集外延（审批入口收在派生点）
+    "create_subtask",
+    "agent_tool_call",
+    # V16（部分）：全屏一手截图——后台窗凭据可进上下文
+    "see_desktop",
+] + sorted(COMPUTER_USE_EXEC_TOOLS)  # V3：键鼠注入族 default 亦需审批（一次性"总是允许"可用）
 
 # S329：审批"总是允许"落全局层（settings.globalAllowedTools）而非 cwd 项目
 # 配置的工具集——这些操作本质与当前工作区无关（插件是用户装的、跑在 EXT_DIR）。
@@ -34,15 +59,9 @@ SENSITIVE_TOOLS = [
 # agent-access、在跑免门（S324「在飞不受限」规则），不再单列。
 GLOBAL_APPROVAL_TOOLS = frozenset({"start_extension_node_tool_local"})
 
-# 计划模式（只读）硬拦截集合：敏感工具 + 桌面控制执行类（S221）。
-# S221 对齐 opencode：todo_write_tool(_local) 移出——plan 模式允许 todo 做计划可视化，
-# 它是任务态呈现而非文件写入；screenshot/wait 只读无副作用不拦截。
-# 声明层同集合隐藏（py/tool_assembly._plan_hide_blocked_tools），本集仍为 dispatch 兜底。
-COMPUTER_USE_EXEC_TOOLS = frozenset({
-    "mouse_move", "mouse_click", "mouse_double_click", "mouse_drag",
-    "mouse_hold", "mouse_scroll", "copy_to_input_box",
-    "keyboard_press", "keyboard_sequence", "keyboard_hotkey", "keyboard_hold",
-})
+# 计划模式（只读）硬拦截集合：敏感工具（键鼠族已随 SENSITIVE 并入）+ 桌面执行类
+# + 设置/委派写族。声明层同集合隐藏（py/tool_assembly._plan_hide_blocked_tools），
+# 本集仍为 dispatch 兜底。
 PLAN_BLOCKED_TOOLS = (
     frozenset(t for t in SENSITIVE_TOOLS if t not in GLOBAL_APPROVAL_TOOLS)
     | COMPUTER_USE_EXEC_TOOLS

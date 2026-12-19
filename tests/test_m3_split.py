@@ -106,7 +106,7 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3200,  # S394a: 外联 API 默认 token 迁移+OPTIONS 直通（3182→3200）
+        "server.py": 3206,  # S394b: 子代理 SUB_AGENT_CTX 置位/复位（3200→3206）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1799,   # S390: 桌面截图入注入管道（1797→1799）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
@@ -117,7 +117,7 @@ FILE_LINE_BUDGETS = {
     "py/stream_response.py": 611,  # S383: +inflight 无痕豁免条件 1 行（610→611）
     "py/vision_tools.py": 609,  # S392: 二手上限单键装配 +8（601→609）
     # S330：one-shot grant 规则 C3 +6
-    "py/tool_hooks.py": 681,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权；S393: +治理闸 _s393_approval 双路径接线（650→681）
+    "py/tool_hooks.py": 765,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权；S393: +治理闸 _s393_approval 双路径接线（650→681）；S394b: +动态工具/party 审批 _s394_approval+SUB_AGENT_CTX（681→765）
     # S332：让位 L1/L2 三级化+动态尾窗（对齐 opencode 完整压缩闭环）
     "py/group_memory.py": 461,
     # S329：record_always_allow 全局层路由 +2

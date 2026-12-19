@@ -34,6 +34,17 @@ async def get_a2a_tool(settings):
         return None
 
 async def a2a_tool_call(agent_url, query):
+    # S394b(V9)：agent_url 必须是 settings.a2aServers 中已启用条目——此前模型
+    # 可自由填任意 host:port=服务端直连 SSRF/内网打洞/任意端口探测。
+    try:
+        from py.srv_ref import srv as _srv
+        servers = ((_srv().settings or {}).get("a2aServers") or {})
+    except Exception:
+        servers = {}
+    cfg = servers.get(str(agent_url or ""))
+    if not (isinstance(cfg, dict) and cfg.get("enabled")):
+        return ("⚠️ agent_url 不在已启用的 A2A 服务器配置内，已拒绝调用。"
+                "请从本工具描述列出的可用服务器中选择。")
     client = A2AClient(agent_url)
     response = client.ask(query)
     return response

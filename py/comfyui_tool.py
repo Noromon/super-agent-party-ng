@@ -87,6 +87,17 @@ def get_all(prompt,server_address,settings):
 
 async def upload_image_via_url(image_url, server_address):
     from py.load_files import is_private_ip
+    # S394b(V10)：image_url 是模型可控参数——只许公网或与 comfyui 服务器同
+    # host（回环=uploaded_files 自产图常态）；任意私网 URL=SSRF/端口探测面。
+    from py.net_guard import url_public_ok
+    try:
+        _h_dl = urllib.parse.urlparse(str(image_url)).hostname
+        _h_up = urllib.parse.urlparse(str(server_address)).hostname
+        if not (url_public_ok(image_url) or (_h_dl and _h_up and _h_dl == _h_up)):
+            logging.getLogger("app").info("[SSRF] comfyui image_input 拒绝: %s", image_url)
+            return None
+    except Exception:
+        return None
     upload_url = f"{server_address}/upload/image"
     # 内网/本机目标（自签证书常态）跳过 TLS 校验，公网保持校验
     _dl_host = urllib.parse.urlparse(image_url).hostname

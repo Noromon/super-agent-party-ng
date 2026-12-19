@@ -55,7 +55,7 @@ def test_tab_id_error_explains_long_id():
     orig = cdp.call_vue_method
     cdp.call_vue_method = fake
     try:
-        idx, err = asyncio.run(cdp._resolve_tab_index(9))  # 0 起下标误用当 tab_id
+        idx, _url, err = asyncio.run(cdp._resolve_tab_index(9))  # 0 起下标误用当 tab_id
     finally:
         cdp.call_vue_method = orig
     assert idx is None and err

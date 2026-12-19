@@ -119,8 +119,11 @@ def test_island_ask_set():
 def test_always_downgrade():
     assert gov_gates.always_downgrade("update_workspace_settings",
                                       {"local_permission_mode": "default"}, _settings())
-    assert not gov_gates.always_downgrade("update_workspace_settings",
-                                          {"engine": "ds"}, _settings())
+    # S394b(V5)：engine/cli_enabled 变更一律送审且只许一次性（曾是零审批跳板）
+    assert gov_gates.always_downgrade("update_workspace_settings",
+                                      {"engine": "ds"}, _settings())
+    assert gov_gates.always_downgrade("update_workspace_settings",
+                                      {"cli_enabled": True}, _settings())
     assert gov_gates.always_downgrade("evaluate_script", {}, _settings())
     assert gov_gates.always_downgrade("dynamic_island_island_clipboard_write", {}, _settings())
     assert not gov_gates.always_downgrade("shell_docker", {"command": "ls"}, _settings())

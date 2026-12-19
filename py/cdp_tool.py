@@ -322,16 +322,18 @@ async def new_page(url, timeout=0, background=False, mobile=False, use_proxy=Fal
     return res
 
 async def _resolve_tab_index(tab_id):
-    """S247: 稳定 tab_id（list_pages 的 id）→ 当前 index。返回 (index, None) 或 (None, 报错)。"""
+    """S247: 稳定 tab_id（list_pages 的 id）→ 当前 index。
+    返回 (index, url, None) 或 (None, "", 报错)。url 顺带带出=S394b 导航跟踪
+    复用同一查询，不新增 IPC（S247 零额外查询钉不动）。"""
     try:
         info = await call_vue_method('getPagesInfo', [])
         info = json.loads(info) if isinstance(info, str) else info
     except Exception as e:  # noqa: BLE001
-        return None, f"[Error] tab_id 解析失败: {e!r}"
+        return None, "", f"[Error] tab_id 解析失败: {e!r}"
     for t in info or []:
         if isinstance(t, dict) and t.get("id") == tab_id:
-            return t.get("index"), None
-    return None, (f"[Error] tab_id {tab_id} 不存在（标签已关闭？）。"
+            return t.get("index"), str(t.get("url") or ""), None
+    return None, "", (f"[Error] tab_id {tab_id} 不存在（标签已关闭？）。"
                   "注意：tab_id 必须是 list_pages 返回的长整型 id（如 1234567），不是 0 起的列表下标——"
                   "下标请填 pageIdx。用 list_pages 重新获取；id 跨轮稳定，index 会随开关标签平移。")
 
@@ -354,7 +356,7 @@ def s393_last_page_url():
 async def close_page(pageIdx=None, tab_id=None):
     """关闭标签页；tab_id（list_pages 的 id，跨轮稳定）优先于 pageIdx。"""
     if tab_id is not None:
-        idx, err = await _resolve_tab_index(tab_id)
+        idx, _u, err = await _resolve_tab_index(tab_id)
         if err:
             return err
         pageIdx = idx
@@ -364,24 +366,32 @@ async def close_page(pageIdx=None, tab_id=None):
 
 async def select_page(pageIdx=None, bringToFront=True, tab_id=None):
     """选择/切换标签页；tab_id（list_pages 的 id，跨轮稳定）优先于 pageIdx。"""
+    _track = ""
     if tab_id is not None:
-        idx, err = await _resolve_tab_index(tab_id)
+        idx, _track, err = await _resolve_tab_index(tab_id)
         if err:
             return err
         pageIdx = idx
     if pageIdx is None:
         return "[Error] select_page: 需要 pageIdx 或 tab_id 之一。"
-    return await call_vue_method('switchTabByIndex', [pageIdx])
+    r = await call_vue_method('switchTabByIndex', [pageIdx])
+    # S394b(V15)：tab_id 路径顺带更新跟踪 URL（复用 resolve 的查询，零额外 IPC）
+    # ——旧值粘滞会让切到私网页后的 evaluate/DOM 族按"最近导航=公网页"漏送审。
+    # pageIdx 路径维持 S247 零额外查询钉=不更新（保守沿用旧跟踪值）。
+    if _track:
+        _s393_track(_track)
+    return r
 
 async def navigate_page(type="url", url=None, ignoreCache=False, timeout=8, mobile=None, tab_id=None):
     """页面导航（默认作用于活动标签；传 tab_id 先原子切换过去再导航）。
     默认等待页面加载完成（最多 timeout 秒，加载完成即提前返回），结果带 (loaded)/(still loading)；timeout=0 不等待立即返回。
     mobile=True/False 切换当前标签页移动/桌面模式（None 不改，移动模式需重新加载才生效）。"""
-    _s393_track(url)
     if tab_id is not None:
         r = await select_page(tab_id=tab_id)
         if isinstance(r, str) and r.startswith("[Error]"):
             return r
+    # S394b：跟踪放在 select 之后——否则 select 带的旧页 url 会盖掉本次导航目标
+    _s393_track(url)
     try:
         t = int(timeout)
     except (TypeError, ValueError):
