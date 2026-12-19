@@ -467,11 +467,45 @@ def _sensitive_approval(tool_name, tool_params, settings):
 
     return None
 
+def _s393_approval(tool_name, tool_params, settings):
+    """S393 治理闸统一实现（precheck 与 dispatch 两条路径共用；纯读零副作用）。
+    命中返回审批哨兵；未命中/异常 None=放行。yolo 同族豁免=语义对齐规则 A。"""
+    try:
+        from py import gov_gates
+        if gov_gates.mode_bypasses(settings):
+            return None
+        _page = ""
+        if tool_name == "evaluate_script":
+            try:
+                from py.cdp_tool import s393_last_page_url
+                _page = s393_last_page_url()
+            except Exception:
+                _page = ""
+        _reason = gov_gates.s393_gate(tool_name, tool_params, settings, _page)
+        if not _reason:
+            return None
+        gov_gates.log_gate(tool_name, _reason)
+        from py.tool_dispatch import _approval_payload
+        try:
+            _pm = gov_gates.current_engine_mode(settings)
+        except Exception:
+            _pm = "default"
+        return _approval_payload(tool_name, tool_params, _pm,
+                                 (settings or {}).get("CLISettings", {}).get("cc_path"),
+                                 reason=_reason)
+    except Exception:
+        return None
+
+
 def _approval_precheck(tool_name, tool_params, settings):
     """S172：审批/路径门必须在 dispatch **之前**同步预检——asyncTools 管道曾先回
     「已启动」占位文本、把审批哨兵吞进后台结果表，导致 pending_abort 永不触发、
     Web 审批卡与 IM /y /n 全部失联（2026-10-30 事故：拦截 18 次无一次送审）。
     与 dispatch_tool 相同的只读检查；命中返回哨兵，未命中 None（不注入 grants，零副作用）。"""
+    # S393：治理闸（自提权/浏览器 JS 私网目标/灵动岛状态改动；yolo 同族豁免）。
+    _ap = _s393_approval(tool_name, tool_params, settings)
+    if _ap is not None:
+        return _ap
     approval = _sensitive_approval(tool_name, tool_params, settings)
     if approval is not None:
         return approval
@@ -579,6 +613,9 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
         return blocked
 
     # 只有当调用的工具属于敏感工具列表时才进行拦截检查
+    _ap393 = _s393_approval(tool_name, tool_params, settings)  # S393：治理闸（complete 引擎同闸）
+    if _ap393 is not None:
+        return _ap393
     approval = _sensitive_approval(tool_name, tool_params, settings)
     if approval is not None:
         return approval

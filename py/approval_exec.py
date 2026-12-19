@@ -72,6 +72,18 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
     _ps_grants = path_scope.approved_call_grants(tool_name, tool_params or {}, cwd)
     if _ps_grants:
         path_scope.set_grants(_ps_grants)
+    # S393：治理类审批只许一次性——update_workspace_settings(改权限模式)/
+    # evaluate_script/灵动岛状态族的 "always" 一律降 once，不落盘永久豁免
+    # （防一次误点=永久自提权通道）。
+    try:
+        from py import gov_gates
+        if approval_type == "always" and gov_gates.always_downgrade(
+                tool_name, tool_params or {}, settings):
+            logging.getLogger("app").info(
+                f"[Permission] S393：'{tool_name}' 批复降格 always->once（治理类不落盘）")
+            approval_type = "once"
+    except Exception:
+        pass
     # ==================== 核心逻辑：处理 "Always" ====================
     if approval_type == "always":
         # S153: 路径门类"不再询问"→ allowed_dirs 目录白名单（与 allowed_tools 隔离，

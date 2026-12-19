@@ -5,9 +5,16 @@ stream_response.py 总行顶格 658、生成器本体必须保编排余量——
 参数组装/错误帧构造外置至此；调用点（stream_generator）为唯一事实源。
 """
 import json
+import re
 
 from py.model_params import effective_main_params, effective_role_params
 from py.token_guard import apply_eos_guard
+
+# S393：ToolCall 日志敏感值打码——键名含 pass/pwd/secret/token/api_key/
+# credential/authorization 的 JSON 字符串值一律替换为 ***（full 模式同样打码）。
+_SENS_ARG_VAL_RE = re.compile(
+    r'("(?:[^"\\]|\\.)*?(?:pass|pwd|secret|token|api[_-]?key|credential|authorization)'
+    r'(?:[^"\\]|\\.)*?"\s*:\s*")((?:[^"\\]|\\.)*?)(")', re.I)
 
 
 def build_stream_extras(request, settings, chat_vendor, reasoner_vendor, reasoner_client):
@@ -96,8 +103,10 @@ def toolcall_log_preview(arguments, full) -> str:
 
     stream_engine/complete_engine 的 [ToolCall] 行共用（settings.toolCallLogFull
     驱动；工具页开关热生效于下一轮）。None→""。
+    S393：敏感键（password/token/secret/key 等）的值先打码再入账——
+    实锤事故：fill_form 登录凭据明文进日志。
     """
-    s = arguments or ""
+    s = _SENS_ARG_VAL_RE.sub(r"\1***\3", arguments or "")
     return s if full else s[:200]
 
 

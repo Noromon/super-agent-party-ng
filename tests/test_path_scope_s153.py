@@ -238,7 +238,7 @@ class TestWiringS153:
         tk = _read("py/tool_hooks.py")
         seg = tk[tk.find("# S153: 路径门（工作区外本地路径"):][:900]  # S182(T4): 分线日志加长，窗口放宽
         assert "path_scope.evaluate(" in seg and "set_grants" in seg
-        ex = s[s.find("async def execute_approved_tool("):][:1600]
+        ex = s[s.find("async def execute_approved_tool("):][:2200]  # S182: 分线日志加长，窗口放宽；S393: 治理降格块再+~450 字符随之放宽
         assert "approved_call_grants" in ex and "add_dirs_to_project_config" in ex
         assert "from py.path_scope import permission_mode_for" in s
 

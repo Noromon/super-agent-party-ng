@@ -112,12 +112,12 @@ FILE_LINE_BUDGETS = {
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1557,  # S385: 召回剥噪+移尾（1554→1557）
     "py/complete_engine.py": 1010,
-    "py/prompt_builders.py": 1122,  # S386: +_recall_time_str 记忆时刻回补（1096→1122）
+    "py/prompt_builders.py": 1124,  # S393: S319 规矩加⑤抽象优先限定（1122→1124）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
     "py/stream_response.py": 611,  # S383: +inflight 无痕豁免条件 1 行（610→611）
     "py/vision_tools.py": 609,  # S392: 二手上限单键装配 +8（601→609）
     # S330：one-shot grant 规则 C3 +6
-    "py/tool_hooks.py": 650,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权
+    "py/tool_hooks.py": 681,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权；S393: +治理闸 _s393_approval 双路径接线（650→681）
     # S332：让位 L1/L2 三级化+动态尾窗（对齐 opencode 完整压缩闭环）
     "py/group_memory.py": 461,
     # S329：record_always_allow 全局层路由 +2

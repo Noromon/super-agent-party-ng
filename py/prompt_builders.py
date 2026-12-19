@@ -1080,7 +1080,9 @@ _BROWSER_RULES_BLOCK = (
     "② 禁止靠反复 scroll_and_find/take_snapshot/get_page_markdown 滚动收割列表 DOM"
     "（虚拟列表离屏节点会卸载，DOM 慢路径收不全且烧轮次）；"
     "③ 接口确认无数据才退路用 collect_list / scroll_and_find(match=标题) 点击，同一思路失败 3 次必须换策略；"
-    "④ 不手搓站内搜索 API（触发风控验证码）；captcha_detected 即停手请用户在浏览器标签内手动通过。\n")
+    "④ 不手搓站内搜索 API（触发风控验证码）；captcha_detected 即停手请用户在浏览器标签内手动通过；"
+    "⑤ 本规矩只管 SNS/懒加载列表收割——不得据此泛化：已有 skill/专用工具/CLI 覆盖的服务（如本地 "
+    "SD WebUI、ComfyUI 生图）一律走既定抽象，禁止另开浏览器页登录第三方站点充当 API 代理。\n")
 
 
 def _append_browser_rules(request, settings):

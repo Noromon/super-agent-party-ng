@@ -305,6 +305,7 @@ async def _proxy_egress_precheck(use_proxy):
 async def new_page(url, timeout=0, background=False, mobile=False, use_proxy=False):
     """新建标签页；background=True 时后台打开（不抢占用户可见面板）；mobile=True 用移动端 UA + 手机视口渲染；
     use_proxy=True 走应用内代理分区（默认直连分区，不受系统代理影响）。"""
+    _s393_track(url)
     err = await _proxy_egress_precheck(use_proxy)
     if err:
         return err
@@ -335,6 +336,21 @@ async def _resolve_tab_index(tab_id):
                   "下标请填 pageIdx。用 list_pages 重新获取；id 跨轮稳定，index 会随开关标签平移。")
 
 
+# S393：最近一次显式导航 URL 同步记录（new_page/navigate_page 更新；
+# reload/select 不更新=保守沿用）。precheck 是同步点拿不到 CDP 实时页表，
+# evaluate_script 的 origin 私网判定用这个近似值。
+_S393_PAGE_URL = {"url": ""}
+
+
+def _s393_track(url):
+    if isinstance(url, str) and url.strip():
+        _S393_PAGE_URL["url"] = url.strip()
+
+
+def s393_last_page_url():
+    return _S393_PAGE_URL["url"]
+
+
 async def close_page(pageIdx=None, tab_id=None):
     """关闭标签页；tab_id（list_pages 的 id，跨轮稳定）优先于 pageIdx。"""
     if tab_id is not None:
@@ -361,6 +377,7 @@ async def navigate_page(type="url", url=None, ignoreCache=False, timeout=8, mobi
     """页面导航（默认作用于活动标签；传 tab_id 先原子切换过去再导航）。
     默认等待页面加载完成（最多 timeout 秒，加载完成即提前返回），结果带 (loaded)/(still loading)；timeout=0 不等待立即返回。
     mobile=True/False 切换当前标签页移动/桌面模式（None 不改，移动模式需重新加载才生效）。"""
+    _s393_track(url)
     if tab_id is not None:
         r = await select_page(tab_id=tab_id)
         if isinstance(r, str) and r.startswith("[Error]"):
