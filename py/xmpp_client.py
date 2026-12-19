@@ -24,6 +24,7 @@ import slixmpp
 from openai import AsyncOpenAI
 from slixmpp.xmlstream import ET
 
+from py.internal_api import internal_token  # S394d: 自调用带真凭据
 from py.behavior_engine import BehaviorItem
 from py import xmpp_trust
 from py.auth import path_under
@@ -1055,7 +1056,7 @@ class XmppClient:
         """调 /v1 agent 内核并按分隔符分段外发，返回账目元组。
         S150：新一轮（_process_llm）与审批原位续流（_resume_llm）共用。"""
         settings = await load_settings()
-        client = AsyncOpenAI(api_key="super-secret-key",
+        client = AsyncOpenAI(api_key=internal_token(),
                              base_url=f"http://127.0.0.1:{get_port()}/v1")
         out_buffer = ""
         full_text = []
@@ -1639,7 +1640,7 @@ class XmppClient:
             + [{"role": "user", "content": instruction}]
         self.memoryList[chat_jid].append({"role": "user", "content": instruction})
         try:
-            client = AsyncOpenAI(api_key="super-secret-key",
+            client = AsyncOpenAI(api_key=internal_token(),
                                  base_url=f"http://127.0.0.1:{get_port()}/v1")
             resp = await client.chat.completions.create(
                 model=self.XmppAgent, messages=messages, stream=False,

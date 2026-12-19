@@ -15,6 +15,7 @@ from openai import AsyncOpenAI
 
 
 
+from py.internal_api import internal_auth_headers, internal_token  # S394d: 自调用带真凭据
 from py.get_setting import convert_to_opus_simple, get_port, load_settings
 
 from py.behavior_engine import BehaviorItem, global_behavior_engine, BehaviorSettings
@@ -366,7 +367,7 @@ class FeishuClient:
         # 2. 初始化 API 客户端
         settings = await load_settings()
         client = AsyncOpenAI(
-            api_key="super-secret-key",
+            api_key=internal_token(),
             base_url=f"http://127.0.0.1:{self.port}/v1"
         )
         
@@ -766,6 +767,7 @@ class FeishuClient:
                 async with session.post(
                     f"http://127.0.0.1:{self.port}/asr",
                     data=form_data,
+                    headers=internal_auth_headers(),
                     timeout=aiohttp.ClientTimeout(total=60)  # 设置超时时间
                 ) as response:
                     
@@ -855,7 +857,8 @@ class FeishuClient:
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.post(
                     f"http://127.0.0.1:{self.port}/tts",
-                    json=payload
+                    json=payload,
+                    headers=internal_auth_headers()
                 ) as resp:
                     if resp.status != 200:
                         logging.getLogger("app").info(f"TTS 请求失败: {resp.status}")
@@ -1288,7 +1291,7 @@ class FeishuClient:
 
         try:
             client = AsyncOpenAI(
-                api_key="super-secret-key",
+                api_key=internal_token(),
                 base_url=f"http://127.0.0.1:{self.port}/v1"
             )
             

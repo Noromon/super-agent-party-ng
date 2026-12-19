@@ -17,6 +17,7 @@ import requests
 from PIL import Image
 import io
 import base64
+from py.internal_api import internal_token  # S394d: 自调用带真凭据
 from py.get_setting import get_port,load_settings
 # from py.image_host import upload_image_host
 
@@ -278,7 +279,7 @@ class MyClient(botpy.Client):
             logging.info("[IMAccess] qq c2c 拒绝发送者: %s", _r)
             return
         client = AsyncOpenAI(
-            api_key="super-secret-key",
+            api_key=internal_token(),
             base_url=f"http://127.0.0.1:{self.port}/v1"
         )
         
@@ -594,7 +595,7 @@ class MyClient(botpy.Client):
             logging.info("[IMAccess] qq group 拒绝发送者: %s", _r)
             return
         client = AsyncOpenAI(
-            api_key="super-secret-key",
+            api_key=internal_token(),
             base_url=f"http://127.0.0.1:{self.port}/v1"
         )
         user_content = []

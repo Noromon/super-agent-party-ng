@@ -5,6 +5,7 @@ import datetime
 import httpx
 
 from py.get_setting import get_port
+from py.internal_api import internal_auth_headers  # S394d: 自调用带真凭据
 from py.diary_system import append_diary_entry, DEFAULT_BOOK_ID, cn_clock_time
 
 _chat_buffers = {}
@@ -129,7 +130,7 @@ async def summarize_and_save_buffers(idle_minutes: int = 15, timeout_seconds=Non
                 "enable_tools": [],
             }
             parts = []
-            async with httpx.AsyncClient(timeout=http_cfg) as client:
+            async with httpx.AsyncClient(timeout=http_cfg, headers=internal_auth_headers()) as client:
                 async with client.stream("POST", url, json=payload) as resp:
                     resp.raise_for_status()
                     async for line in resp.aiter_lines():

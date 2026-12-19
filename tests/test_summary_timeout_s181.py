@@ -30,7 +30,8 @@ class TestIntegrationKnobs:
 
     def test_connect_stays_short_read_gets_the_knob(self):
         assert "httpx.Timeout(_CONNECT_TIMEOUT, read=read_timeout" in INTEG
-        assert "httpx.AsyncClient(timeout=http_cfg)" in INTEG
+        # S394d：自调用追加 Authorization 头（timeout 旋钮语义不变）
+        assert "httpx.AsyncClient(timeout=http_cfg, headers=internal_auth_headers())" in INTEG
 
     def test_failure_backoff_uses_effective_retry(self):
         assert "_RETRY_AFTER[key] = time.time() + retry_eff" in INTEG

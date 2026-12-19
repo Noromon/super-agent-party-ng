@@ -9,6 +9,7 @@ import datetime
 import httpx
 
 from py.get_setting import get_port, load_settings, save_settings
+from py.internal_api import internal_auth_headers  # S394d: 自调用带真凭据
 from py.diary_system import append_diary_entry, get_recent_diary_entries, DEFAULT_BOOK_ID, cn_clock_time
 from py.diary_chat_integration import summarize_and_save_buffers
 from py.token_guard import neutralize as _neutralize
@@ -594,7 +595,7 @@ class DiaryEngine:
             port = get_port()
             url = f"http://127.0.0.1:{port}/start_HA"
             payload = {"data": {"api_key": api_key, "url": ha_url}}
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(timeout=15.0, headers=internal_auth_headers()) as client:
                 resp = await client.post(url, json=payload)
                 if resp.status_code == 200:
                     logging.info("[DiaryEngine] 智能家居 MCP 客户端已初始化")
@@ -845,7 +846,7 @@ class DiaryEngine:
             # None 必须整个省略（server 模型 List[str]=None 不接受显式 null）
             payload["enable_tools"] = enable_tools
         try:
-            async with httpx.AsyncClient(timeout=300.0) as client:
+            async with httpx.AsyncClient(timeout=300.0, headers=internal_auth_headers()) as client:
                 resp = await client.post(url, json=payload)
                 resp.raise_for_status()
                 data = resp.json()
@@ -884,7 +885,7 @@ class DiaryEngine:
             "platform": "diary",
         }
         try:
-            async with httpx.AsyncClient(timeout=120.0) as client:
+            async with httpx.AsyncClient(timeout=120.0, headers=internal_auth_headers()) as client:
                 resp = await client.post(url, json=payload)
                 resp.raise_for_status()
                 out = (resp.json().get("choices", [{}])[0]

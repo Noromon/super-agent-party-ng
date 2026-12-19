@@ -12,6 +12,7 @@
 import logging
 
 from py import llm_gate
+from py.internal_api import internal_token  # S394d: 自调用带真凭据
 
 _GENERATE_TIMEOUT = 90
 
@@ -37,7 +38,7 @@ async def _generate(item) -> str:
     from py.get_setting import get_port, load_settings
     settings = await load_settings()
     model = settings.get("model") or "default"
-    client = AsyncOpenAI(api_key="super-secret-key",
+    client = AsyncOpenAI(api_key=internal_token(),
                          base_url=f"http://127.0.0.1:{get_port()}/v1",
                          timeout=_GENERATE_TIMEOUT)
     # S391：stream=True——非流式下本调用 90s 超时放手后引擎无从 abort，僵尸生成

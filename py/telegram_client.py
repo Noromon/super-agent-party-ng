@@ -1,6 +1,7 @@
 import asyncio, aiohttp, io, base64, json, logging, re, time
 from typing import Dict, List, Any, Optional
 from openai import AsyncOpenAI
+from py.internal_api import internal_auth_headers, internal_token  # S394d: 自调用带真凭据
 from py.behavior_engine import BehaviorItem
 from py.get_setting import convert_to_opus_simple, get_port, load_settings
 
@@ -251,7 +252,7 @@ class TelegramClient:
         self.memoryList[chat_id].append(user_msg)
 
         settings = await load_settings()
-        client = AsyncOpenAI(api_key="super-secret-key", base_url=f"http://127.0.0.1:{get_port()}/v1")
+        client = AsyncOpenAI(api_key=internal_token(), base_url=f"http://127.0.0.1:{get_port()}/v1")
 
         # 初始化状态，新增 audio_buffer
         state = {
@@ -525,7 +526,8 @@ class TelegramClient:
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(
                 f"http://127.0.0.1:{self.port}/tts",
-                json=payload
+                json=payload,
+                headers=internal_auth_headers()
             ) as resp:
                 if resp.status != 200:
                     logging.error(f"TTS 请求失败: {resp.status}")
@@ -558,7 +560,8 @@ class TelegramClient:
         form = aiohttp.FormData()
         form.add_field("audio", io.BytesIO(audio_bytes), filename="voice.ogg")
         form.add_field("format", "auto")
-        async with self.session.post(f"http://127.0.0.1:{get_port()}/asr", data=form) as resp:
+        async with self.session.post(f"http://127.0.0.1:{get_port()}/asr", data=form,
+                                     headers=internal_auth_headers()) as resp:
             if resp.status != 200:
                 return None
             res = await resp.json()
@@ -599,7 +602,7 @@ class TelegramClient:
 
         try:
             client = AsyncOpenAI(
-                api_key="super-secret-key",
+                api_key=internal_token(),
                 base_url=f"http://127.0.0.1:{get_port()}/v1"
             )
             

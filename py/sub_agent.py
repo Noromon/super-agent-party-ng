@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Any
 from py.task_center import get_task_center, TaskStatus
+from py.internal_api import internal_auth_headers  # S394d: 自调用带真凭据
 from py.get_setting import load_settings, get_port
 # 关键导入：必须包含所有相关的 Pydantic 模型
 from py.behavior_engine import (
@@ -53,7 +54,7 @@ class SubAgentExecutor:
         conversation_history.append({"role": "user", "content": f"请执行任务：\n\n{task.description}\n\n完成后整理结果并提交。"})
         
         try:
-            async with httpx.AsyncClient(timeout=600.0) as http_client:
+            async with httpx.AsyncClient(timeout=600.0, headers=internal_auth_headers()) as http_client:
                 while iteration < max_iterations:
 
                     latest_task = await task_center.get_task(task_id)

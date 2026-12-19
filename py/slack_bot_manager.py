@@ -15,6 +15,7 @@ from slack_sdk.socket_mode.response import SocketModeResponse
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel
+from py.internal_api import internal_auth_headers, internal_token  # S394d: 自调用带真凭据
 from py.get_setting import get_port, load_settings
 
 # ------------------ 配置模型 (严格对齐) ------------------
@@ -196,7 +197,7 @@ class SlackBotManager(BaseBotManager):
         reply_ts = initial_resp["ts"]
 
         settings = await load_settings()
-        client_ai = AsyncOpenAI(api_key="super-secret-key", base_url=f"http://127.0.0.1:{get_port()}/v1")
+        client_ai = AsyncOpenAI(api_key=internal_token(), base_url=f"http://127.0.0.1:{get_port()}/v1")
 
         try:
             stream = await client_ai.chat.completions.create(
@@ -317,7 +318,8 @@ class SlackBotManager(BaseBotManager):
             }
 
             async with aiohttp.ClientSession() as s:
-                async with s.post(f"http://127.0.0.1:{get_port()}/tts", json=payload) as r:
+                async with s.post(f"http://127.0.0.1:{get_port()}/tts", json=payload,
+                                  headers=internal_auth_headers()) as r:
                     if r.status == 200:
                         audio = await r.read()
                         
@@ -379,7 +381,7 @@ class SlackBotManager(BaseBotManager):
 
         try:
             client_ai = AsyncOpenAI(
-                api_key="super-secret-key",
+                api_key=internal_token(),
                 base_url=f"http://127.0.0.1:{get_port()}/v1"
             )
             

@@ -1,6 +1,7 @@
 
 import logging
 import json
+from py.internal_api import internal_token  # S394d: 自调用带真凭据
 from py.get_setting import HOST,PORT
 from openai import AsyncOpenAI
 async def get_agent_tool(settings):
@@ -38,7 +39,7 @@ async def get_agent_tool(settings):
 async def agent_tool_call(agent_id, query):
     try:
         client = AsyncOpenAI(
-            api_key="super-secret-key",
+            api_key=internal_token(),
             base_url=f"http://{HOST}:{PORT}/v1"
         )
         response = await client.chat.completions.create(

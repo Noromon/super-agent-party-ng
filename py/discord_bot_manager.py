@@ -18,6 +18,7 @@ from discord.ext import commands, tasks
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
+from py.internal_api import internal_auth_headers, internal_token  # S394d: 自调用带真凭据
 from py.base_bot import BaseBotManager
 from py.behavior_engine import BehaviorItem, BehaviorSettings, global_behavior_engine
 from py.get_setting import convert_to_opus_simple, get_port, load_settings
@@ -262,7 +263,7 @@ class DiscordClient(discord.Client):
 
         # 3. 请求 LLM (后续逻辑保持不变...)
         settings = await load_settings()
-        client = AsyncOpenAI(api_key="super-secret-key", base_url=f"http://127.0.0.1:{get_port()}/v1")
+        client = AsyncOpenAI(api_key=internal_token(), base_url=f"http://127.0.0.1:{get_port()}/v1")
 
         async_tools = self.async_tools.get(cid, [])
         file_links = self.file_links.get(cid, [])
@@ -398,7 +399,8 @@ class DiscordClient(discord.Client):
         form.add_field("audio", io.BytesIO(audio_bytes), filename=filename, content_type="audio/ogg")
         form.add_field("format", "auto")
         async with aiohttp.ClientSession() as s:
-            async with s.post(f"http://127.0.0.1:{get_port()}/asr", data=form) as r:
+            async with s.post(f"http://127.0.0.1:{get_port()}/asr", data=form,
+                              headers=internal_auth_headers()) as r:
                 if r.status != 200:
                     return None
                 res = await r.json()
@@ -457,7 +459,8 @@ class DiscordClient(discord.Client):
             "format": "opus"           # 明确请求opus格式
         }
         async with aiohttp.ClientSession() as s:
-            async with s.post(f"http://127.0.0.1:{get_port()}/tts", json=payload) as r:
+            async with s.post(f"http://127.0.0.1:{get_port()}/tts", json=payload,
+                              headers=internal_auth_headers()) as r:
                 if r.status != 200:
                     await msg.channel.send("语音生成失败")
                     return
@@ -516,7 +519,7 @@ class DiscordClient(discord.Client):
 
         try:
             client = AsyncOpenAI(
-                api_key="super-secret-key",
+                api_key=internal_token(),
                 base_url=f"http://127.0.0.1:{get_port()}/v1"
             )
             

@@ -16,6 +16,8 @@ import logging
 
 import aiohttp
 
+from py.internal_api import internal_auth_headers  # S394d: 自调用带真凭据
+
 logger = logging.getLogger("app")
 
 
@@ -88,7 +90,7 @@ class StreamStopLedger:
             url = f"http://127.0.0.1:{get_port()}/v1/streams/cancel/{sid}"
             try:
                 timeout = aiohttp.ClientTimeout(total=3)
-                async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with aiohttp.ClientSession(timeout=timeout, headers=internal_auth_headers()) as session:
                     async with session.post(url) as resp:
                         if resp.status == 200:
                             logger.info("IM /stop cancelled stream %s (%s/%s)", sid, platform, peer)

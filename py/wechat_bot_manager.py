@@ -15,6 +15,7 @@ import importlib
 from pydantic import BaseModel, Field
 from openai import AsyncOpenAI
 
+from py.internal_api import internal_auth_headers, internal_token  # S394d: 自调用带真凭据
 from py.get_setting import get_port, load_settings
 from py import stream_stop
 from py.behavior_engine import BehaviorItem, global_behavior_engine, BehaviorSettings
@@ -366,7 +367,7 @@ class WeChatClient:
         if chat_id not in self.memoryList: self.memoryList[chat_id] = []
         self.memoryList[chat_id].append({"role": "user", "content": user_text})
 
-        client = AsyncOpenAI(api_key="super-secret-key", base_url=f"http://127.0.0.1:{self.port}/v1")
+        client = AsyncOpenAI(api_key=internal_token(), base_url=f"http://127.0.0.1:{self.port}/v1")
         
         state = {"text_buffer": ""}
         try:
@@ -496,7 +497,7 @@ class WeChatClient:
         messages.append({"role": "user", "content": f"[system]: {prompt_content}"})
 
         client = AsyncOpenAI(
-            api_key="super-secret-key", 
+            api_key=internal_token(), 
             base_url=f"http://127.0.0.1:{self.port}/v1"
         )
         
@@ -575,7 +576,8 @@ class WeChatClient:
             logging.info("正在请求 TTS 生成微信语音回复...")
             timeout = aiohttp.ClientTimeout(total=90)
             async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.post(f"http://127.0.0.1:{self.port}/tts", json=payload) as resp:
+                async with session.post(f"http://127.0.0.1:{self.port}/tts", json=payload,
+                                        headers=internal_auth_headers()) as resp:
                     if resp.status != 200:
                         logging.error(f"TTS 请求失败: {resp.status}")
                         return

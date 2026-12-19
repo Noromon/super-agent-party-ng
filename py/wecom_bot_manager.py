@@ -14,6 +14,7 @@ import re
 from pydantic import BaseModel, Field
 from openai import AsyncOpenAI
 
+from py.internal_api import internal_auth_headers, internal_token  # S394d: 自调用带真凭据
 from py.get_setting import convert_to_amr_simple, get_port, load_settings
 from py.behavior_engine import BehaviorItem, global_behavior_engine, BehaviorSettings
 from aibot import WSClient, WSClientOptions, generate_req_id
@@ -147,7 +148,7 @@ class WeComClient:
             return
         global_behavior_engine.report_activity("wecom", chat_id)
         
-        client = AsyncOpenAI(api_key="sk", base_url=f"http://127.0.0.1:{self.port}/v1")
+        client = AsyncOpenAI(api_key=internal_token(), base_url=f"http://127.0.0.1:{self.port}/v1")
         if chat_id not in self.memoryList: self.memoryList[chat_id] = []
         
         user_text = ""
@@ -294,7 +295,7 @@ class WeComClient:
         messages = self.memoryList[chat_id] + [{"role": "user", "content": f"[system]: {prompt}"}]
 
         try:
-            client = AsyncOpenAI(api_key="sk", base_url=f"http://127.0.0.1:{self.port}/v1")
+            client = AsyncOpenAI(api_key=internal_token(), base_url=f"http://127.0.0.1:{self.port}/v1")
             response = await client.chat.completions.create(
                 model=self.WeComAgent, messages=messages, stream=False, 
                 extra_body={
@@ -327,7 +328,8 @@ class WeComClient:
             form = aiohttp.FormData()
             form.add_field('audio', io.BytesIO(audio_data), filename="voice.amr", content_type='audio/amr')
             async with aiohttp.ClientSession() as session:
-                async with session.post(f"http://127.0.0.1:{self.port}/asr", data=form) as resp:
+                async with session.post(f"http://127.0.0.1:{self.port}/asr", data=form,
+                                        headers=internal_auth_headers()) as resp:
                     if resp.status == 200:
                         res = await resp.json()
                         return res.get("text", "")
@@ -361,7 +363,8 @@ class WeComClient:
             async with aiohttp.ClientSession() as session:
                 # 2. 请求 MP3
                 payload = {"text": clean_text, "voice": "default", "format": "mp3"} 
-                async with session.post(f"http://127.0.0.1:{self.port}/tts", json=payload) as r:
+                async with session.post(f"http://127.0.0.1:{self.port}/tts", json=payload,
+                                        headers=internal_auth_headers()) as r:
                     if r.status != 200: return
                     mp3_data = await r.read()
 

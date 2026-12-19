@@ -17,6 +17,7 @@ import dingtalk_stream
 from dingtalk_stream import AckMessage, ChatbotMessage
 
 # 假设这两个函数在你的 py.get_setting 中定义
+from py.internal_api import internal_token  # S394d: 自调用带真凭据
 from py.behavior_engine import BehaviorItem, BehaviorSettings,global_behavior_engine
 from py.get_setting import get_port, load_settings
 from py.random_topic import get_random_topics
@@ -343,7 +344,7 @@ class DingtalkClientLogic:
         self.memoryList[cid].append({"role": "user", "content": current_content})
 
         # --- D. AI 调用与流式输出 ---
-        ai_client = AsyncOpenAI(api_key="none", base_url=f"http://127.0.0.1:{self.port}/v1")
+        ai_client = AsyncOpenAI(api_key=internal_token(), base_url=f"http://127.0.0.1:{self.port}/v1")
         state = {"text_buffer": "", "full_response": ""}
         reasoning_chars = 0
         finish_reason = ""
@@ -456,7 +457,7 @@ class DingtalkClientLogic:
 
         try:
             # --- 2. 调用 AI 生成文本 (保持不变) ---
-            ai_client = AsyncOpenAI(api_key="none", base_url=f"http://127.0.0.1:{self.port}/v1")
+            ai_client = AsyncOpenAI(api_key=internal_token(), base_url=f"http://127.0.0.1:{self.port}/v1")
             response = await ai_client.chat.completions.create(
                 model=self.config.DingtalkAgent,
                 messages=[{"role": "user", "content": "[system]: "+prompt_content}],
