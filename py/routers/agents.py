@@ -10,6 +10,7 @@ import os
 import shutil
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
+from py import auth as sap_auth  # S394c-F8：path_under 围栏
 from py.get_setting import AGENT_DIR, load_settings
 from fastapi import APIRouter
 
@@ -74,7 +75,11 @@ async def remove_agent_endpoint(request: Request):
     if agent_id:
         try:
             # 删除AGENT_CACHE_DIR目录下的agent_id文件夹
+            # S394c-F8：限定 AGENT_DIR 根内，防 agent_id 带 ../ 穿越
             agent_dir = os.path.join(AGENT_DIR, f"{agent_id}.json")
+            if not sap_auth.path_under(agent_dir, [AGENT_DIR]):
+                return JSONResponse({"success": False, "message": "invalid agentId"},
+                                    status_code=400)
             shutil.rmtree(agent_dir)
             return JSONResponse({"success": True, "message": "Agent removed"})
         except Exception as e:

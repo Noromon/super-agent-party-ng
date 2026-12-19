@@ -139,18 +139,35 @@ def ws_auth_ok(websocket) -> bool:
     return _token_match(got)
 
 
+# S394c-F4：点号豁免收紧为**静态资源扩展名白名单**——原“末段含点即豁免”
+# 打穿 /uploaded_files/*（用户全部上传）、/tool_temp/*（执行产物）、/ext/*
+# （扩展全源码）与 /api/extensions/{id}/node/{path}（带点=免 token 全方法
+# HTTP 代理）。白名单外（.txt/.json/.machine_token/无扩展名等）一律要 token；
+# 展示链（<img> 图片/媒体/字体/脚本）不受影响。
+_STATIC_EXTS = frozenset({
+    ".js", ".mjs", ".css", ".html", ".htm", ".map", ".wasm",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp", ".avif",
+    ".woff", ".woff2", ".ttf", ".otf", ".eot",
+    ".mp3", ".mp4", ".webm", ".wav", ".ogg", ".m4a",
+})
+
+
 def is_exempt(path: str) -> bool:
     if DISABLED:
         return True
-    # 静态资源（StaticFiles 挂载面）按“最后一段含扩展名”豁免。
-    # 约定：动态 API 路由的最后一段禁止含点号；唯一例外是 /ext 子树内的
-    # node 代理（/ext/{id}/node/...），它虽带扩展名也必须走鉴权，单独排除。
+    # 静态资源（StaticFiles 挂载面）按“最后一段=白名单扩展名”豁免。
+    # 约定：动态 API 路由的最后一段禁止含点号；/ext 与 /api 子树内的
+    # node 代理（.../node/...）虽带扩展名也必须走鉴权，单独排除。
     if path == "/":
         return True
     if path.startswith("/ext/") and "/node/" in path:
         return False
-    if "." in path.rsplit("/", 1)[-1]:
-        return True
+    if path.startswith("/api/extensions/") and "/node/" in path:
+        return False
+    last = path.rsplit("/", 1)[-1]
+    if "." in last:
+        import posixpath
+        return posixpath.splitext(last)[1].lower() in _STATIC_EXTS
     for p in EXEMPT_PREFIXES:
         if path == p or path.startswith(p + "/"):
             if p in _TOKENFREE_PREFIXES and not EXTERNAL_TOKEN_FREE:

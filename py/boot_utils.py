@@ -160,6 +160,11 @@ def auto_assign_port(host):
             sock.bind(("0.0.0.0", 0))
             port = sock.getsockname()[1]
             sock.close()
+            # S394c-F11：回环绑定失败降到 0.0.0.0=LAN 暴露面，必须醒目告警
+            print("!!! [S394c-F11] SECURITY WARNING: fallback bind on 0.0.0.0 "
+                  f"port {port} — the server may be reachable from your LAN. "
+                  "Check port availability if this was unexpected.",
+                  file=sys.stderr, flush=True)
             print(f"Auto-assigned port on 0.0.0.0: {port}", file=sys.stderr, flush=True)
             return port
         except Exception as e:

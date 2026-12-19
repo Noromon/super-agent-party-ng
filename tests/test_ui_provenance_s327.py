@@ -70,9 +70,11 @@ class TestTemplatesUseTf:
 
 
 class TestCacheBust:
-    def test_sw_cache_v3(self):
-        assert "sap-cache-v3" in _SW.read_text(encoding="utf-8")
+    def test_sw_cache_v4(self):
+        # S394c-E10: v3→v4（版本化资源 network-first，投毒缓存可被在线响应覆盖）
+        assert "sap-cache-v4" in _SW.read_text(encoding="utf-8")
         assert "sap-cache-v2" not in _SW.read_text(encoding="utf-8")
+        assert "sap-cache-v3" not in _SW.read_text(encoding="utf-8")
 
     def test_registration_update_on_boot(self):
         assert "registration.update()" in _INDEX.read_text(encoding="utf-8")

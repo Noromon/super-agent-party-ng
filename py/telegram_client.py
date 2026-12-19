@@ -179,11 +179,18 @@ class TelegramClient:
             await self._send_text(chat_id, "下载图片失败")
             return
         url = f"https://api.telegram.org/file/bot{self.bot_token}/{file_info['file_path']}"
-        async with self.session.get(url) as resp:
-            if resp.status != 200:
-                await self._send_text(chat_id, "下载图片失败")
-                return
-            img_bytes = await resp.read()
+        # S394c-K2：aiohttp 异常字符串整段带 URL（=bot token 钉死在路径里），
+        # 本地捕获只报异常类型，防 token 进日志。
+        try:
+            async with self.session.get(url) as resp:
+                if resp.status != 200:
+                    await self._send_text(chat_id, "下载图片失败")
+                    return
+                img_bytes = await resp.read()
+        except Exception as e:
+            logging.warning("telegram 图片下载失败: %s", type(e).__name__)
+            await self._send_text(chat_id, "下载图片失败")
+            return
         base64_data = base64.b64encode(img_bytes).decode()
         data_uri = f"data:image/jpeg;base64,{base64_data}"
         user_content = [
@@ -203,11 +210,17 @@ class TelegramClient:
             await self._send_text(chat_id, "下载语音失败")
             return
         url = f"https://api.telegram.org/file/bot{self.bot_token}/{file_info['file_path']}"
-        async with self.session.get(url) as resp:
-            if resp.status != 200:
-                await self._send_text(chat_id, "下载语音失败")
-                return
-            voice_bytes = await resp.read()
+        # S394c-K2：同上，异常消息带 token URL，本地捕获只报类型。
+        try:
+            async with self.session.get(url) as resp:
+                if resp.status != 200:
+                    await self._send_text(chat_id, "下载语音失败")
+                    return
+                voice_bytes = await resp.read()
+        except Exception as e:
+            logging.warning("telegram 语音下载失败: %s", type(e).__name__)
+            await self._send_text(chat_id, "下载语音失败")
+            return
         # 调用本地 ASR
         text = await self._transcribe(voice_bytes)
         if self.wakeWord:

@@ -2477,8 +2477,11 @@ async def health_check():
 
 # 删除知识库
 async def remove_kb(kb_id):
-    # 删除KB_DIR/kb_id目录
+    # 删除KB_DIR/kb_id目录（S394c-F5：限定 KB_DIR 根内，防 kb_id 带 ../ 穿越 rmtree）
     kb_dir = os.path.join(KB_DIR, str(kb_id))
+    if not sap_auth.path_under(kb_dir, [KB_DIR]):
+        logging.getLogger("app").warning("[F5] remove_kb 越界 kb_id 拒绝: %r", kb_id)
+        return
     if os.path.exists(kb_dir):
         shutil.rmtree(kb_dir)
     else:

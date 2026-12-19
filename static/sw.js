@@ -1,10 +1,12 @@
 // Super Agent Party Service Worker（S120 移植自上游 e03cedb3 终态）
 // 缓存策略（与 server.py 的静态资源版本号注入配套）：
 //   - HTML 主文档: network-first + Cache-Control: no-cache（每次都重新校验，保证拿到最新）
-//   - 带 ?v=<hash> 的资源: cache-first（内容寻址，hash 不变即内容没变，永不 revalidate）
+//   - 带 ?v=<hash> 的资源: network-first + 缓存兜底（S394c-E10：原 cache-first
+//     永不 revalidate——一次端口抢占即可把恶意 JS 永久种进缓存；改网络优先后
+//     投毒缓存会被正常响应自动覆盖，离线时才兜底用缓存）
 //   - 不带版本号懒加载的库: stale-while-revalidate（兼容特殊动态加载）
 // 注意: 升级缓存策略/缓存结构时必须递增 CACHE_NAME，否则旧缓存不会被清理。
-const CACHE_NAME = 'sap-cache-v3';
+const CACHE_NAME = 'sap-cache-v4';  // S394c-E10: bump 清 v3 存量（可能已被投毒）
 
 // 带内容版本号(?v=)的静态资源
 const VERSIONED_ASSET_RE = /\.(?:css|js|png|jpe?g|svg|gif|webp|ico|woff2?|ttf|eot|mp4|webm)\?v=/;
@@ -78,18 +80,16 @@ self.addEventListener('fetch', event => {
   if (isStaticAsset) {
     const versioned = url.searchParams.has('v');
     if (versioned) {
-      // 内容寻址资源：缓存优先，永不 revalidate
+      // S394c-E10：network-first + 缓存兜底（同 HTML 口径）——投毒/过期缓存
+      // 会被在线响应覆盖，仅离线时兜底。
       event.respondWith(
-        caches.match(req).then(cached => {
-          if (cached) return cached;
-          return fetch(req).then(res => {
-            if (res && res.status === 200) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
-            }
-            return res;
-          }).catch(() => Response.error());
-        })
+        fetch(req).then(res => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        }).catch(() => caches.match(req).then(r => r || Response.error()))
       );
     } else {
       // 非版本化懒加载库：stale-while-revalidate

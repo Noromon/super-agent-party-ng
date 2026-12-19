@@ -508,6 +508,11 @@ async def ensure_headless(ext_id: str):
 async def delete_extension(ext_id: str):
     """删除扩展"""
     target = Path(EXT_DIR) / ext_id
+    # S394c-F7：realpath 包含围栏（对齐本文件 agent-access 开关口径，防 ../ 穿越 rmtree）
+    try:
+        target.resolve().relative_to(Path(EXT_DIR).resolve())
+    except Exception:
+        raise HTTPException(400, "非法扩展名")
     if not target.exists():
         raise HTTPException(status_code=404, detail="扩展不存在")
     try:

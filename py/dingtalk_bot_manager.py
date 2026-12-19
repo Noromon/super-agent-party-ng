@@ -422,7 +422,9 @@ class DingtalkClientLogic:
                         data = await resp.json()
                         return data.get("accessToken")
                     else:
-                        logging.getLogger("app").info(f"钉钉获取Token失败: {await resp.text()}")
+                        # S394c-K2：整段响应入日志有凭据上下文泄漏面，截断到 200 字符。
+                        logging.getLogger("app").info("钉钉获取Token失败: %.200s",
+                                                      await resp.text())
         except Exception as e:
             logging.getLogger("app").info(f"钉钉获取Token异常: {e}")
         return None

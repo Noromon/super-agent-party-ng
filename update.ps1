@@ -109,8 +109,13 @@ if (-not $Up) {
     if ($LASTEXITCODE -eq 0) {
         $PullArgs = @('origin', $Branch)
     } else {
-        $Cand = & $Git for-each-ref --format='%(refname:short)' "refs/remotes/*/$Branch" 2>$null |
-            Select-Object -First 1
+        # S394c-K3：回退链优先 origin；仍无才取任意远端并醒目警告（防拉错源投毒）
+        $Cands = @(& $Git for-each-ref --format='%(refname:short)' "refs/remotes/*/$Branch" 2>$null)
+        $Cand = $Cands | Where-Object { $_ -like 'origin/*' } | Select-Object -First 1
+        if (-not $Cand) { $Cand = $Cands | Select-Object -First 1 }
+        if ($Cand -and $Cand -notlike 'origin/*') {
+            Say "!! pulling from NON-origin remote '$Cand' — make sure this is the repo you intend" Yellow
+        }
         if ($Cand) { $PullArgs = @([string]($Cand -split '/')[0], $Branch) }
     }
     if ($PullArgs.Count) { Say "no upstream — auto-pull $($PullArgs[0]) $Branch" Yellow }
@@ -169,15 +174,16 @@ if (-not $NeedUv -and -not $NeedNpm) {
 if ($NeedUv) {
     $UvOk = $false
     if ($Py) {
-        Say "uv sync via $Py -m uv"
-        & $Py -m uv sync 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
+        # S394c-K3：--frozen=严格按已提交的 uv.lock 安装，禁止更新链静默重解析依赖
+        Say "uv sync --frozen via $Py -m uv"
+        & $Py -m uv sync --frozen 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
         if ($LASTEXITCODE -eq 0) { $UvOk = $true }
     }
     if (-not $UvOk) {
         $sysUv = Get-Command uv -ErrorAction SilentlyContinue
         if ($sysUv) {
-            Say "uv sync via system uv"
-            & uv sync 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
+            Say "uv sync --frozen via system uv"
+            & uv sync --frozen 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
             if ($LASTEXITCODE -eq 0) { $UvOk = $true }
         }
     }
@@ -186,16 +192,21 @@ if ($NeedUv) {
 if ($NeedNpm) {
     $NpmCli = Join-Path $Repo "nodejs\node_modules\npm\bin\npm-cli.js"
     $NpmOk = $false
+    # S394c-K3：有 lock 用 ci（严格按锁、清装）+ --ignore-scripts（禁包 install 钩子
+    # 在更新链里执行任意命令）；无 lock 才退回 install --ignore-scripts。
+    $HasLock = Test-Path (Join-Path $Repo "package-lock.json")
+    $NpmMode = if ($HasLock) { @('ci', '--ignore-scripts') } else { @('install', '--ignore-scripts') }
+    if (-not $HasLock) { Say "no package-lock.json — falling back to install --ignore-scripts" Yellow }
     if ($NodeJs -and (Test-Path $NpmCli)) {
-        Say "npm install via bundled nodejs"
-        & $NodeJs $NpmCli install 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
+        Say "npm $($NpmMode -join ' ') via bundled nodejs"
+        & $NodeJs $NpmCli @NpmMode 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
         if ($LASTEXITCODE -eq 0) { $NpmOk = $true }
     }
     if (-not $NpmOk) {
         $npm = Get-Command npm -ErrorAction SilentlyContinue
         if ($npm) {
-            Say "npm install via system npm"
-            & npm install 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
+            Say "npm $($NpmMode -join ' ') via system npm"
+            & npm @NpmMode 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "    $_" }
             if ($LASTEXITCODE -eq 0) { $NpmOk = $true }
         }
     }

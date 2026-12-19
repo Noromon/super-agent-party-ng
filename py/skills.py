@@ -555,10 +555,28 @@ async def list_skills():
                 skills_list.append(get_skill_metadata(item, item.name))
     return SkillsResponse(skills=skills_list)
 
+def _safe_skill_id(skill_id):
+    """S394c-F6：技能名必须是单层目录名（防 ../、绝对路径、分隔符穿越）。"""
+    s = str(skill_id or "")
+    if (not s or "\x00" in s or s in (".", "..")
+            or "/" in s or "\\" in s or os.path.isabs(s)):
+        raise HTTPException(status_code=400, detail="invalid skill_id")
+    return s
+
+
+def _under_root(p, root):
+    """S394c-F6：realpath 包含围栏（与 memories.remove_memory 同口径）。"""
+    from py import auth as _a
+    if not _a.path_under(p, [root]):
+        raise HTTPException(status_code=400, detail="path escapes root")
+
+
 @router.get("/{skill_id}/content")
 async def get_skill_content(skill_id: str):
     """前端预览：读取 SKILL.md 的全文"""
+    _safe_skill_id(skill_id)
     skill_dir = Path(SKILLS_DIR) / skill_id
+    _under_root(skill_dir, SKILLS_DIR)
     if not skill_dir.exists():
         raise HTTPException(status_code=404, detail="技能不存在")
     
@@ -630,7 +648,9 @@ async def upload_skill_zip(file: UploadFile = File(...)):
 @router.delete("/{skill_id}")
 async def delete_skill(skill_id: str):
     """从全局存储中删除技能"""
+    _safe_skill_id(skill_id)
     target = Path(SKILLS_DIR) / skill_id
+    _under_root(target, SKILLS_DIR)
     if not target.exists():
         raise HTTPException(status_code=404, detail="技能不存在")
     
@@ -640,7 +660,10 @@ async def delete_skill(skill_id: str):
 @router.get("/project-status")
 async def get_project_skills_status(path: str):
     """查询指定项目已开启了哪些技能，并返回具体元数据"""
-    if not path or not os.path.exists(path):
+    # S394c-F6：拒绝 ../ 段（绝对路径本身是前端选项目的合法功能=token-holder 面）
+    if not path or ".." in Path(str(path)).parts:
+        return {"installed_ids": [], "project_skills": []}
+    if not os.path.exists(path):
         return {"installed_ids": [], "project_skills": []}
     
     project_skills_dir = Path(path) / ".agent" / "skills"
@@ -662,12 +685,17 @@ async def get_project_skills_status(path: str):
 @router.post("/sync")
 async def sync_skill_to_project(req: SkillSyncRequest):
     """在全局目录和项目目录之间同步技能"""
-    if not req.project_path or not os.path.exists(req.project_path):
+    if not req.project_path or ".." in Path(str(req.project_path)).parts \
+            or not os.path.exists(req.project_path):
         raise HTTPException(status_code=400, detail="项目路径无效")
 
+    # S394c-F6：技能名单层 + 双侧 realpath 包含（rmtree/copytree 双向写面）
+    _safe_skill_id(req.skill_id)
     global_skill_path = Path(SKILLS_DIR) / req.skill_id
     project_skills_dir = Path(req.project_path) / ".agent" / "skills"
     target_path = project_skills_dir / req.skill_id
+    _under_root(global_skill_path, SKILLS_DIR)
+    _under_root(target_path, project_skills_dir)
 
     # 1. 同步到项目
     if req.action == "install":

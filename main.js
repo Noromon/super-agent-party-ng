@@ -76,7 +76,9 @@ async function cropDesktop(rect) {
 function startVMCReceiver(cfg) {
   if (vmcReceiverActive) return;
   vmcUdpPort = new osc.UDPPort({
-    localAddress: '0.0.0.0',
+    // S394c-E9: 曾绑 0.0.0.0 零鉴权 OSC=LAN 任意主机可伪造骨骼/表情驱动
+    // nodeIntegration 的 VRM 窗。VMC 为同机软件，收口回环。
+    localAddress: '127.0.0.1',
     localPort: cfg.receive.port,
     metadata: true,
   });
