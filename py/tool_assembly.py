@@ -19,14 +19,24 @@ from py.ext_tool_naming import announce_name
 from py.tool_registry import PLAN_BLOCKED_TOOLS
 
 
-def _plan_hide_blocked_tools(tools, is_plan):
+def _plan_hide_blocked_tools(tools, is_plan, settings=None):
     """S221: plan 模式声明层隐藏——写/执行类工具对模型直接不可见（对齐 opencode
     permission-deny-invisible），根治「看得见却调用被拦」的多轮蛮干。
-    非 plan 原样返回（同引用零漂移）；plan 时返回新列表，不改调用方原列表。"""
+    非 plan 原样返回（同引用零漂移）；plan 时返回新列表，不改调用方原列表。
+    S395(R3)：planShell=review 时 shell_exec 全族豁免隐藏（可见+每次送审，
+    与 _plan_mode_block 的 review 旁路成对；其余 PLAN_BLOCKED 族照旧隐藏）。"""
     if not is_plan:
         return tools
+    _hide = PLAN_BLOCKED_TOOLS
+    try:
+        from py import gov_gates
+        from py.tool_registry import SHELL_EXEC_FAMILY
+        if gov_gates.plan_shell_mode(settings) == "review":
+            _hide = PLAN_BLOCKED_TOOLS - SHELL_EXEC_FAMILY
+    except Exception:
+        pass
     kept = [t for t in tools
-            if t.get("function", {}).get("name") not in PLAN_BLOCKED_TOOLS]
+            if t.get("function", {}).get("name") not in _hide]
     hidden = len(tools) - len(kept)
     if hidden:
         logging.getLogger("app").info(
@@ -273,5 +283,5 @@ async def build_llm_tools(request, settings, tk):
     # 注入，自动与隐藏后的有效声明集一致，无需额外处理。
     _is_plan = bool(settings['CLISettings']['enabled']) and \
         tk["cli_permission_mode_for"](settings) == "plan"
-    tools = _plan_hide_blocked_tools(tools, _is_plan)
+    tools = _plan_hide_blocked_tools(tools, _is_plan, settings)
     return tools

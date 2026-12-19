@@ -447,7 +447,8 @@ Object.assign(vue_data, {
       cc_path: '',
       shortcut: true,
       max_iterations: 100,
-      mode_change: false
+      mode_change: false,
+      planShell: 'block'
     },
 
     visionControlSettings:{

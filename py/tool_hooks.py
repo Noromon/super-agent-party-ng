@@ -25,7 +25,7 @@ from py.tool_dispatch import (_approval_payload, _is_approval_result,
                               dispatch_task_center_tool as _dispatch_task_center_tool,
                               dispatch_unknown_tool as _dispatch_unknown_tool)
 from py.tool_registry import (GLOBAL_APPROVAL_TOOLS, PLAN_BLOCKED_TOOLS,
-                              SENSITIVE_TOOLS)
+                              SHELL_EXEC_FAMILY, SENSITIVE_TOOLS)
 from py.vision_tools import analyze_image, analyze_images, get_image_content, review_image, view_images
 from py.desktop_shot import see_desktop  # S390: 桌面一手截图（DPI 感知物理分辨率）
 from py.ws_manager import ws_manager
@@ -363,6 +363,13 @@ def _plan_mode_block(tool_name, settings):
         else:
             _env0 = settings.get("acpSettings", {})
         if normalize_permission_mode(_env0.get("permissionMode", "default")) == "plan":
+            # S395(R3)：planShell=review → shell 族不硬拦，落入后续审批链路
+            # （SENSITIVE 送审=每条命令进审批卡=意图审查；always 由
+            # gov_gates.always_downgrade 降 once）。
+            if tool_name in SHELL_EXEC_FAMILY:
+                from py import gov_gates
+                if gov_gates.plan_shell_mode(settings) == "review":
+                    return None
             logging.getLogger("app").info(f"[Permission] plan mode blocked '{tool_name}'")
             return ("[Blocked] 你当前处于计划模式（只读），该工具本回合对你不可见、不可调用。"
                     "请把拟执行的改动写进计划正文（文件、步骤、验证方式）交给用户确认，"
@@ -496,6 +503,13 @@ def _s393_approval(tool_name, tool_params, settings):
                 _page = ""
         _reason = gov_gates.s393_gate(tool_name, tool_params, settings, _page)
         if not _reason:
+            # S395(R1)：内置注册表内、无任何权限族归属的名字 → 默认送审
+            # （兜底未来新增工具漏注册；registry 未构建时跳过防幻影名刷屏）。
+            try:
+                _reason = gov_gates.default_gate(tool_name, set(_srv()._TOOL_HOOKS or {}))
+            except Exception:
+                _reason = None
+        if not _reason:
             return None
         gov_gates.log_gate(tool_name, _reason)
         from py.tool_dispatch import _approval_payload
@@ -580,6 +594,11 @@ def _approval_precheck(tool_name, tool_params, settings):
     「已启动」占位文本、把审批哨兵吞进后台结果表，导致 pending_abort 永不触发、
     Web 审批卡与 IM /y /n 全部失联（2026-10-30 事故：拦截 18 次无一次送审）。
     与 dispatch_tool 相同的只读检查；命中返回哨兵，未命中 None（不注入 grants，零副作用）。"""
+    # S395：plan 硬拦与 dispatch 同闸（asyncTools 管道曾只靠声明层隐藏，
+    # 幻觉名/陈旧声明可绕过——执行层同步补死）。
+    _blk = _plan_mode_block(tool_name, settings)
+    if _blk is not None:
+        return _blk
     # S393：治理闸（自提权/浏览器 JS 私网目标/灵动岛状态改动；yolo 同族豁免）。
     _ap = _s393_approval(tool_name, tool_params, settings)
     if _ap is not None:

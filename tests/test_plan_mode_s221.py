@@ -101,7 +101,7 @@ class TestPlanHidePure:
 class TestWiringPins:
     def test_assembly_calls_tail_filter(self):
         assert 'tk["cli_permission_mode_for"](settings) == "plan"' in _ASSEMBLY_SRC
-        assert "_plan_hide_blocked_tools(tools, _is_plan)" in _ASSEMBLY_SRC
+        assert "_plan_hide_blocked_tools(tools, _is_plan, settings)" in _ASSEMBLY_SRC
 
     def test_dispatch_backstop_still_blocks_full_set(self):
         # 兜底不变：dispatch 仍按同一单源集合拦截（声明隐藏为前置，拦截为双保险）

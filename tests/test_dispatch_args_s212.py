@@ -66,6 +66,10 @@ def probe_hook(monkeypatch):
         return f"OK:{path}:{start_line}"
 
     monkeypatch.setitem(server._TOOL_HOOKS, "s212_probe_tool", s212_probe_tool)
+    # S395：默认送审兜底=注册表内未分类名字一律弹审；假工具按只读豁免
+    from py import gov_gates as _gg
+    monkeypatch.setattr(_gg, "DEFAULT_REVIEW_EXEMPT",
+                        _gg.DEFAULT_REVIEW_EXEMPT | {"s212_probe_tool"})
     rec = _RecLogger()
     # S301：dispatch 已迁 py/tool_hooks.py，logger 消费面=该模块全局（消费面诚实，同 S299 先例）
     import py.tool_hooks as _th
@@ -109,6 +113,9 @@ class TestDispatchArgSelfHeal:
             raise RuntimeError("boom")
 
         monkeypatch.setitem(server._TOOL_HOOKS, "s212_boom", boom_tool)
+        from py import gov_gates as _gg
+        monkeypatch.setattr(_gg, "DEFAULT_REVIEW_EXEMPT",
+                            _gg.DEFAULT_REVIEW_EXEMPT | {"s212_boom"})
         monkeypatch.setattr(server, "logger", _RecLogger())
         out = asyncio.run(server.dispatch_tool("s212_boom", {"path": "x"}, _MIN_SETTINGS))
         assert out.startswith("Error calling tool s212_boom: boom")

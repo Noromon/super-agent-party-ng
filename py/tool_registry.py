@@ -67,3 +67,13 @@ PLAN_BLOCKED_TOOLS = (
     | COMPUTER_USE_EXEC_TOOLS
     | {"acpx_agent", "update_workspace_settings"}
 )
+
+# S395(R3)：plan 模式 shell 开关（CLISettings.planShell）的管控全族
+# （与 tool_taxonomy shell_exec 类别同成员=提示词分组一致）：
+#   block（缺省）=plan 下整族隐藏+硬拦（现状，成员本就全部 PLAN_BLOCKED）；
+#   review=整族可见、每次调用送审命令内容（意图审查），批复 always 降 once。
+SHELL_EXEC_FAMILY = frozenset({
+    "shell_tool_local", "shell_tool_wsl", "docker_sandbox",
+    "list_processes_tool", "get_process_logs_tool", "kill_process_tool",
+    "docker_manage_ports_tool", "local_net_tool",
+})

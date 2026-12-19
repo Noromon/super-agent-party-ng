@@ -265,11 +265,95 @@ def s393_gate(tool_name, tool_params, settings, page_url=""):
     return None
 
 
+# ---------------------------------------------------------------------------
+# S395(R1)：默认送审兜底——「未注册权限族=一律送审，由用户做最终决断」。
+# 历史静态名单（E-1 过渡期产物）没有默认档：未来新增内置工具若没进
+# SENSITIVE/PLAN_BLOCKED/审批族/权限域=零控制直通（2026-12 事故复盘的
+# 结构性根因）。本兜底与 tests/test_governance_default_s395.py 的注册棘轮
+# 配套：新工具当天不分类则 pytest 红；漏网运行到这里则一律弹审。
+# DEFAULT_REVIEW_EXEMPT = 2026-12-19 审计快照（S395）：当前 default 模式下
+# 合法零审批的内置工具全集（按域注释）。新增豁免必须带 SXXX 注。
+DEFAULT_REVIEW_EXEMPT = frozenset({
+    # 联网搜索/抓取（web_search 域只读）
+    "DDGsearch", "Tavily_search", "Bing_search", "Google_search",
+    "Brave_search", "Exa_search", "Serper_search", "bochaai_search",
+    "youcom_search", "searxng", "Crawl4Ai_search", "jina_crawler",
+    "firecrawl_search", "simple_fetch", "markdown_new", "browser_lookup",
+    # 页面处理/观察族（cdp 页级；OS 级鼠标键盘已在 SENSITIVE；私网 origin
+    # 面=S394b browser_gate 职责，本快照不扩面——缺口记 checkpoint 另案）
+    "clean_dom", "check_redirect", "collect_list", "get_page_markdown",
+    "drag", "fill", "hover", "press_key", "escape_back", "handle_dialog",
+    "select_page", "close_page", "list_pages", "wait", "wait_for",
+    "stop_loading", "reset_page_state", "remove_element",
+    "screenshot", "take_screenshot", "approve_navigation",
+    "browser_policy_report", "scroll_and_find",
+    # 出站 API 族（端点=设置页配置；私网目标已 S394b SSRF 收敛）
+    "a2a_tool_call", "comfyui_tool_call", "pollinations_image",
+    "openai_image", "openai_chat_image",
+    # 会话协作/任务簿（仅会话内状态）
+    "ask_user_question_tool", "bg_handoff_tool_local",
+    "bg_task_close_tool_local", "bg_task_list_tool_local", "cancel_subtask",
+    "finish_task", "query_task_progress", "todo_write_tool",
+    "todo_write_tool_local",
+    # 日记/资讯只读
+    "list_diary_books", "query_diary", "list_extensions_tool_local",
+    "time", "get_weather", "get_weather_by_city",
+    "get_location_coordinates", "get_wikipedia_summary_and_sections",
+    "get_wikipedia_section_content", "search_arxiv_papers",
+    "get_categories", "get_random_topics", "query_knowledge_base",
+})
+
+
+def plan_shell_mode(settings):
+    """S395(R3)：plan 模式 shell 族策略。"block"=现状硬拦+隐藏（缺省），
+    "review"=可见+每次送审（意图审查，命令内容进审批卡）。"""
+    return ((settings or {}).get("CLISettings") or {}).get("planShell") or "block"
+
+
+def _registered_covered(name):
+    """S395：名字已有治理/权限域裁决（default_gate 的放行侧枚举）。"""
+    from py.tool_registry import SENSITIVE_TOOLS, PLAN_BLOCKED_TOOLS
+    from py.tool_taxonomy import perm_cap
+    if name in SENSITIVE_TOOLS or name in PLAN_BLOCKED_TOOLS:
+        return True
+    if island_ask(name):
+        return True
+    if name in _BROWSER_URL_PARAM_TOOLS or name in _BROWSER_TRACKED_TOOLS:
+        return True
+    if name in ("webview_cookie", "evaluate_script", "update_workspace_settings"):
+        return True
+    return bool(perm_cap(name))
+
+
+def default_gate(tool_name, registry):
+    """S395(R1) 兜底判定：registry（内置钩子表键集）内的名字若既无治理域
+    也不在豁免基线 → 一律送审理由；其余 None=交既有链路。registry 未
+    构建（空）时跳过——未知名字本就过不了 dispatch 查表，防幻影名审批刷屏。"""
+    try:
+        if not registry or tool_name not in registry:
+            return None
+        if tool_name in DEFAULT_REVIEW_EXEMPT:
+            return None
+        if _registered_covered(tool_name):
+            return None
+        return "S395：该工具未注册进任何权限控制族，默认送审由你决断"
+    except Exception:
+        return None
+
+
 def always_downgrade(tool_name, tool_params, settings):
     """S393：治理类审批只许一次性——always 降 once（不落盘永久豁免）。"""
     # S394b(V14)：审批规则写侧（.party/config.json）永远只许一次性
     if party_config_target(tool_name, tool_params, settings):
         return True
+    # S395(R3)：plan+review 下 shell 族批复只许一次性（逐命令意图审查本质）
+    try:
+        from py.tool_registry import SHELL_EXEC_FAMILY
+        if tool_name in SHELL_EXEC_FAMILY and plan_shell_mode(settings) == "review" \
+                and current_engine_mode(settings) == "plan":
+            return True
+    except Exception:
+        pass
     if tool_name == "update_workspace_settings":
         # S394b：engine/cli_enabled 同族（治理面不允许"总是允许"）
         return (any(k in (tool_params or {}) for k, _ in _MODE_ARG_KEYS)

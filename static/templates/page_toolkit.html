@@ -883,6 +883,16 @@
                           ></el-switch>
                         </el-form-item>
 
+                        <el-form-item :label="t('planShellMode')" class="form-item-align" label-position="left">
+                          <el-select :persistent="false"
+                            v-model="CLISettings.planShell"
+                            @change="autoSaveSettings"
+                          >
+                            <el-option :label="t('planShellBlock')" value="block"></el-option>
+                            <el-option :label="t('planShellReview')" value="review"></el-option>
+                          </el-select>
+                        </el-form-item>
+
                         <el-form-item :label="t('enabledShortCut')" class="form-item-align" label-position="left">
                           <el-switch
                             v-model="CLISettings.shortcut"
