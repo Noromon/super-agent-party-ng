@@ -308,6 +308,11 @@ def s393_gate(tool_name, tool_params, settings, page_url=""):
     # S394b(V15)：浏览器 DOM/网络/cookie 族私网 origin 送审
     if tool_name in _BROWSER_URL_PARAM_TOOLS or tool_name in _BROWSER_TRACKED_TOOLS \
             or tool_name == "webview_cookie":
+        # S401：联网工具总授权开关（默认开）——打开时联网/搜索工具进默认
+        # 白名单，不再过问（任意网址放行）。关时落回 host 粒度（同 host
+        # 免审、换 host 仍送审；allowed_tools 不查=host 粒度 by design）。
+        if ((settings or {}).get("webSearch") or {}).get("alwaysAllowWebTools", True):
+            return None
         if browser_gate(tool_name, tp, page_url):
             # S396：该 host 已批 → 不重复弹（host 授权，会话内有效，
             # 只放行已批 host；换 host 仍送审）

@@ -1529,6 +1529,13 @@
                       </div>
                       <el-switch v-model="webSearchSettings.enabled" @click.stop @change="handleWebSearchToggle"></el-switch>
                     </div>
+                    <el-form-item :label="t('webSearchAlwaysAllow')" class="form-item-align" label-position="left">
+                      <el-switch
+                        v-model="webSearchSettings.alwaysAllowWebTools"
+                        @change="autoSaveSettings"
+                        class="tool-switch"
+                      ></el-switch>
+                    </el-form-item>
                     <div class="tool-content">
                       <el-form-item :label="t('searchEngine')" class="form-item-align">
                         <el-select :persistent="false"

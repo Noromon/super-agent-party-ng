@@ -63,8 +63,11 @@ class TestRecordAlwaysAllow:
     def test_system_tool_needs_cwd(self, tmp_path):
         async def fake_save(s):
             pass
-        ok, err = asyncio.run(record_always_allow("shell_tool_local", {}, None, fake_save))
-        assert not ok and "No working directory" in err
+        # S401：cwd 开关关（None）时不再返回错误——写全局层专用配置
+        settings = {}
+        ok, err = asyncio.run(record_always_allow("shell_tool_local", settings, None, fake_save))
+        assert ok and err is None
+        assert settings.get("globalAllowedTools") == ["shell_tool_local"]
         ok2, err2 = asyncio.run(record_always_allow(
             "shell_tool_local", {}, str(tmp_path), fake_save))
         assert ok2 and err2 is None

@@ -18,9 +18,12 @@ from py import gov_gates  # noqa: E402
 from py import tool_hooks as th  # noqa: E402
 
 
-def _settings(mode="default", cc_path=None):
+def _settings(mode="default", cc_path=None, web_search=None):
     cli = {"engine": "local", "cc_path": cc_path or "C:/ws", "enabled": True}
-    return {"CLISettings": cli, "localEnvSettings": {"permissionMode": mode}}
+    s = {"CLISettings": cli, "localEnvSettings": {"permissionMode": mode}}
+    if web_search is not None:
+        s["webSearch"] = web_search
+    return s
 
 
 def _sent(s):
@@ -69,9 +72,10 @@ class TestHostGrant:
 
 class TestBrowserHostGrant:
     def test_private_host_no_grant_asks(self):
+        # S401：开关关时落回 host 粒度——无授权仍送审
         r = gov_gates.s393_gate("web_render",
                                 {"original_url": "http://127.0.0.1:7860/x"},
-                                _settings())
+                                _settings(web_search={"alwaysAllowWebTools": False}))
         assert r and "私网" in r
 
     def test_private_host_granted_passes(self):
@@ -82,17 +86,20 @@ class TestBrowserHostGrant:
 
     def test_other_private_host_still_asks(self):
         gov_gates.record_host_grant("web_render", "127.0.0.1:7860")
+        # S401：开关关时落回 host 粒度——换 host 仍送审
         r = gov_gates.s393_gate("web_render",
                                 {"original_url": "http://192.168.1.1:8080/admin"},
-                                _settings())
+                                _settings(web_search={"alwaysAllowWebTools": False}))
         assert r and "私网" in r
 
     def test_tracked_family_host_grant(self):
         gov_gates.record_host_grant("fill_form", "127.0.0.1:7860")
-        assert gov_gates.s393_gate("fill_form", {}, _settings(),
-                                   page_url="http://127.0.0.1:7860/form") is None
-        r = gov_gates.s393_gate("fill_form", {}, _settings(),
-                                page_url="http://10.0.0.9/form")
+        assert gov_gates.s393_gate("fill_form", {}, _settings(
+            web_search={"alwaysAllowWebTools": False}),
+            page_url="http://127.0.0.1:7860/form") is None
+        r = gov_gates.s393_gate("fill_form", {}, _settings(
+            web_search={"alwaysAllowWebTools": False}),
+            page_url="http://10.0.0.9/form")
         assert r and "私网" in r
 
     def test_public_url_unaffected(self):

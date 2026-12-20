@@ -398,6 +398,7 @@ Object.assign(vue_data, {
 
     webSearchSettings: {
       enabled: false,
+      alwaysAllowWebTools: true, // S401：默认开——联网/搜索工具进默认白名单不再过问（关时落回 host 粒度）
       engine: 'tavily',
       crawler: 'mdnew',
       when: 'after_thinking',

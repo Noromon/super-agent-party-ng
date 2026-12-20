@@ -72,6 +72,7 @@ window.lang_zhCN = {
         'tools': '工具',
         'reasoner': '推理',
         'webSearch': '联网',
+    'webSearchAlwaysAllow': '总是授权联网工具访问任意网址（默认开）',
         'knowledgeBase': '知识库',
         'keyBox': '模型服务',
         'api': 'API',

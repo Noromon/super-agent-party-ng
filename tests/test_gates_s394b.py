@@ -20,9 +20,12 @@ def _read(*parts):
         return f.read()
 
 
-def _settings():
-    return {"CLISettings": {"engine": "local", "cc_path": "C:/ws", "enabled": True},
-            "localEnvSettings": {"permissionMode": "default"}}
+def _settings(web_search=None):
+    s = {"CLISettings": {"engine": "local", "cc_path": "C:/ws", "enabled": True},
+         "localEnvSettings": {"permissionMode": "default"}}
+    if web_search is not None:
+        s["webSearch"] = web_search
+    return s
 
 
 class TestSensitiveExpansion:
@@ -200,10 +203,13 @@ class TestBrowserPrivateGate:
         assert not gov_gates.browser_gate("webview_cookie", {"url": "https://ok.com"}, "")
 
     def test_s393_gate_integration(self):
-        r = gov_gates.s393_gate("navigate_page", {"url": "http://192.168.1.1"}, _settings())
+        # S401：开关关时落回 host 粒度——无授权仍送审
+        r = gov_gates.s393_gate("navigate_page", {"url": "http://192.168.1.1"},
+                                _settings(web_search={"alwaysAllowWebTools": False}))
         assert r and "私网" in r
-        r2 = gov_gates.s393_gate("fill_form", [{"x": 1}], _settings(),
-                                 page_url="http://192.168.1.1")
+        r2 = gov_gates.s393_gate("fill_form", [{"x": 1}], _settings(
+            web_search={"alwaysAllowWebTools": False}),
+            page_url="http://192.168.1.1")
         assert r2 and "私网" in r2
 
     def test_select_page_tracks_url(self):

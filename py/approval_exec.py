@@ -30,7 +30,14 @@ async def record_always_allow(tool_name, settings, cwd, save_fn, tool_params=Non
             await save_fn(settings)
         return True, None
     if not cwd:
-        return False, "[System Error] No working directory found to save config."
+        # S401：cwd 开关关（无工作区）时写专用配置——全局层
+        # globalAllowedTools（与工作区无关），不再返回错误。
+        gl = list(settings.get("globalAllowedTools") or [])
+        if tool_name not in gl:
+            gl.append(tool_name)
+            settings["globalAllowedTools"] = gl
+            await save_fn(settings)
+        return True, None
     # S361：r 类（读族）的永续语义=目录项(allowed_dirs caps=r)——工具名条目对
     # 非 SENSITIVE 工具毫无判定作用，不再落库（历史事故：always 一次 list 写进
     # allowed_tools 的废条目误导授权面板）。
@@ -65,7 +72,10 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
     _dedup_hit = await _srv()._approval_exec_dedup(_appr_stream_id, tool_name, tool_params, approval_type)
     if _dedup_hit is not None: return _dedup_hit
     settings = await load_settings()
-    cwd = settings.get("CLISettings", {}).get("cc_path")
+    # S401：cwd 按 CLI 开关门控——开关关时状态应为"没有 workspace"，
+    # 不再用残值（上次打开的路径）；关时 record_always_allow 写全局层。
+    cwd = settings.get("CLISettings", {}).get("cc_path") \
+        if settings.get("CLISettings", {}).get("enabled") else None
     # S396：浏览器族批复即登记 host 授权——批过的 (工具, host) 会话内不再
     # 重复送审（只放行该 host，换 host 仍送审）。纯登记，零执行副作用，
     # 不等执行结果（执行失败也不回滚：批复本身就是用户对该 host 的授权）。

@@ -72,6 +72,7 @@ window.lang_enUS = {
         'tools': 'Tools',
         'reasoner': 'Reasoner',
         'webSearch': 'Web Search',
+    'webSearchAlwaysAllow': 'Always allow web tools to access any URL (default on)',
         'knowledgeBase': 'Knowledge Base',
         'keyBox': 'Model Service',
         'api': 'API',
