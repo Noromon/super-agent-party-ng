@@ -505,8 +505,12 @@ def _s393_approval(tool_name, tool_params, settings):
         if not _reason:
             # S395(R1)：内置注册表内、无任何权限族归属的名字 → 默认送审
             # （兜底未来新增工具漏注册；registry 未构建时跳过防幻影名刷屏）。
+            # S396：default_gate 先查 grant_suppresses——已批过的工具不再
+            # 重复送审，未批过仍走兜底。
             try:
-                _reason = gov_gates.default_gate(tool_name, set(_srv()._TOOL_HOOKS or {}))
+                _reason = gov_gates.default_gate(
+                    tool_name, set(_srv()._TOOL_HOOKS or {}),
+                    tool_params, settings)
             except Exception:
                 _reason = None
         if not _reason:
@@ -548,6 +552,14 @@ def _dyn_tool_approval(tool_name, tool_params, settings):
                                        getattr(_ast, "mcp_client_list", {}) or {})
         if not _origin:
             return None
+        # S396：MCP 动态工具 grant 感知——已批过（一次性 grant / cap 时效
+        # 授权 / allowed_tools，工具名级）不再重复送审；未批过照常弹
+        # （换工具仍送审：判定键=工具名，来源无关）。
+        try:
+            if gov_gates.grant_suppresses(tool_name, tool_params, settings):
+                return None
+        except Exception:
+            pass
         _reason = f"外部动态工具（{_origin}）尚未获得本机授权"
         gov_gates.log_gate(tool_name, _reason)
         from py.tool_dispatch import _approval_payload

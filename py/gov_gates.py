@@ -238,6 +238,57 @@ def browser_gate(tool_name, tool_params, page_url):
     return False
 
 
+# ---------------------------------------------------------------------------
+# S396：host 授权——批过的 (工具, host) 会话内不再重复送审（只放行该 host，
+# 换 host 仍送审）。执行侧 approval_exec 在批复执行时登记；判定侧
+# s393_gate 命中私网时先查授权。内存态，进程重启失效（与 cap_grants 同
+# 档位语义；不落盘=不改变 allowed_tools 的永久语义）。
+_HOST_GRANTS = set()  # (tool_name, host)
+
+
+def _norm_host(host):
+    """host 规范形：去空白+小写（保留 :port——不同端口=不同服务，fail-closed）。"""
+    return str(host or "").strip().lower()
+
+
+def record_host_grant(tool_name, host):
+    """批复登记：(tool, host) 会话内免审。host 空则无登记（fail-closed）。"""
+    h = _norm_host(host)
+    if not h:
+        return
+    _HOST_GRANTS.add((str(tool_name), h))
+
+
+def host_grant_active(tool_name, host):
+    """查 (tool, host) 是否已批（纯读，异常一律 False=照常送审）。"""
+    try:
+        h = _norm_host(host)
+        return bool(h) and (str(tool_name), h) in _HOST_GRANTS
+    except Exception:
+        return False
+
+
+def browser_target_host(tool_name, tool_params, page_url=""):
+    """浏览器族本次调用的靶 host：URL 参数族取参数 URL 的 host（裸 host
+    补 http:// 与 browser_gate 同口径）；webview_cookie 取 url 参数否则
+    跟踪页；操作族取跟踪页（page_url）。无 URL 返回 ""。"""
+    try:
+        tp = tool_params or {}
+        key = _BROWSER_URL_PARAM_TOOLS.get(tool_name)
+        if key:
+            target = str(tp.get(key) or "")
+            if key == "url" and target and not target.lower().startswith(("http://", "https://")):
+                target = "http://" + target
+            return _url_host(target)
+        if tool_name == "webview_cookie":
+            return _url_host(tp.get("url") or "") or _url_host(page_url)
+        if tool_name in _BROWSER_TRACKED_TOOLS:
+            return _url_host(page_url)
+    except Exception:
+        pass
+    return ""
+
+
 def s393_gate(tool_name, tool_params, settings, page_url=""):
     """命中返回 reason 字符串；未命中 None。三闸唯一入口（precheck 用）。"""
     tp = tool_params or {}
@@ -258,6 +309,11 @@ def s393_gate(tool_name, tool_params, settings, page_url=""):
     if tool_name in _BROWSER_URL_PARAM_TOOLS or tool_name in _BROWSER_TRACKED_TOOLS \
             or tool_name == "webview_cookie":
         if browser_gate(tool_name, tp, page_url):
+            # S396：该 host 已批 → 不重复弹（host 授权，会话内有效，
+            # 只放行已批 host；换 host 仍送审）
+            if host_grant_active(tool_name,
+                                 browser_target_host(tool_name, tp, page_url)):
+                return None
             return "浏览器工具目标/所在页为本机-私网 origin（登录态内网读写面）"
         return None
     if island_ask(tool_name):
@@ -325,12 +381,49 @@ def _registered_covered(name):
     return bool(perm_cap(name))
 
 
-def default_gate(tool_name, registry):
-    """S395(R1) 兜底判定：registry（内置钩子表键集）内的名字若既无治理域
+def grant_suppresses(tool_name, tool_params, settings):
+    """S396：判定侧统一 grant 查询——已批过的工具不再重复送审。
+    工具名级三查任一命中即 True：① 一次性/turn grant
+    （approval_store.grant_active，S350 严格参数匹配）；② cap 时效授权
+    （cap_grants.call_cap_active，turn/session/ttl）；③ 项目白名单
+    （agent.is_tool_allowed_by_project_config，allowed_tools，规则 D 同源）。
+    纯读；异常一律 False（送审兜底不变）。"""
+    try:
+        cwd = str(((settings or {}).get("CLISettings") or {}).get("cc_path") or "")
+        try:
+            from py.approval_store import grant_active
+            if grant_active(tool_name, tool_params, cwd):
+                return True
+        except Exception:
+            pass
+        try:
+            from py import cap_grants
+            if cap_grants.call_cap_active(tool_name, tool_params or {}, cwd):
+                return True
+        except Exception:
+            pass
+        if cwd:
+            try:
+                from py.agent import is_tool_allowed_by_project_config
+                if is_tool_allowed_by_project_config(cwd, tool_name):
+                    return True
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return False
+
+
+def default_gate(tool_name, registry, tool_params=None, settings=None):
+    """S395(R1)/S396 兜底判定：registry（内置钩子表键集）内的名字若既无治理域
     也不在豁免基线 → 一律送审理由；其余 None=交既有链路。registry 未
-    构建（空）时跳过——未知名字本就过不了 dispatch 查表，防幻影名审批刷屏。"""
+    构建（空）时跳过——未知名字本就过不了 dispatch 查表，防幻影名审批刷屏。
+    S396：先查 grant_suppresses——已批过的工具（一次性/时效/allowed_tools）
+    不再重复送审；未批过则走原兜底（未注册权限族=一律送审）。"""
     try:
         if not registry or tool_name not in registry:
+            return None
+        if settings is not None and grant_suppresses(tool_name, tool_params, settings):
             return None
         if tool_name in DEFAULT_REVIEW_EXEMPT:
             return None

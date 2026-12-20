@@ -66,6 +66,25 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
     if _dedup_hit is not None: return _dedup_hit
     settings = await load_settings()
     cwd = settings.get("CLISettings", {}).get("cc_path")
+    # S396：浏览器族批复即登记 host 授权——批过的 (工具, host) 会话内不再
+    # 重复送审（只放行该 host，换 host 仍送审）。纯登记，零执行副作用，
+    # 不等执行结果（执行失败也不回滚：批复本身就是用户对该 host 的授权）。
+    try:
+        from py import gov_gates as _gg396
+        if tool_name in _gg396._BROWSER_URL_PARAM_TOOLS \
+                or tool_name in _gg396._BROWSER_TRACKED_TOOLS \
+                or tool_name == "webview_cookie":
+            _page396 = ""
+            try:
+                from py.cdp_tool import s393_last_page_url
+                _page396 = s393_last_page_url()
+            except Exception:
+                _page396 = ""
+            _host396 = _gg396.browser_target_host(tool_name, tool_params or {}, _page396)
+            if _host396:
+                _gg396.record_host_grant(tool_name, _host396)
+    except Exception:
+        pass
     # S153: 路径门批复执行——外部/本地直读类注入本次调用的目录授权（grants），
     # 使被批工具内部的 resolve_strict_path 按批复范围放行
     from py import path_scope
