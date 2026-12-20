@@ -242,7 +242,9 @@ def test_s106_memo_and_throttle():
 def test_s106_wvexec_guest_cap():
     wa = _read("static/js/methods/80_webview_agent.js")
     assert "_wvExec(wv, script)" in wa
-    assert "await eval(" in wa and "60000" in wa
+    # S397：去 eval 后直执行，截断移到宿主侧 Promise resolve 后做（S106 语义保留）
+    assert "wv.executeJavaScript(script)" in wa
+    assert "__r.length > lim" in wa and "JSON.stringify(__r)" in wa
     assert wa.count("this._wvExec(wv, ") >= 10
 
 

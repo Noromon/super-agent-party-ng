@@ -716,13 +716,16 @@ async def take_screenshot(fullPage=False, uid=None):
 # S227: 本地无头渲染动态页 -> Markdown（一次性）
 # ==========================================
 
-async def web_render(original_url, wait_text=None, timeout=45, mobile=False, use_proxy=False, focus=""):
+async def web_render(original_url, wait_text=None, timeout=45, mobile=False, use_proxy=False, focus="", reuse_partition=False):
     """用内置浏览器在离屏隐藏 webview 渲染动态(含JavaScript)页面，本地转 Markdown 回传，无云。
 
     仅 Electron 桌面版且启用内置浏览器时有效；可访问本机/内网地址（异于云端 markdown_new）。
     慢站超时前会尽量回传已加载到的部分内容(标注 partial)；重站可加大 timeout 或用 wait_text 等关键文本。
     mobile=True 用移动端 UA + 手机视口渲染（针对移动端 H5/公众号/贴吧/知乎等只给移动端内容的站点）。
     默认直连（不受系统全局代理影响）；use_proxy=True 走应用内代理（需先在设置配置）。
+    S397：reuse_partition（默认 False=现状，agent-direct/agent-proxy 隔离分区）：
+    True 时离屏 webview 复用同源可见标签的分区（登录态/Cookie 共享；
+    use_proxy 只影响网络出口不影响 Cookie 分区）；无同源标签回退原逻辑。
     """
     url = (original_url or "").strip()
     if not url:
@@ -738,7 +741,7 @@ async def web_render(original_url, wait_text=None, timeout=45, mobile=False, use
     t = int(timeout or 45)
     t = max(5, min(t, 60))
     opts = {"waitText": wait_text or "", "timeout": t, "mobile": bool(mobile),
-            "useProxy": bool(use_proxy)}
+            "useProxy": bool(use_proxy), "reusePartition": bool(reuse_partition)}
     res = await call_vue_method("renderOffscreenPage", [url, opts], timeout=t + 20)
     if not isinstance(res, str):
         res = json.dumps(res or {})
@@ -751,19 +754,33 @@ async def web_render(original_url, wait_text=None, timeout=45, mobile=False, use
             data = None
     if not isinstance(data, dict) or not data.get("ok"):
         e = str((data.get("error") if isinstance(data, dict) else s) or "unknown")
+        # S397：把前端回传的 stage/code/desc 拼进诊断——区分"页面未就绪
+        # （SPA 未水合/抓取撞导航）"与"真加载失败"，不再笼统报"渲染卡了"。
+        _detail = ""
+        if isinstance(data, dict):
+            _parts = []
+            for _k in ("stage", "code", "desc"):
+                _v = data.get(_k)
+                if _v:
+                    _parts.append(f"{_k}={_v}")
+            if _parts:
+                _detail = "（" + " ".join(_parts) + "）"
         if "render timeout" in e:
             hint = ("超时未加载完成：站可能很慢或被墙。内置浏览器默认直连——"
                     "若目标需 VPN 出口可设 use_proxy=true（需先在 设置→系统→代理 配置）；"
-                    "也可加大 timeout、提供 wait_text，或改用可直连的镜像/来源。")
+                    "也可加大 timeout、提供 wait_text，或改用可直连的镜像/来源。"
+                    "页面已在浏览器加载完成只是离屏抓取撞上 SPA 水合窗口时，"
+                    "可改用可见标签 new_page + take_snapshot（登录态共享）。")
         elif "no-content" in e:
-            hint = "已连接但未抓到正文：可能需登录或被反爬，可加 wait_text 指定正文关键句后重试。"
+            hint = "已连接但未抓到正文：可能需登录或被反爬，可加 wait_text 指定正文关键句后重试；" \
+                   "若可见标签已登录，可用 reuse_partition=true 复用其分区（登录态共享）。"
         elif "wait-text-timeout" in e:
             hint = "等待的 wait_text 未出现：文本可能不对或被延迟，校正 wait_text 或加大 timeout；若连占位内容都没抓到，多为 SPA 数据请求被拒/未发出。"
         elif "load failed" in e:
             hint = "加载失败：检查该地址是否可达/被墙（内置浏览器不走 SAP 代理），或换其它来源。"
         else:
             hint = "可稍后重试、提供 wait_text、加大 timeout，或改用其它来源。"
-        return f"[Fetch failed] 本地渲染 {url} 未成功：{e[:160]}。{hint}"
+        return f"[Fetch failed] 本地渲染 {url} 未成功：{e[:160]}{_detail}。{hint}"
     html = data.get("html") or ""
     md = html_to_md.html_to_markdown(html, max_chars=120000)
     if not md.strip():
@@ -1438,6 +1455,10 @@ all_cdp_tools = [
                     "focus": {
                         "type": "string",
                         "description": "可选：聚焦关键词（字面匹配）。命中时返回 ±6 行命中块（带 @全文x%/行号 定位）替代整页正文，适合大页查特定信息；未命中自动回退全文并提示。",
+                    },
+                    "reuse_partition": {
+                        "type": "boolean",
+                        "description": "可选：true=离屏 webview 复用同源可见标签的分区（登录态/Cookie 共享；use_proxy 只影响网络出口不影响 Cookie 分区）——当你已在标签里登录过该站、离屏渲染撞登录墙时设 true；默认 false=现状（agent-direct/agent-proxy 隔离分区）。无同源标签时回退原逻辑。",
                     },
                 },
                 "required": ["original_url"],

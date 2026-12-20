@@ -44,13 +44,20 @@ Object.assign(vue_methods, {
 
     // S106: guest 端结果截断网关。MB 级页面内容原样回传宿主时，DOMWebSocket
     // host handler 实测 1s+ 长任务（LoAF 点名 DOMWebSocket.onmessage=1080ms）。
+    // S397：去 eval（严格 CSP 站点 script-src 无 'unsafe-eval' 时 eval 必抛，
+    // 终端满屏 GUEST_VIEW_MANAGER_CALL 报错的根源）——脚本直执行，截断移到
+    // 宿主侧 Promise resolve 后做，行为与旧 eval 包裹版一致。
     _wvExec(wv, script, maxLen) {
       const lim = maxLen || 60000; // S230: 仅个别路径(如 getPageHtml)放宽回传上限；默认仍守 S106 长任务防护
-      const cap = '(async()=>{const __r=await eval(' + JSON.stringify(script) + ');' +
-        "if(typeof __r==='string'&&__r.length>" + lim + ")return __r.slice(0," + lim + ")+'\\n...[S106 truncated '+(__r.length-" + lim + ")+' chars]';" +
-        "if(__r&&typeof __r==='object'){try{const __s=JSON.stringify(__r);if(__s.length>" + lim + ")return __s.slice(0," + lim + ")+'...[S106 truncated]';}catch(_e){}}" +
-        'return __r;})()';
-      return wv.executeJavaScript(cap);
+      return wv.executeJavaScript(script).then(function (__r) {
+        if (typeof __r === 'string' && __r.length > lim)
+          return __r.slice(0, lim) + '\n...[S106 truncated ' + (__r.length - lim) + ' chars]';
+        if (__r && typeof __r === 'object') {
+          try { const __s = JSON.stringify(__r);
+            if (__s.length > lim) return __s.slice(0, lim) + '...[S106 truncated]'; } catch (_e) {}
+        }
+        return __r;
+      });
     },
     getPagesInfo() {
         const info = this.browserTabs.map((tab, index) => ({
@@ -995,7 +1002,21 @@ Object.assign(vue_methods, {
                 resolve(JSON.stringify(obj));
             };
             // S236：agent 工具默认直连分区（免疫系统代理）；useProxy=true 走设置代理分区
-            wv.setAttribute('partition', opts.useProxy ? 'persist:agent-proxy' : 'persist:agent-direct');
+            // S397：reusePartition=true 时复用同源可见标签的分区（登录态共享，
+            // useProxy 只影响网络出口不影响 Cookie 分区）；无同源标签回退原逻辑。
+            // 默认否=现状（agent-direct/agent-proxy 隔离分区，登录墙时按原提示处理）。
+            let _part = opts.useProxy ? 'persist:agent-proxy' : 'persist:agent-direct';
+            if (opts.reusePartition) {
+                try {
+                    const _org = new URL(url).origin;
+                    const _tab = (this.browserTabs || []).find(function (t) {
+                        try { return !!(t && t.partition && new URL(t.url).origin === _org); }
+                        catch (e) { return false; }
+                    });
+                    if (_tab) _part = _tab.partition;
+                } catch (e) {}
+            }
+            wv.setAttribute('partition', _part);
             if (this.webviewPreloadPath) { try { wv.setAttribute('preload', this.webviewPreloadPath); } catch (e) {} }
             wv.setAttribute('webpreferences', 'contextIsolation=true, nodeIntegration=false, sandbox=true, webSecurity=true, enableRemoteModule=false');
             const _vw = mobile ? 414 : 1280, _vh = mobile ? 896 : 900;
@@ -1029,10 +1050,22 @@ Object.assign(vue_methods, {
             };
             let stallSeen = false;
 
+            // S397：executeJavaScript 在导航中途拒绝是瞬时失败（guest 未就绪），
+            // 重试 2 次（间隔 300ms）再判——原 .catch 直接 false 是"渲染卡了"
+            // 误报的来源之一（页面其实在加载，只是抓取撞上导航窗口）。
+            const execKill = function (attempt) {
+                return wv.executeJavaScript(kill).then(function (s) { return s; })
+                    .catch(function () {
+                        if ((attempt || 0) < 2) return new Promise(function (r) { setTimeout(r, 300); }).then(function () { return execKill((attempt || 0) + 1); });
+                        return null;
+                    });
+            };
+
             // 抽取当前 DOM；有正文则 finish 结束（partialFlag=超时兜底，附 reason；S248 骨架屏不算正文）
             const grab = (partialFlag, reason) => {
                 if (done) return Promise.resolve(true);
-                return wv.executeJavaScript(kill).then(function (s) {
+                return execKill().then(function (s) {
+                    if (!s) return false;
                     let d = {}; try { d = JSON.parse(s); } catch (e) {}
                     let body = (d && d.body) || '';
                     if (body.length > 400000) body = body.slice(0, 400000);
@@ -1082,13 +1115,15 @@ Object.assign(vue_methods, {
                     setTimeout(poll, 300);
                 } else {
                     // DCL 已触发：给 SPA 几次机会抓正文；仍空且页面不再加载则判空，避免登录墙也死等
-                    let tries = 0;
+                    // S397：页面还在加载（重 SPA/走代理）就持续探测到硬计时器为止，
+                    // 不再 5 次就停手等超时——原先"停手等硬计时器"正是慢站误报
+                    // render timeout 的主因（页面其实在水合，只是没人继续抓）。
                     const probe = function () {
                         if (done) return;
                         grab(false).then(function (got) {
                             if (got) return;
-                            if (tries++ < 4) setTimeout(probe, 800);
-                            else if (!wv.isLoading() && !stallSeen) finish({ ok: true, url: url, title: '', finalUrl: url, html: '' });
+                            if (!wv.isLoading() && !stallSeen) finish({ ok: true, url: url, title: '', finalUrl: url, html: '' });
+                            else setTimeout(probe, 800);
                         });
                     };
                     setTimeout(probe, 600);
