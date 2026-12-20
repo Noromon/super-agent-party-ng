@@ -180,7 +180,7 @@ class TestApprovalExecHostGrant:
                 return None
         monkeypatch.setattr(_ae, "_srv", lambda: _Srv())
 
-        async def _fake_hook(tool_name, tool_params):
+        async def _fake_hook(tool_name, tool_params, settings=None):
             return {"result": hook_result}
         monkeypatch.setattr(_ae, "_run_approved_hook", _fake_hook)
         monkeypatch.setattr(_ae, "load_settings",

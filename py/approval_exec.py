@@ -142,17 +142,41 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
             return {"result": f"[System Error] Failed to register cap grant: {str(e)}"}
 
     # ==================== 1/2. 执行：单一事实源主表（S356b 删屠入副本表） ====================
-    return await _run_approved_hook(tool_name, tool_params or {})
+    return await _run_approved_hook(tool_name, tool_params or {}, settings)
 
 
-async def _run_approved_hook(tool_name, tool_params):
+async def _run_approved_hook(tool_name, tool_params, settings=None):
     """S150 时代的本地 _TOOL_HOOKS 副本表（122 项 import+映射）已于 S356b 删除：
     执行直连 tool_hooks._build_tool_hooks() 绑定的 _srv()._TOOL_HOOKS（S323 后
     新工具只进主表，副本滞后是 S330 审批执行 "not found" 事故根源；
-    双表一致性钉 test_tool_registry_parity_s255 随之收敛）。"""
+    双表一致性钉 test_tool_registry_parity_s255 随之收敛）。
+    S400：本地钩子未命中时内联查找动态工具（MCP 客户端 / Node 扩展）——
+    不走 dispatch_unknown_tool（未知工具提示路径是未来工具的补漏兜底，
+    动态工具常规走内联查找）；两处皆无则保留 C-19 风格提示。"""
     hooks = getattr(_srv(), "_TOOL_HOOKS", None) or {}
     tool_func = hooks.get(tool_name)
     if tool_func is None:
+        # S400：动态工具内联查找——MCP 客户端优先（_conn.tools 含工具名），
+        # 再查 Node 扩展（S366 公告名反解 + 裸名精确匹配）。
+        from py import app_state as _ast
+        for _mc in (_ast.mcp_client_list or {}).values():
+            if hasattr(_mc, '_conn') and _mc._conn and tool_name in _mc._conn.tools:
+                _timeout = (getattr(_mc, '_config', None) or {}).get("callTimeout") \
+                    or (settings or {}).get("mcpCallTimeout")
+                _r = await _mc.call_tool(tool_name, tool_params, timeout=_timeout)
+                return {"result": _r if isinstance(_r, str) else str(_r)}
+        from py.ext_tool_naming import resolve_qualified
+        from py.tool_hooks import call_node_extension_tool
+        _ext_tools = getattr(_srv(), "node_ext_mcp_tools", None) or {}
+        _hit = resolve_qualified(_ext_tools, tool_name)
+        if _hit:
+            _r = await call_node_extension_tool(_hit[0], _hit[1], tool_params)
+            return {"result": _r if isinstance(_r, str) else str(_r)}
+        for _ext_id, _tools in _ext_tools.items():
+            for _t in _tools or []:
+                if isinstance(_t, dict) and _t.get('name') == tool_name:
+                    _r = await call_node_extension_tool(_ext_id, tool_name, tool_params)
+                    return {"result": _r if isinstance(_r, str) else str(_r)}
         return {"result": f"Tool {tool_name} not found in backend registry."}
     try:
         if tool_name in ("shell_tool_local", "docker_sandbox", "shell_tool_wsl"):
