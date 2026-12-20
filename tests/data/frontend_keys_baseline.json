@@ -236,6 +236,7 @@
   "_persistSystemPrompt",
   "_resumeStream",
   "_sanitizeCardText",
+  "_sendNowInterjects",
   "_setResultDisplay",
   "_setToolArgs",
   "_showStreamRetryNote",

@@ -250,9 +250,12 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
                     return
                 if _st.pop("w1_abort", False):
                     _hold_abort = True; break  # S317：挂起收尾=本轮未完（等用户批准/回答），不得触发记忆提取
-                for _ij_c in _interject.drain_inject(_st, request):  # S188：轮边界注入插话+ack
-                    yield _ij_c
-                # S352（对齐 opencode 逐请求 compaction）：轮内边界过完整管线
+            # S399：drain 提出 if tool_calls 块外——无论前次推理以什么结尾
+            # （工具轮/纯文本/深度搜索），入队插话都在下一次 LLM 请求前
+            # 无条件注入（原 drain 只在工具轮内，纯文本轮永不注入）。
+            for _ij_c in _interject.drain_inject(_st, request):  # S188：轮边界注入插话+ack
+                yield _ij_c
+            # S352（对齐 opencode 逐请求 compaction）：轮内边界过完整管线
                 # （L1→L2、与轮入口同一水位）；旧 S192 仅 L1 复查在事故中
                 # 证明挡不住轮内膨胀（可剪 0 条+L2 永不触发→护栏挤死输出）
                 _b_evt = await _run_context_pipeline(

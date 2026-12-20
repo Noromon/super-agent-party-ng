@@ -1057,22 +1057,54 @@ Object.assign(vue_methods, {
 
     async _flushInterjects() {
         if (!this.interjectQueue || !this.interjectQueue.length) return;
-        if (this.isSending || this.isTyping) return;
         const items = this.interjectQueue.slice();
         for (const it of items) {
-            if (this.isSending || this.isTyping) return;
             const idx = this.interjectQueue.indexOf(it);
             if (idx === -1) continue;
             this.interjectQueue.splice(idx, 1);
+            if (this.isSending) {
+                // S399：生成中不再静默吞——经后端队列入队（轮边界 drain 注入，
+                // S399 后端每轮无条件 drain 保证必达），不直发新流。
+                this.userInput = it.text;
+                await this.interjectSend();
+                continue;
+            }
+            if (this.isTyping) { this.interjectQueue.push({ ...it, state: 'held' }); break; }
             this.userInput = it.text;
             try {
                 await this.sendMessage();
+                if (this.userInput) {  // sendMessage 因 isTyping 等提前返回未发送
+                    this.interjectQueue.push({ ...it, state: 'held' });
+                    break;
+                }
             } catch (e) {
                 if (!this.userInput) this.userInput = it.text;
                 this.interjectQueue.push({ ...it, state: 'held' });
                 break;
             }
         }
+    },
+
+    // S399：立即发送=立刻打断当前生成再直发（drain 语义已严格实现后，
+    // "立即发送"只剩这一种可能行为）。打断走 stopGenerate 同围栏
+    // （cancel + cancel_all + abort + 复位），不设 _ijUserStopped
+    // （那是"停下并留待发区"的语义；立即发送要直发）。
+    async _sendNowInterjects() {
+        if (!this.interjectQueue || !this.interjectQueue.length) return;
+        if (this.isSending || this._currentStreamId) {
+            if (this._currentStreamId) {
+                try { fetch(`/v1/streams/cancel/${this._currentStreamId}`, { method: 'POST' }).catch(() => {}); } catch (e) {}
+                this._currentStreamId = null;
+            }
+            // 会话级全停：掐灭审批未决期间产生的全部重复/残留推理流（防漏停）
+            try { fetch('/v1/streams/cancel_all', { method: 'POST' }).catch(() => {}); } catch (e) {}
+            if (this.abortController) this.abortController.abort();
+            this.isSending = false;
+            this.isTyping = false;
+            this.abortController = null;
+        }
+        // 打断后直发全部待发项（此时 isSending 已复位，走 _flushInterjects 空闲路径）
+        await this._flushInterjects();
     },
 
     updateUIBlock(msg, blockId, newHtml) {

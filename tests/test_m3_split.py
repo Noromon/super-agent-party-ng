@@ -111,7 +111,7 @@ FILE_LINE_BUDGETS = {
     "py/stream_engine.py": 1799,   # S390: 桌面截图入注入管道（1797→1799）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1570,  # S385: 召回剥噪+移尾（1554→1557）；S398: _stream_web_search_pre 恒追加 browser_lookup（1557→1570）
-    "py/complete_engine.py": 1030,  # S398: 单点绑定 helper + web 搜索恒追加 browser_lookup（1010→1030）
+    "py/complete_engine.py": 1040,  # S398: 单点绑定 helper + web 搜索恒追加 browser_lookup（1010→1030）；S399: 非流式 drain helper（1030→1040）
     "py/prompt_builders.py": 1124,  # S393: S319 规矩加⑤抽象优先限定（1122→1124）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
     "py/stream_response.py": 620,  # S383: +inflight 无痕豁免条件 1 行（610→611）；S398: web 搜索预处理后防御性重绑（611→620）

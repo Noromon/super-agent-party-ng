@@ -728,6 +728,16 @@ def _ns_bind_final(request, tools):
     _srv()._inject_tool_discipline(request, tools)  # S204: 纪律随终态声明集
 
 
+def _ns_drain_interjects(request):
+    """S399：非流式轮边界 drain——入队插话追加进 request.messages
+    （下一次 LLM 请求前无条件注入，无论前次推理以什么结尾）。
+    非流式无 SSE，ack 帧丢弃，只取追加副作用；entry 缺失时
+    drain_inject 天然返回 []。_current_stream_entry 持有带
+    _interjections 的 entry（stream_relay:54）。"""
+    from py import interject as _ij_ns
+    _ij_ns.drain_inject({"_entry": _current_stream_entry.get()}, request)
+
+
 async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, settings: dict,fastapi_base_url,enable_thinking,enable_deep_research,enable_web_search):
     # (global decl cleared: migrated to py/app_state.py)
     
@@ -981,6 +991,7 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                 abort = await _ns_tool_round(request, reasoner_messages, settings, user_prompt, response, spiral=_ns_spiral, bloop=_ns_bloop)
                 if abort:
                     break
+            _ns_drain_interjects(request)  # S399: 轮边界无条件 drain（下一次 LLM 请求前注入）
             # S352（对齐 opencode 逐请求 compaction）：轮内边界过完整管线（L1→L2 同水位；非流式无事件下发，messages 就地压缩）
             await _run_context_pipeline(request, settings, client, model, extra_params, reasoner_client, tools, boundary=True, round_state=_ns_ctx)
             if _ns_length_guard(response, request, _ns_ctx):  # S354: 连续两次 length→收尾终止

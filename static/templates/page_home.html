@@ -722,7 +722,7 @@
                     <!-- S188: 插话待发区（排队/挂起/停止残留统一处置） -->
                     <div v-if="interjectQueue.length" style="display:flex;gap:8px;align-items:center;padding:4px 12px 0;font-size:12px;opacity:.9">
                       <span>💬 {{ t('interjectQueued') }} ×{{ interjectQueue.length }}</span>
-                      <button type="button" class="sp-btn ghost" @click="_flushInterjectsSoon()">{{ t('interjectSendNow') }}</button>
+                      <button type="button" class="sp-btn ghost" @click="_sendNowInterjects()">{{ t('interjectSendNow') }}</button>
                       <button type="button" class="sp-btn ghost" @click="interjectQueue = []">{{ t('interjectClear') }}</button>
                     </div>
 
