@@ -273,6 +273,13 @@ async def _complete_web_search_setup(request, settings, user_prompt, tools, enab
             elif settings['webSearch']['crawler'] == 'mdnew':
                 tools.append(markdown_new_tool)
 
+            # S398：日记 webSearch 动作（enable_web_search）时 browser_lookup 恒可声明——
+            # 与 engine 配置解耦（engine 非 browser 时声明缺失是拒绝的根因）。
+            # 追加后由主函数的单点绑定纳入执行边界（可见性=可用性同源）。
+            if enable_web_search and not any(
+                t.get("function", {}).get("name") == "browser_lookup" for t in tools):
+                tools.append(browser_search_tool)
+
 
 async def _complete_reasoner_prep(request, reasoner_client, settings, chat_vendor, reasoner_vendor, images, tools, extra, reasoner_extra, open_tag, close_tag, enable_deep_research, enable_thinking, DRS_STAGE, user_prompt):
     """First reasoner pass: build reasoner_messages, fetch reasoning, prepend."""
@@ -710,6 +717,17 @@ def _ns_behavior_sanitize(response_dict):
     return response_dict
 
 
+def _ns_bind_final(request, tools):
+    """S398：单点绑定+纪律注入——以终态 tools 为唯一事实源。
+
+    可见性（声明）与可用性（绑定）同源：web 搜索工具在
+    _complete_web_search_setup 中追加后才绑定，过期快照问题
+    不复发。纪律注入也随终态声明集（能看到 browser_lookup 时
+    browse 纪律才有意义）。"""
+    _tool_allowlist.bind_from_tools(tools)
+    _srv()._inject_tool_discipline(request, tools)  # S204: 纪律随终态声明集
+
+
 async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, settings: dict,fastapi_base_url,enable_thinking,enable_deep_research,enable_web_search):
     # (global decl cleared: migrated to py/app_state.py)
     
@@ -790,7 +808,10 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
     open_tag = "<think>"
     close_tag = "</think>"
     tools = _stream_filter_tools(request, await build_llm_tools(request, settings, _srv()._assemble_toolkit()))  # S345: ns 路径补 enable_tools 过滤（日记 enable_tools=[] 曾在此失守→全量泄漏被夺舍）
-    _tool_allowlist.bind_from_tools(tools); _srv()._inject_tool_discipline(request, tools)  # S204: 纪律随有效声明集（stream/ns 两处）（S345: 终态声明=执行边界绑定）
+    # S398：绑定/纪律注入统一到 _complete_web_search_setup 之后（877 行）——
+    # 早期绑定是快照，setup 追加的 web 搜索工具声明不在其中（
+    # browser_lookup 拒绝根因）。可见性（声明）与可用性（绑定）同源于
+    # 终态 tools 列表，不再解耦；此处先不绑定，见 setup 之后单点绑定。
     extra = {}
     reasoner_extra = {}
     # S160 L0a：本地推理引擎软压制（eosGuard.enabled 且 base_url 为回环时生效）
@@ -875,6 +896,7 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
             except Exception as e:
                 logging.getLogger("app").warning(f"Dify error: {e}")
         await _complete_web_search_setup(request, settings, user_prompt, tools, enable_web_search)
+        _ns_bind_final(request, tools)  # S398: 单点绑定+纪律注入（终态声明唯一事实源）
         if kb_list:
             tools.append(kb_tool)
         if settings['tools']['deepsearch']['enabled'] or enable_deep_research: 

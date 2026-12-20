@@ -1294,6 +1294,14 @@ async def _stream_web_search_pre(request, settings, user_prompt, tools, enable_w
             elif settings['webSearch']['crawler'] == 'mdnew':
                 tools.append(markdown_new_tool)
 
+            # S398：日记 webSearch 动作（enable_web_search）时 browser_lookup 恒可声明——
+            # 与 engine 配置解耦（engine 非 browser 时声明缺失是拒绝的根因，
+            # 流式 18:05 成功靠 engine=browser 恰好追加）。追加后由 stream_response
+            # 的单点绑定纳入执行边界（可见性=可用性同源）。
+            if enable_web_search and not any(
+                t.get("function", {}).get("name") == "browser_lookup" for t in tools):
+                tools.append(browser_search_tool)
+
 
 def _stream_filter_tools(request, tools):
     """enable/disable whitelist-blacklist filter + subagent safety policy.

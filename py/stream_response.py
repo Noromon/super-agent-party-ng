@@ -114,6 +114,10 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             kb_list = []
         async for _c in _stream_web_search_pre(request, settings, user_prompt, tools, enable_web_search):
             yield _c
+        # S398：防御性重绑——web 搜索预处理已向 tools 追加声明（日记 webSearch
+        # 动作时恒追加 browser_lookup），以预处理后终态为执行边界；下方 135 行
+        # 的过滤后绑定仍是最终权威（cowork/子智能体重置后以过滤后集合为准）。
+        _tool_allowlist.bind_from_tools(tools)
         if kb_list:
             tools.append(kb_tool)
 

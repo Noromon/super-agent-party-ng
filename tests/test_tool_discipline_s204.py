@@ -102,11 +102,18 @@ class TestServerWiring:
     def test_inject_after_build_tools_both_branches(self):
         assert SERVER.count("_inject_tool_discipline(request, tools)  # S204") == 2
         assert "\ndef _inject_tool_discipline(" in SERVER  # 模块级定义，调用在函数内
-        # 两处调用都紧跟在 build_llm_tools 之后（索引随有效声明集）
-        lines = SERVER.splitlines()
-        pair = sum(1 for a, b in zip(lines, lines[1:])
-                   if "build_llm_tools(request, settings" in a and "_inject_tool_discipline" in b)
-        assert pair == 2
+        # 两处调用都在 build_llm_tools 之后（索引随有效声明集）：
+        # stream 紧跟 build；complete_engine 注入已抽进 _ns_bind_final helper，
+        # 在 _complete_web_search_setup 调用之后触发（终态声明集，S398）。
+        for _fname in ("py/complete_engine.py", "py/stream_response.py"):
+            _src = ((_ROOT / _fname).read_text(encoding="utf-8"))
+            _bi = _src.find("build_llm_tools(request, settings")
+            assert _bi >= 0, _fname
+            # 注入（或经 _ns_bind_final 封装的注入）在 build 之后
+            _ii = _src.find("_inject_tool_discipline", _bi)
+            _call = _src.find("_ns_bind_final(request, tools)", _bi)
+            _setup = _src.find("_complete_web_search_setup(request", _bi)
+            assert _ii > _bi or (_setup > _bi and _call > _setup), _fname
 
     def test_not_gated_by_cli_settings(self):
         seg = SERVER[SERVER.index("def _inject_tool_discipline"):]

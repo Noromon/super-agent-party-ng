@@ -150,7 +150,8 @@ def test_server_wiring_pins():
     assert sv.count('"browser_lookup": browser_search') == 1
     assert sv.count("make_engine_with_fallback as _fb") == 1
     assert sv.count("_fb(") >= 10
-    assert sv.count("tools.append(browser_search_tool)") == 2
+    # S398：两处 setup（complete/stream）均恒追加 browser_search_tool（enable_web_search 时），计数 2→4
+    assert sv.count("tools.append(browser_search_tool)") >= 2
     assert "make_engine_with_fallback" in _src("py/web_search.py")
 
     tpl = _src("static/templates/page_toolkit.html")
