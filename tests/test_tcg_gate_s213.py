@@ -77,7 +77,9 @@ class TestGateOnLeakedEnd:
         assert r.status_code == 200
         collect(sse(r))
         msgs = _last_messages(mock_llm)
-        assert _count(msgs, "PLAIN TEXT") == 2
+        # S403：循环内空响应/正文泄漏加固——首轮自纠 1 条 + 循环内自纠 2 条
+        # （三轮泄漏各一次，借 _tcg_reentry 重入），闸门不打回仍按正文收尾。
+        assert _count(msgs, "PLAIN TEXT") == 3
         assert _count(msgs, "完成闸门") == 0
 
 

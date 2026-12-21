@@ -52,6 +52,6 @@ class TestWiringPins:
                 assert "'%s'" % k in s, (loc, k)
 
     def test_ratchet_headroom(self):
-        for rel, budget in (("py/stream_engine.py", 1799), ("py/complete_engine.py", 1040)):  # S390: 桌面截图入注入管道 +2 随 m3；S398: 单点绑定 helper + web 搜索恒追加（1010→1030）；S399: 非流式 drain helper（1030→1040）
+        for rel, budget in (("py/stream_engine.py", 1799), ("py/complete_engine.py", 1070)):  # S390: 桌面截图入注入管道 +2 随 m3；S398: 单点绑定 helper + web 搜索恒追加（1010→1030）；S399: 非流式 drain helper（1030→1040）；S403: 循环内空响应/泄漏加固 helper（1040→1070）
             actual = len((_ROOT / rel).read_text(encoding="utf-8-sig").splitlines())
             assert actual <= budget, (rel, actual, budget)

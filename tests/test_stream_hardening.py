@@ -51,7 +51,7 @@ def test_b1_delta_and_message_guards():
        + _read("py/complete_engine.py"))  # S302a/S304：两处=engine/prep 侧+装配侧，合并守恒
     assert src.count("if choice.delta is None") == 2       # 两处流式
     assert "if response.choices[0].message and response.choices[0].message.tool_calls" in src
-    assert "while response.choices[0].message and (response.choices[0].message.tool_calls or search_not_done):" in src
+    assert "while response.choices[0].message and (response.choices[0].message.tool_calls or search_not_done or _ns_reentry):" in src  # S403：循环条件并入 _ns_reentry（循环内空响应/泄漏重入通道）
     assert "if choice.delta.tool_calls:" in src            # 守卫后的原逻辑仍在
 
 

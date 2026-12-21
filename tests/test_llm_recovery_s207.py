@@ -213,7 +213,8 @@ class TestWiring:
     def test_all_creates_wrapped_or_looped(self):
         # 31 处 create：28 机械 acreate + 主链 2 手写重试环 + fast 手写 acreate
         # （S299：视觉域 5 处 acreate 随迁 py/vision_tools.py，计数并入）
-        assert SERVER.count("acreate(") + _VT.count("acreate(") + _GM.count("acreate(") >= 28
+        # S403：complete_engine 两处 acreate 合并为一处（_ns_kw 拼装），计数 28→27
+        assert SERVER.count("acreate(") + _VT.count("acreate(") + _GM.count("acreate(") >= 27
         assert SERVER.count("_lr_attempt") >= 8  # 两个手写环
         plain = [ln for ln in (SERVER + _VT + _GM).splitlines()
                  if "await " in ln and "chat.completions.create(" in ln

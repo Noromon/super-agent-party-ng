@@ -38,7 +38,7 @@ from py.stream_prep import (_bound_tool_output, _cm_context_enabled,
                             _run_context_pipeline, _stream_filter_tools, length_note, length_streak_guard,
                             append_resume_nudge, ensure_thinking_fields,
                             get_drs_stage, get_drs_stage_system_message,
-                            get_role, parse_tool_arguments,
+                            get_role, parse_tool_arguments, RESUME_NUDGE_TEXT,
                             truncate_tool_result)
 from py.stream_relay import _current_stream_entry
 from py.stream_gen_helpers import apply_role_sampling, apply_sampling_params, toolcall_log_preview
@@ -738,6 +738,34 @@ def _ns_drain_interjects(request):
     _ij_ns.drain_inject({"_entry": _current_stream_entry.get()}, request)
 
 
+def _ns_empty_or_leak_reentry(request, tools, response):
+    """S403：循环内空响应/正文泄漏加固——模型回空（无正文、无工具调用）
+    或把畸形工具调用泄露进正文时不收尾，注入注记后重入（复用
+    detect_leaked_calls/build_correction_message 自纠注记与
+    append_resume_nudge 既有注记，不新写续跑判定）。返回是否重入。"""
+    _ns_msg = response.choices[0].message if response and response.choices else None
+    if not _ns_msg or _ns_msg.tool_calls:
+        return False
+    _ns_content = _ns_msg.content or ""
+    if _ns_content:
+        from py.tool_call_guard import (build_correction_message,
+                                        declared_tool_names, detect_leaked_calls)
+        _fl, _fd = detect_leaked_calls(_ns_content), declared_tool_names(tools)
+        if _fl and _fd:
+            request.messages.append({"role": "user",
+                                     "content": build_correction_message(_fl, _fd),
+                                     "name": "system_note"})
+            return True
+        return False
+    _tail = request.messages[-1] if request.messages else None
+    if isinstance(_tail, dict) and _tail.get("role") == "tool":
+        append_resume_nudge(request.messages)
+    else:
+        request.messages.append({"role": "user", "content": RESUME_NUDGE_TEXT,
+                                 "name": "system_note"})
+    return True
+
+
 async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, settings: dict,fastapi_base_url,enable_thinking,enable_deep_research,enable_web_search):
     # (global decl cleared: migrated to py/app_state.py)
     
@@ -971,8 +999,10 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
         reasoner_messages = copy.deepcopy(request.messages)
         _ns_loop_count = 0
         ns_force_no_tools = False
-        _ns_spiral = SpiralWatch(); _ns_bloop = BrowserLoopWatch()  # S296 绕圈熔断 / S319 DOM 循环探测（任务态，与流式 _st 对位；单行并置守 _generate_complete_impl 行量红线）
-        while response.choices[0].message and (response.choices[0].message.tool_calls or search_not_done):  # B1: None 守卫
+        _ns_reentry = False  # S403：循环内空响应/正文泄漏重入（复用 _tcg_reentry 同款通道）
+        _ns_spiral = SpiralWatch(); _ns_bloop = BrowserLoopWatch()  # S296 绕圈熔断 / S319 DOM 循环探测（任务态，与流式 _st 对位；单行并置守 _generate_com
+        while response.choices[0].message and (response.choices[0].message.tool_calls or search_not_done or _ns_reentry):  # B1: None 守卫
+            _ns_reentry = False
             _ns_loop_count += 1
             _ns_max_iterations = _tool_cap.effective_limit_for(request)  # S233 动态上限+S345 自主轮独立上限（破限免疫）
             # T-8: 取消围栏——后续 LLM 轮次前检查（cancel 端点可停不可停工具链的漏洞封堵）
@@ -1004,25 +1034,21 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
             images = await _maybe_inject_browser_vision(request, settings, images, fastapi_base_url)  # S228：浏览器截图直注主模型
             msg = await images_add_in_messages(request.messages, images,settings)
             apply_sampling_params(extra, request, _eff_main, extra_params)  # S364：六参数集中装配
-            if tools and not ns_force_no_tools:
-                response = await acreate(
-                    lambda: client.chat.completions.create(
+            _ns_kw = {"tools": tools} if (tools and not ns_force_no_tools) else {}
+            response = await acreate(
+                lambda: client.chat.completions.create(
                     model=model,
                     messages=msg,  # 添加图片信息到消息
-                        tools=tools,
                     stream=False,
-                    extra_body = extra_params, # 其他参数
+                    extra_body=extra_params, # 其他参数
+                    **_ns_kw,
                     **extra
                 ), attempts=llm_retry_cfg(settings)[0], base_delay=llm_retry_cfg(settings)[1], label="s207-_generate_complete_impl")
-            else:
-                response = await acreate(
-                    lambda: client.chat.completions.create(
-                    model=model,
-                    messages=msg,  # 添加图片信息到消息
-                        stream=False,
-                    extra_body = extra_params, # 其他参数
-                    **extra
-                ), attempts=llm_retry_cfg(settings)[0], base_delay=llm_retry_cfg(settings)[1], label="s207-_generate_complete_impl")
+            # S403：循环内空响应/正文泄漏加固——模型回空（无正文、无工具调用）
+            # 或把畸形工具调用泄露进正文时不收尾，借 _ns_reentry 既有重入通道
+            # 再跑一轮（复用 _ns_empty_or_leak_reentry 既有注记，不新写判定）。
+            if _ns_empty_or_leak_reentry(request, tools, response):
+                _ns_reentry = True
             if response.choices[0].message and response.choices[0].message.tool_calls:  # B1: 再生成后 message 可能为 None
                 pass
             elif settings['tools']['deepsearch']['enabled'] or enable_deep_research: 

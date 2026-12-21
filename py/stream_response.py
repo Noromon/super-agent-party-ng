@@ -50,7 +50,7 @@ from py.stream_prep import (_run_context_pipeline, length_note,
                              _stream_desktop_capture, _stream_filter_tools,
                              _stream_first_round_leak_note, _stream_kb_before,
                              _stream_reasoner_prep, _stream_web_search_pre,
-                             append_resume_nudge, get_drs_stage)
+                             append_resume_nudge, get_drs_stage, RESUME_NUDGE_TEXT)
 from py.stream_relay import (_current_stream_entry, _st_cancelled,
                              _stream_consumer_generator, _stream_producer_wrapper,
                              note_stream_usage)
@@ -302,6 +302,26 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
             in_reasoning = _st["in_reasoning"]
             content_buffer = _st["content_buffer"]
             reasoning_buffer = _st["reasoning_buffer"]
+            # S403：循环内空响应/正文泄漏加固——模型回空（无正文、无工具调用）
+            # 或把畸形工具调用泄露进正文时不收尾，借 _tcg_reentry 既有重入
+            # 通道再跑一轮（复用首轮泄漏注记与 append_resume_nudge 既有注记，
+            # 不新写续跑判定）。泄漏走 _stream_first_round_leak_note 自纠；
+            # 空响应走 append_resume_nudge 并入尾部 tool 结果（S307 口径），
+            # 尾部非 tool 结果（空 assistant 消息）时退回 system_note 追加。
+            if not tool_calls and not _st_cancelled(_st):
+                if full_content:
+                    _leak_not = _stream_first_round_leak_note(_st, request, tools, full_content)
+                    if _leak_not:
+                        yield _leak_not
+                        _tcg_reentry = True
+                else:
+                    _tail = request.messages[-1] if request.messages else None
+                    if isinstance(_tail, dict) and _tail.get("role") == "tool":
+                        append_resume_nudge(request.messages)
+                    else:
+                        request.messages.append({"role": "user", "content": RESUME_NUDGE_TEXT,
+                                                 "name": "system_note"})
+                    _tcg_reentry = True
             _lg = length_streak_guard(_st, _st.pop("_round_fr", ""))  # S354: 连续两次 length→收尾
             length_note(request, _lg)
             if _lg == "break":

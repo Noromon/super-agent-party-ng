@@ -111,10 +111,10 @@ FILE_LINE_BUDGETS = {
     "py/stream_engine.py": 1799,   # S390: 桌面截图入注入管道（1797→1799）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1570,  # S385: 召回剥噪+移尾（1554→1557）；S398: _stream_web_search_pre 恒追加 browser_lookup（1557→1570）
-    "py/complete_engine.py": 1040,  # S398: 单点绑定 helper + web 搜索恒追加 browser_lookup（1010→1030）；S399: 非流式 drain helper（1030→1040）
+    "py/complete_engine.py": 1070,  # S398: 单点绑定 helper + web 搜索恒追加 browser_lookup（1010→1030）；S399: 非流式 drain helper（1030→1040）；S403: 循环内空响应/泄漏加固 helper（1040→1070）
     "py/prompt_builders.py": 1124,  # S393: S319 规矩加⑤抽象优先限定（1122→1124）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
-    "py/stream_response.py": 620,  # S383: +inflight 无痕豁免条件 1 行（610→611）；S398: web 搜索预处理后防御性重绑（611→620）
+    "py/stream_response.py": 645,  # S383: +inflight 无痕豁免条件 1 行（610→611）；S398: web 搜索预处理后防御性重绑（611→620）；S403: 循环内空响应/正文泄漏加固（620→645）
     "py/vision_tools.py": 609,  # S392: 二手上限单键装配 +8（601→609）
     # S330：one-shot grant 规则 C3 +6
     "py/tool_hooks.py": 800,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权；S393: +治理闸 _s393_approval 双路径接线（650→681）；S394b: +动态工具/party 审批 _s394_approval+SUB_AGENT_CTX（681→765）；S395: +默认送审兜底接线+precheck 补 plan 硬拦同闸（765→790）；S396: +dyn 工具 grant 感知+default_gate 传参（790→800）
