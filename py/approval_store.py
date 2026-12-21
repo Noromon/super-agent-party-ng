@@ -238,6 +238,21 @@ async def _fire(record, decision, note, result_text):
                        "status": "resolved"})
     except Exception:
         pass
+    # S402：批复闭环——先弹流队列再取挂起区，按到达先后并入快照
+    # （流队列=审批前写的话先到；_HELD=审批时写的话后到）。流队列只在
+    # 循环边界 drain，审批未决时循环挂起、drain 不跑——_fire 是审批
+    # 闭环的唯一释放口，流队列在此一并弹出并入快照（弹空防
+    # schedule_im_refire 重复补发；entry 缺失时不动，_HELD 照常释放）。
+    try:
+        from py.stream_relay import _active_streams
+        _entry = _active_streams.get(record.get("stream_id") or "")
+        _queue = (_entry or {}).get("_interjections") or []
+        if _queue and isinstance(record.get("messages"), list):
+            for _qi in _queue:
+                record["messages"].append({"role": "user", "content": _qi})
+            _entry["_interjections"] = []
+    except Exception:
+        pass
     # S188：批复闭环——释放该会话挂起的插话消息，并入快照随重放续跑（不丢消息）
     try:
         from py import interject
