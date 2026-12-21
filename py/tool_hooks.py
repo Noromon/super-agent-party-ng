@@ -696,6 +696,41 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
     # S345：执行层白名单硬校验——声明侧过滤可被路径遗漏（日记夺舍事故），
     # 本轮可见工具表外的调用一律不执行，拒绝文本回注模型。未绑定=不约束。
     from py import tool_allowlist
+    # S404：可见性=可达性统一——以 agent 本轮之可见（绑定声明集）为调用
+    # 操作唯一可达之判定：可达者必在工具列表中可见，可见者必由可达性
+    # 筛出。未绑定（None）也拒绝——等效"根本没有这个工具"，即使模型虚空
+    # 捏造碰撞攻击给它碰上了也直接以非法工具调用拒绝（不查 cap-grant）。
+    # 扩展工具（ext/MCP）用告知信息拒绝：先查扩展注册表是否含该工具
+    # （页面没开就没注册→教它自救：开页面/force=true），再查 MCP 客户端。
+    _decl = tool_allowlist.current()
+    if _decl is None or (tool_name not in _decl
+                         and tool_allowlist._normalized(tool_name) not in _decl):
+        logging.getLogger("app").warning(
+            "[Allowlist] 声明集外工具调用: %s", str(tool_name)[:64])
+        _deny = (f"非法工具调用：'{str(tool_name)[:64]}' 不在本次对话的工具声明中"
+                 "（声明侧隐藏=根本没有这个工具）。请勿重试该工具，仅用文本回复完成任务。")
+        # S376：扩展工具形态指路——模型调了未注册的 ext 工具，教它自救
+        try:
+            from py.agent_ext_tools import scan_extensions
+            for _e in scan_extensions():
+                if str(tool_name).startswith(_e["id"] + "_"):
+                    _deny += ("（扩展工具未注册？页面没开就没注册——试 "
+                              "start_extension_node_tool_local；改过代码加 force=true）")
+                    break
+        except Exception:
+            pass
+        try:
+            from py import app_state as _ast404
+            _mcp_names = set()
+            for _mc in (_ast404.mcp_client_list or {}).values():
+                if hasattr(_mc, '_conn') and _mc._conn:
+                    _mcp_names |= set(_mc._conn.tools or {})
+            if tool_name in _mcp_names:
+                _deny += ("（MCP 客户端已注册该工具但不在声明集——本轮声明未含它，"
+                          "先用文本说明再等用户把工具加进本轮声明）")
+        except Exception:
+            pass
+        return _deny
     if not tool_allowlist.is_allowed(tool_name):
         logging.getLogger("app").warning(
             "[Allowlist] 拒绝表外工具调用: %s", str(tool_name)[:64])

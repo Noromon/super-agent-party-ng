@@ -675,7 +675,11 @@ async def _complete_finalize(request, settings, response, m0, memoryId, cur_memo
 
         def _mem_job():
             metadata = {
-                "timetamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                # S404：datetime 是模块导入（complete_engine:16），datetime.now()
+                # 必抛 AttributeError 导致 _m0_job.add 永不执行（mem0-add-complete
+                # 每次静默失败实证）。改 datetime.datetime.now()；键名 timetamp
+                # 不动（memory_store 注明历史拼写前端契约，保持原样）。
+                "timetamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
             _m0_job.add(_job_msgs, user_id=_mid, metadata=metadata, infer=infer)
             logging.getLogger("app").info("知识库更新完成")

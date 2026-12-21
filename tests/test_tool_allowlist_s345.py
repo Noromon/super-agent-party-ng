@@ -61,7 +61,10 @@ def test_dispatch_rejects_out_of_table():
         out = asyncio.run(dispatch_tool("shell", {"command": "dir"}, {}))
     finally:
         tool_allowlist.bind_from_tools(None)
-    assert isinstance(out, str) and "Tool Not Enabled" in out and "shell" in out
+    # S404：声明集判定（可见性=可达性统一）先于 is_allowed——表外调用直接
+    # 以"非法工具调用"拒绝（不论 cap-grant 是否放行），旧 DENY_TEXT 文案
+    # 随声明集判定一并退役。
+    assert isinstance(out, str) and "非法工具调用" in out and "shell" in out
 
 
 # ---------------- 接线：绑定调用必须存在于两条引擎路径 ----------------

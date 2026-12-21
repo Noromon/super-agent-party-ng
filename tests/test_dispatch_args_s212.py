@@ -70,11 +70,17 @@ def probe_hook(monkeypatch):
     from py import gov_gates as _gg
     monkeypatch.setattr(_gg, "DEFAULT_REVIEW_EXEMPT",
                         _gg.DEFAULT_REVIEW_EXEMPT | {"s212_probe_tool"})
+    # S404：声明集判定先于钩子执行——把假工具绑进声明集（未绑定也拒），
+    # 否则声明集判定先行返回"非法工具调用"（可见性=可达性统一）。
+    from py import tool_allowlist
+    tool_allowlist.bind_from_tools([{"function": {"name": "s212_probe_tool"}},
+                                    {"function": {"name": "s212_boom"}}])
     rec = _RecLogger()
     # S301：dispatch 已迁 py/tool_hooks.py，logger 消费面=该模块全局（消费面诚实，同 S299 先例）
     import py.tool_hooks as _th
     monkeypatch.setattr(_th, "logger", rec)
-    return rec, calls
+    yield rec, calls
+    tool_allowlist.bind_from_tools(None)  # teardown：复位绑定（None=未绑定）
 
 
 class TestDispatchArgSelfHeal:
@@ -117,7 +123,14 @@ class TestDispatchArgSelfHeal:
         monkeypatch.setattr(_gg, "DEFAULT_REVIEW_EXEMPT",
                             _gg.DEFAULT_REVIEW_EXEMPT | {"s212_boom"})
         monkeypatch.setattr(server, "logger", _RecLogger())
-        out = asyncio.run(server.dispatch_tool("s212_boom", {"path": "x"}, _MIN_SETTINGS))
+        # S404：声明集判定先于钩子执行——未绑定/未命中直接"非法工具调用"，
+        # 本钉验证钩子本身抛错时的错误文案不变（须先把工具绑进声明集）。
+        from py import tool_allowlist
+        tool_allowlist.bind_from_tools([{"function": {"name": "s212_boom"}}])
+        try:
+            out = asyncio.run(server.dispatch_tool("s212_boom", {"path": "x"}, _MIN_SETTINGS))
+        finally:
+            tool_allowlist.bind_from_tools(None)
         assert out.startswith("Error calling tool s212_boom: boom")
 
 

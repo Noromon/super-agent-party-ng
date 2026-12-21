@@ -24,15 +24,21 @@ class TestUnknownToolC19:
                 visible.append(str(tc.get("content", "")))
         joined = "".join(visible)
         # S345：声明集绑定后幻觉变体先被执行层白名单拒绝（未执行、可见帧语义
-        # 不变）；未绑定路径仍走 Unknown Tool 兜底——两者都算拦截成功
-        assert "[Unknown Tool]" in joined or "[Tool Not Enabled]" in joined, \
+        # 不变）；未绑定路径仍走 Unknown Tool 兜底——两者都算拦截成功。
+        # S404：可见性=可达性统一——声明集外（含未绑定）直接以"非法工具调用"
+        # 拒绝（扩展工具告知信息），不再走旧 DENY_TEXT 文案。
+        assert "[Unknown Tool]" in joined or "[Tool Not Enabled]" in joined \
+            or "非法工具调用" in joined, \
             "unknown tool must produce visible tool_result frame, got: " + joined[:200]
 
         hist = mock_llm.history
         last_msgs = hist[-1]["messages"]
         tool_rows = [m for m in last_msgs if m.get("role") == "tool"]
+        # S404：声明集判定统一——声明集外（含未绑定）直接以"非法工具调用"
+        # 拒绝，链尾 tool 行含该显式错误（旧 DENY_TEXT 文案退役）。
         assert tool_rows and ("[Unknown Tool]" in str(tool_rows[-1].get("content", ""))
-                              or "[Tool Not Enabled]" in str(tool_rows[-1].get("content", ""))), \
+                              or "[Tool Not Enabled]" in str(tool_rows[-1].get("content", ""))
+                              or "非法工具调用" in str(tool_rows[-1].get("content", ""))), \
             "chain fed to next LLM round must contain the explicit error"
 
     def test_none_result_still_visible_via_frame(self, sap, mock_llm):
@@ -52,7 +58,10 @@ class TestUnknownToolC19:
             tc = delta.get("tool_content") or {}
             if tc.get("type") == "tool_result":
                 texts.append(str(tc.get("content", "")))
-        assert any("[Unknown Tool]" in t or "[Tool Not Enabled]" in t for t in texts)
+        # S404：声明集判定统一——声明集外（含未绑定）直接以"非法工具调用"
+        # 拒绝（扩展工具告知信息），不再走旧 DENY_TEXT 文案。
+        assert any("[Unknown Tool]" in t or "[Tool Not Enabled]" in t
+                   or "非法工具调用" in t for t in texts)
         assert not any("tool_calls" in (f.get("choices") or [{}])[0].get("delta", {})
                        and isinstance((f.get("choices") or [{}])[0]["delta"]["tool_calls"], str)
                        for f in frames if f.get("choices")), \
