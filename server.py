@@ -902,6 +902,25 @@ async def external_api_cors(request: Request, call_next):
         return response
     return await call_next(request)
 
+def _matches_api_route(request) -> bool:
+    """S422a：请求是否命中任一 APIRoute（非 StaticFiles/Mount 静态挂载）。
+    用于收口 is_exempt 的“末段点号=静态扩展名”豁免：命中 API 路由时禁止靠
+    点号免鉴权（强制既有“动态 API 末段禁含点”约定），堵住
+    DELETE /delete_audio/<x>.mp3 等带白名单扩展名的状态变更端点零鉴权。
+    仅扫描非 Mount 路由（静态挂载、/mcp 子应用跳过，交由各自前缀语义处理）；
+    且仅在确将因白名单扩展名豁免时才被调用（auth_guard 传 lambda 惰性触发），
+    普通无点请求零额外开销。"""
+    from starlette.routing import Mount, Match
+    scope = request.scope
+    for r in app.routes:
+        if isinstance(r, Mount):
+            continue
+        match, _ = r.matches(scope)
+        if match is Match.FULL:
+            return True
+    return False
+
+
 @app.middleware("http")
 async def auth_guard(request: Request, call_next):
     # M2: loopback session-token kernel (X-1/X-2/X-10)
@@ -909,7 +928,8 @@ async def auth_guard(request: Request, call_next):
     # external_api_cors 短接响应；真正的方法请求仍走 token 校验。
     if request.method == "OPTIONS" and request.url.path.startswith(_EXTERNAL_PREFIXES):
         return await call_next(request)
-    if not sap_auth.is_exempt(request.url.path):
+    if not sap_auth.is_exempt(request.url.path,
+                              static_ext_allowed=lambda: not _matches_api_route(request)):
         if not sap_auth.host_ok(request):
             return JSONResponse(status_code=403,
                                 content={"error": {"message": "forbidden host"}})

@@ -152,12 +152,18 @@ _STATIC_EXTS = frozenset({
 })
 
 
-def is_exempt(path: str) -> bool:
+def is_exempt(path: str, static_ext_allowed=True) -> bool:
     if DISABLED:
         return True
     # 静态资源（StaticFiles 挂载面）按“最后一段=白名单扩展名”豁免。
     # 约定：动态 API 路由的最后一段禁止含点号；/ext 与 /api 子树内的
     # node 代理（.../node/...）虽带扩展名也必须走鉴权，单独排除。
+    # S422a：该约定此前只是注释、无强制——DELETE /delete_audio/<x>.mp3 这类
+    # 末段带白名单扩展名的状态变更 API 路由曾因此零鉴权（可任意删文件）。
+    # static_ext_allowed 现由调用方（auth_guard 路由感知）在“本次请求命中
+    # API 路由”时置 False/返回 False：命中 API 路由即禁止靠点号豁免，
+    # 落到下方前缀逻辑（这些 API 路径不在豁免前缀内 → 强制鉴权）。
+    # 默认 True 保持纯路径单测与静态挂载面口径不变。
     if path == "/":
         return True
     if path.startswith("/ext/") and "/node/" in path:
@@ -167,7 +173,11 @@ def is_exempt(path: str) -> bool:
     last = path.rsplit("/", 1)[-1]
     if "." in last:
         import posixpath
-        return posixpath.splitext(last)[1].lower() in _STATIC_EXTS
+        if posixpath.splitext(last)[1].lower() in _STATIC_EXTS:
+            allowed = static_ext_allowed() if callable(static_ext_allowed) else static_ext_allowed
+            if allowed:
+                return True
+            # 带白名单扩展名但命中 API 路由：不豁免，落前缀逻辑（强制鉴权）。
     for p in EXEMPT_PREFIXES:
         if path == p or path.startswith(p + "/"):
             if p in _TOKENFREE_PREFIXES and not EXTERNAL_TOKEN_FREE:

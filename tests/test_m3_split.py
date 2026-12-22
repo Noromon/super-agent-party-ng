@@ -106,7 +106,7 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3216,  # S394c: remove_kb path_under 围栏（3206→3209）；S419c: env-info 执行具名按权限模式门控（local+ds，+7）
+        "server.py": 3236,  # S394c: remove_kb path_under 围栏（3206→3209）；S419c: env-info 执行具名按权限模式门控（local+ds，+7）；S422a: auth_guard 路由感知收口点号豁免 +_matches_api_route（3216→3236）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1803,   # S390: 桌面截图入注入管道（1797→1799）；S419b: 图像魔数注记按声明集门控 CDP 具名（1799→1803）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
