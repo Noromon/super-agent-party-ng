@@ -102,8 +102,11 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
                 or tool_name == "webview_cookie"):
             _page396 = ""
             try:
-                from py.cdp_tool import s393_last_page_url
-                _page396 = s393_last_page_url()
+                # S422c：host grant 按活动标签实时 URL 登记，与送审 gate 同口径
+                # （否则「JS 跳私网后批准」会把授权登记到陈旧公网 host=下次仍送审）。
+                from py.cdp_tool import s393_live_page_url, s393_last_page_url
+                _live396 = await s393_live_page_url(tool_params or {})
+                _page396 = _live396 if _live396 is not None else s393_last_page_url()
             except Exception:
                 _page396 = ""
             _host396 = _gg396.browser_target_host(tool_name, tool_params or {}, _page396)

@@ -480,9 +480,10 @@ def _sensitive_approval(tool_name, tool_params, settings):
 
     return None
 
-def _s393_approval(tool_name, tool_params, settings):
+def _s393_approval(tool_name, tool_params, settings, page_url=None):
     """S393 治理闸统一实现（precheck 与 dispatch 两条路径共用；纯读零副作用）。
-    命中返回审批哨兵；未命中/异常 None=放行。yolo 同族豁免=语义对齐规则 A。"""
+    命中返回审批哨兵；未命中/异常 None=放行。yolo 同族豁免=语义对齐规则 A。
+    page_url(S422c)：调用方(异步)解析的活动标签实时 URL；None=回落陈旧跟踪值。"""
     try:
         from py import gov_gates
         if gov_gates.mode_bypasses(settings):
@@ -496,11 +497,14 @@ def _s393_approval(tool_name, tool_params, settings):
         except Exception:
             pass
         if _need_page:
-            try:
-                from py.cdp_tool import s393_last_page_url
-                _page = s393_last_page_url()
-            except Exception:
-                _page = ""
+            if page_url is not None:
+                _page = page_url  # S422c：实时活动标签 URL（堵 JS 跳转后陈旧公网值）
+            else:
+                try:
+                    from py.cdp_tool import s393_last_page_url
+                    _page = s393_last_page_url()
+                except Exception:
+                    _page = ""
         _reason = gov_gates.s393_gate(tool_name, tool_params, settings, _page)
         if not _reason:
             # S395(R1)：内置注册表内、无任何权限族归属的名字 → 默认送审
@@ -632,17 +636,18 @@ def _external_channel_approval(tool_name, tool_params, settings):
         return None
 
 
-def authorize(tool_name, tool_params, settings):
+def authorize(tool_name, tool_params, settings, page_url=None):
     """S414：统一授权闸入口 = 单一授权路径（dispatch 与 precheck 共用）。
     依次过 plan 硬拦 / S393 治理 / S394 动态+party / S412 外部通道 / 敏感工具，
     命中即返第一个非 None 的审批哨兵，全过返 None。顺序与原 _dispatch_tool_impl 及
     _approval_precheck 内联五闸逐字一致（行为不变）。
     路径门（path_scope）因 dispatch 需注入 grants、precheck 只读不注入，语义分叉，
-    故留两调用方各自处理，不入本函数（它非「名字级审批」而是「路径目标门 + 授权注入」）。"""
+    故留两调用方各自处理，不入本函数（它非「名字级审批」而是「路径目标门 + 授权注入」）。
+    page_url(S422c)：透传给 _s393_approval 作活动标签实时 origin 判定。"""
     _blk = _plan_mode_block(tool_name, settings)
     if _blk is not None:
         return _blk
-    _ap = _s393_approval(tool_name, tool_params, settings)
+    _ap = _s393_approval(tool_name, tool_params, settings, page_url)
     if _ap is not None:
         return _ap
     _ap394 = _s394_approval(tool_name, tool_params, settings)
@@ -654,16 +659,17 @@ def authorize(tool_name, tool_params, settings):
     return _sensitive_approval(tool_name, tool_params, settings)
 
 
-def _approval_precheck(tool_name, tool_params, settings):
+def _approval_precheck(tool_name, tool_params, settings, page_url=None):
     """S172：审批/路径门必须在 dispatch **之前**同步预检——asyncTools 管道曾先回
     「已启动」占位文本、把审批哨兵吞进后台结果表，导致 pending_abort 永不触发、
     Web 审批卡与 IM /y /n 全部失联（2026-10-30 事故：拦截 18 次无一次送审）。
-    与 dispatch_tool 相同的只读检查；命中返回哨兵，未命中 None（不注入 grants，零副作用）。"""
+    与 dispatch_tool 相同的只读检查；命中返回哨兵，未命中 None（不注入 grants，零副作用）。
+    page_url(S422c)：调用方(异步 stream_engine)解析的活动标签实时 URL，透传 authorize。"""
     # S395：plan 硬拦与 dispatch 同闸（asyncTools 管道曾只靠声明层隐藏，
     # 幻觉名/陈旧声明可绕过——执行层同步补死）。
     # S414：单一授权路径——五闸（plan/S393/S394/S412/敏感）折叠进 authorize()，
     # 顺序逐字保持；路径门在下方单独只读检查（不注入 grants）。
-    _ap = authorize(tool_name, tool_params, settings)
+    _ap = authorize(tool_name, tool_params, settings, page_url)
     if _ap is not None:
         return _ap
     try:
@@ -802,7 +808,16 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
     # 规则 0: 计划模式只读硬拦截（对全部写入/执行类工具生效，不经审批弹窗）
     # S414：单一授权路径——plan/S393/S394/S412/敏感五闸折叠进 authorize()（顺序逐字保持）。
     # 路径门（S153）在下方单独处理（需注入 grants，与 precheck 语义分叉，不入 authorize）。
-    _ap = authorize(tool_name, tool_params, settings)
+    # S422c：浏览器页族按活动标签**实时** URL 判定 origin（堵 JS 跳转后陈旧公网值零审批）；
+    # 仅页族多一次 getPagesInfo，异常回落 None=陈旧跟踪值。
+    _page422 = None
+    try:
+        from py.cdp_tool import s393_needs_page, s393_live_page_url
+        if s393_needs_page(tool_name):
+            _page422 = await s393_live_page_url(tool_params)
+    except Exception:  # noqa: BLE001
+        _page422 = None
+    _ap = authorize(tool_name, tool_params, settings, _page422)
     if _ap is not None:
         return _ap
 

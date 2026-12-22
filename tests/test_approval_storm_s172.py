@@ -105,8 +105,8 @@ class TestAsyncApprovalPrecheck:
         i = SERVER.index("if settings['tools']['asyncTools']['enabled']:")
         j = SERVER.index("else:\n            if _st_cancelled(_st):", i)
         window = SERVER[i:j]
-        assert "_pre_ap = _approval_precheck(response_content.name, args_dict, settings)" in window
-        assert window.index("_pre_ap = _approval_precheck(") < window.index("asyncio.create_task(")
+        assert "_pre_ap = await _approval_precheck_live(response_content.name, args_dict, settings)" in window  # S422c: 预检外移到 _approval_precheck_live（页族实时 URL）
+        assert window.index("_pre_ap = await _approval_precheck_live(") < window.index("asyncio.create_task(")
 
     def test_tail_function_is_imported_not_redefined(self):
         i = SERVER.index("from py.tool_dispatch import (_APPROVAL_PREFIX")

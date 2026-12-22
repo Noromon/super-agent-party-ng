@@ -717,6 +717,21 @@ def _spiral_drain(request, _st):
         request.messages.append({"role": "user", "content": _sp_hint, "name": "system_note"})
 
 
+async def _approval_precheck_live(tool_name, args_dict, settings):
+    """S422c(T2#4 重定向轴)：审批同步预检前解析浏览器页族活动标签**实时** URL 作
+    origin 送审——JS 跳转(location=...)后 _S393_PAGE_URL 粘滞公网值，get_page_markdown/
+    evaluate_script 即按陈旧公网零审批白嫖本机 API。非页族/异常返回 None=回落陈旧跟踪值。
+    本函数仅占 _stream_tool_round 一行调用位（巨函数棘轮只准缩，故逻辑外移于此）。"""
+    _page = None
+    try:
+        from py.cdp_tool import s393_needs_page, s393_live_page_url
+        if s393_needs_page(tool_name):
+            _page = await s393_live_page_url(args_dict)
+    except Exception:  # noqa: BLE001
+        _page = None
+    return _approval_precheck(tool_name, args_dict, settings, _page)
+
+
 async def _stream_tool_round(_st, request, settings, user_prompt, full_content, tool_calls, reasoner_messages):
     """While-loop tool round: ack, dispatch, SSE results, abort/cancel signals.
 
@@ -798,7 +813,7 @@ async def _stream_tool_round(_st, request, settings, user_prompt, full_content, 
         elif settings['tools']['asyncTools']['enabled']:
             # S172：审批/路径门同步预检——命中则本轮直接产哨兵走既有审批编排，
             # 绝不进异步管道（哨兵一旦被吞进结果表，断流/登记/送审全部失联）
-            _pre_ap = _approval_precheck(response_content.name, args_dict, settings)
+            _pre_ap = await _approval_precheck_live(response_content.name, args_dict, settings)
             if _pre_ap is not None:
                 results = _pre_ap
             else:

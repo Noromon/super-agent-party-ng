@@ -358,6 +358,43 @@ def s393_last_page_url():
     return _S393_PAGE_URL["url"]
 
 
+def s393_needs_page(tool_name):
+    """S422c：本工具送审是否需要「当前页 origin」——evaluate_script 相对 fetch、
+    浏览器操作族、webview_cookie 取页面 origin 判定；URL 参数族按参数判定不需。
+    与 _s393_approval 内 _need_page 同口径（单一来源在此）。"""
+    try:
+        from py import gov_gates as _gg
+        return (tool_name == "evaluate_script"
+                or tool_name in _gg._BROWSER_TRACKED_TOOLS
+                or tool_name == "webview_cookie")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def s393_live_page_url(params=None):
+    """S422c(T2#4 重定向轴)：取**当前活动标签**(或 params.tab_id 指定标签)的**实时
+    URL**，供 origin 送审。JS 跳转(location=...)只改 webview 真实 URL、不改
+    _S393_PAGE_URL(仅显式 navigate/select 更新)——「公网页 JS 跳到 127.0.0.1」后
+    旧跟踪值仍报公网，get_page_markdown/evaluate_script 即零审批白嫖本机 API。
+    读法：getPagesInfo 取 active 标签(或 tab_id 命中)的 url。
+    返回：str=解析成功(无匹配/空标签返回 "")；None=IPC/解析异常(调用方回落陈旧值)。"""
+    try:
+        info = await call_vue_method('getPagesInfo', [], timeout=3)
+        info = json.loads(info) if isinstance(info, str) else info
+    except Exception:  # noqa: BLE001
+        return None
+    tid = (params or {}).get("tab_id")
+    for t in info or []:
+        if not isinstance(t, dict):
+            continue
+        if tid is not None:
+            if t.get("id") == tid:
+                return str(t.get("url") or "")
+        elif t.get("active"):
+            return str(t.get("url") or "")
+    return ""
+
+
 async def close_page(pageIdx=None, tab_id=None):
     """关闭标签页；tab_id（list_pages 的 id，跨轮稳定）优先于 pageIdx。"""
     if tab_id is not None:
