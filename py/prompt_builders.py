@@ -496,7 +496,7 @@ async def _append_todos_context(request, cwd):
             )
                 
             # S358a：指令句=稳定内容留 system，待办清单=每轮变化移动态尾块
-            _todo_rule = "\n\n当你完成一个事项后，请记得使用todo_write_tool更新项目待办事项，所有事项结束后，可以删除本事项文件。用户明确叫停某些事项时用 pause 动作标记（paused 项不阻塞收尾），用户示意继续时用 resume 恢复\n"
+            _todo_rule = "\n\n当你完成一个事项后，请记得使用待办工具更新项目待办事项，所有事项结束后，可以删除本事项文件。用户明确叫停某些事项时用 pause 动作标记（paused 项不阻塞收尾），用户示意继续时用 resume 恢复\n"  # S420a：去 todo_write_tool 具名（pre-bind 无 engine 入参，local 引擎真名是 _local 变体）
             todo_lines = ["\n\n📋 **当前项目待办事项**（.agent/ai_todos.json）：\n"]
             pending_count = 0
             paused_count = 0

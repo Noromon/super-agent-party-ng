@@ -25,6 +25,14 @@ import hashlib
 import anyio
 from py.get_setting import load_settings
 from py.get_setting import SKILLS_DIR
+from py import tool_allowlist as _tal  # S420a：运行期提示按声明集择引擎正确读取工具名
+
+
+def _trunc_hint() -> str:
+    """S420a：读取截断提示——按本轮声明集择引擎正确读取工具名（docker=read_file_range_tool /
+    local=read_file_range_tool_local）；未绑定/未声明退通用能力措辞，杜绝点名另一引擎的变体。"""
+    _rr = _tal.pick("read_file_range_tool", "read_file_range_tool_local")
+    return f"Use '{_rr}'" if _rr else "Use the range-read tool"
 
 COMMAND_TIMEOUT = 300  # 5分钟超时
 
@@ -1688,7 +1696,7 @@ async def read_file_tool_local(path: str) -> str:
         res = "\n".join(output)
         if truncated:
             res += f"\n\n... [Warning] Content truncated (Safety Limit). Last line read: {line_idx}."
-            res += f"\n💡 [Hint] The file is large or has very long lines. Use 'read_file_range_tool_local' to explore specific sections."
+            res += f"\n💡 [Hint] The file is large or has very long lines. {_trunc_hint()} to explore specific sections."
             
         return res
     except Exception as e: 

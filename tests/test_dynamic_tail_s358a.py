@@ -103,7 +103,9 @@ def test_todos_rule_stays_list_goes_tail(monkeypatch):
     monkeypatch.setattr(pb, "read_todos_local", _af(items))
     request = _req(("user", "继续"))
     asyncio.run(pb._append_todos_context(request, "cwd"))
-    assert "todo_write_tool" in request.messages[0]["content"]
+    # S420a：_todo_rule 去具名（pre-bind 无 engine，local 引擎真名是 _local 变体）→ 用能力措辞
+    assert "待办工具" in request.messages[0]["content"]
+    assert "todo_write_tool" not in request.messages[0]["content"]
     assert "当前项目待办事项" not in request.messages[0]["content"]
     note = _note(request)
     assert note is not None and "写报告" in note["content"]

@@ -45,7 +45,9 @@ class TestWrongNamesGone:
         src = _read("py", "cli_tool.py")
         assert "continue with read_file_range_tool;" in src  # docker 版描述
         assert "continue with read_file_range_tool_local;" in src  # local 版描述
-        assert "Use 'read_file_range_tool_local' to explore" in src  # local 截断提示
+        # S420a：截断提示不再写死单变体，改按声明集择引擎正确名
+        assert "_trunc_hint()" in src and 'pick("read_file_range_tool", "read_file_range_tool_local")' in src
+        assert "Use 'read_file_range_tool_local' to explore" not in src
         # 缺 tool 的真名错写（描述/提示内）清零
         assert "continue with read_file_range;" not in src
         assert "continue with read_file_range_local;" not in src

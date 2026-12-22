@@ -228,3 +228,27 @@ class TestEnvInfoCommandToolGating:
         assert "command_tool=_cmd_tool" in src  # local：禁用执行传 None
         assert "system_context.replace(" in src and '"2. 执行 docker_sandbox' in src  # ds：中和具名行
 
+
+# ------------------------------------------------- S420a 截断 hint 引擎变体择名
+class TestTruncHintVariant:
+    def test_docker_variant_when_declared(self):
+        from py.cli_tool import _trunc_hint
+        try:
+            _bind(["read_file_range_tool"])  # docker 引擎：无 _local 变体
+            assert _trunc_hint() == "Use 'read_file_range_tool'"
+        finally:
+            _reset()
+
+    def test_local_variant_when_declared(self):
+        from py.cli_tool import _trunc_hint
+        try:
+            _bind(["read_file_range_tool_local"])  # local 引擎
+            assert _trunc_hint() == "Use 'read_file_range_tool_local'"
+        finally:
+            _reset()
+
+    def test_unbound_generic_zero_name(self):
+        from py.cli_tool import _trunc_hint
+        _reset()  # 未绑定=不确定 → 不点名任何变体
+        assert _trunc_hint() == "Use the range-read tool"
+
