@@ -48,7 +48,6 @@ ISLAND_ASK = frozenset({
 })
 
 _URL_HOST_RE = re.compile(r"https?://([^/\s'\"\\?#]+)", re.I)
-_PORT_RE = re.compile(r":\d+$")
 
 
 def _rank(mode):
@@ -180,7 +179,17 @@ def _resolve_private(host):
 
 
 def host_is_private(host):
-    host = _PORT_RE.sub("", str(host or "").split("@")[-1].strip().lower())
+    """host/IP 是否内网·本机·链路本地·保留址（S406 fail-closed 加固）。
+    覆盖：带括号 IPv6 [::1]/[::1]:8080、裸 IPv6（::1/fe80::1/fc00::）、
+    zone-id（%eth0）、IPv4/host:port、169.254 元数据段、未指定址。
+    DNS 解析失败仍按公网（避免拖慢/误拦正常浏览），但字面量私网一律识别。"""
+    host = str(host or "").split("@")[-1].strip().lower()
+    if not host:
+        return False
+    if host.startswith("["):
+        host = host[1:].split("]", 1)[0].split("%", 1)[0]  # [v6]:port / [v6%zone]
+    elif host.count(":") == 1:
+        host = host.split(":", 1)[0]  # host:port / ipv4:port
     if not host:
         return False
     if host in ("localhost", "localhost.localdomain"):
@@ -188,9 +197,11 @@ def host_is_private(host):
     if host.endswith(".local") or host.endswith(".lan") or host == socket.gethostname().lower():
         return True
     try:
-        return ipaddress.ip_address(host).is_private
+        ip = ipaddress.ip_address(host)
     except ValueError:
         return _resolve_private(host)
+    return bool(ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_unspecified)
 
 
 def script_hits_private(script_code):
@@ -225,8 +236,8 @@ def browser_gate(tool_name, tool_params, page_url):
     key = _BROWSER_URL_PARAM_TOOLS.get(tool_name)
     if key:
         target = str(tp.get(key) or "")
-        if key == "url" and target and not target.lower().startswith(("http://", "https://")):
-            target = "http://" + target  # 裸 host[:port]/path 形态
+        if target and not target.lower().startswith(("http://", "https://")):
+            target = "http://" + target  # 裸 host[:port]/path 形态（含 web_render original_url，S406）
         return bool(_url_host(target) and host_is_private(_url_host(target)))
     if tool_name == "webview_cookie":
         # 任意分区 cookie 读写：目标 url 或跟踪页任一私网即拦
@@ -277,8 +288,8 @@ def browser_target_host(tool_name, tool_params, page_url=""):
         key = _BROWSER_URL_PARAM_TOOLS.get(tool_name)
         if key:
             target = str(tp.get(key) or "")
-            if key == "url" and target and not target.lower().startswith(("http://", "https://")):
-                target = "http://" + target
+            if target and not target.lower().startswith(("http://", "https://")):
+                target = "http://" + target  # 与 browser_gate 同口径（含 original_url，S406）
             return _url_host(target)
         if tool_name == "webview_cookie":
             return _url_host(tp.get("url") or "") or _url_host(page_url)
@@ -308,19 +319,20 @@ def s393_gate(tool_name, tool_params, settings, page_url=""):
     # S394b(V15)：浏览器 DOM/网络/cookie 族私网 origin 送审
     if tool_name in _BROWSER_URL_PARAM_TOOLS or tool_name in _BROWSER_TRACKED_TOOLS \
             or tool_name == "webview_cookie":
-        # S401：联网工具总授权开关（默认开）——打开时联网/搜索工具进默认
-        # 白名单，不再过问（任意网址放行）。关时落回 host 粒度（同 host
-        # 免审、换 host 仍送审；allowed_tools 不查=host 粒度 by design）。
-        if ((settings or {}).get("webSearch") or {}).get("alwaysAllowWebTools", True):
-            return None
         if browser_gate(tool_name, tp, page_url):
-            # S396：该 host 已批 → 不重复弹（host 授权，会话内有效，
-            # 只放行已批 host；换 host 仍送审）
-            if host_grant_active(tool_name,
-                                 browser_target_host(tool_name, tp, page_url)):
+            # 私网/内网目标（V15）：默认送审。仅"双免审开关"同时开启才放行——
+            # 开关1 alwaysAllowWebTools（默认开=公网免审；公网本就不触 V15）+
+            # 开关2 alwaysAllowWebToolsPrivate（默认关，开关1 开时才生效=内网亦免审）。
+            # 缺任一 → 内网仍送审。这是 SD WebUI「把登录态浏览器当本机免鉴权 API
+            # 代理」事故的收口：S401 单开关默认放行内网过宽，S406 拆分修正。
+            _ws = (settings or {}).get("webSearch") or {}
+            if _ws.get("alwaysAllowWebTools", True) and _ws.get("alwaysAllowWebToolsPrivate", False):
+                return None
+            # S396：该 host 已批 → 不重复弹（host 授权，会话内有效，换 host 仍送审）
+            if host_grant_active(tool_name, browser_target_host(tool_name, tp, page_url)):
                 return None
             return "浏览器工具目标/所在页为本机-私网 origin（登录态内网读写面）"
-        return None
+        return None  # 公网目标：V15 不拦（开关1 语义=公网免审，本就是默认）
     if island_ask(tool_name):
         return "灵动岛状态/隐私工具（防自启番茄钟/翻剪贴板类事故）"
     return None

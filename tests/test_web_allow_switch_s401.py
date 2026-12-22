@@ -1,8 +1,10 @@
-# S401：联网工具总授权开关（默认开→任意网址放行）+ cwd 开关关时
-# 写全局层专用配置。开关开=s393_gate 浏览器分支直接 return None；
-# 开关关=落回 host 粒度（同 host 免审、换 host 仍送审）。
-# cwd 开关关（无工作区）时 record_always_allow 写 globalAllowedTools，
-# 不再返回错误。
+# S406（重构自 S401）：联网工具双免审开关 + 私网判定加固。
+# 开关1 alwaysAllowWebTools（默认开=公网免审；公网本就不触 V15）+
+# 开关2 alwaysAllowWebToolsPrivate（默认关，仅开关1 开时生效=内网亦免审）。
+# 私网/内网目标：默认送审，仅"开关1∧开关2 同开"才免审；host 授权仍会话内生效。
+# 私网判定 fail-closed 加固：括号 IPv6 [::1]/裸 IPv6/zone-id/链路本地/未指定址，
+# 且 web_render 裸 host（无 scheme）也识别内网。
+# 另保留 S401 cwd 开关关时 record_always_allow 写全局层专用配置。
 import asyncio
 import os
 import sys
@@ -12,7 +14,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 if "py" in sys.modules and not hasattr(sys.modules["py"], "__path__"):
     del sys.modules["py"]
-os.environ.setdefault("SAP_DATA_DIR", os.path.join(os.environ.get("TEMP", "/tmp"), "sap-s401"))
+os.environ.setdefault("SAP_DATA_DIR", os.path.join(os.environ.get("TEMP", "/tmp"), "sap-s406"))
 
 import pytest  # noqa: E402
 
@@ -33,61 +35,98 @@ def _clear_host_grants():
     gov_gates._HOST_GRANTS.clear()
 
 
-# ---------- s393_gate：开关开=直接 return None ----------
+# ---------- 私网目标免审需双开关同开（四象限） ----------
 
-class TestSwitchOn:
-    def test_private_host_switch_on_no_ask(self):
-        # 默认开（webSearch 缺失亦按默认开）→ 私网目标直接放行
-        r = gov_gates.s393_gate("web_render",
-                                {"original_url": "http://127.0.0.1:7860/x"},
-                                _settings())
-        assert r is None
+class TestPrivateNeedsBothSwitches:
+    def _private(self, web):
+        return gov_gates.s393_gate("web_render",
+                                   {"original_url": "http://127.0.0.1:7860/x"},
+                                   _settings(web_search=web))
 
-    def test_private_host_switch_explicit_on(self):
-        r = gov_gates.s393_gate("web_render",
-                                {"original_url": "http://192.168.1.1:8080/admin"},
-                                _settings(web_search={"alwaysAllowWebTools": True}))
-        assert r is None
-
-    def test_tracked_family_switch_on(self):
-        assert gov_gates.s393_gate("fill_form", {}, _settings(),
-                                   page_url="http://127.0.0.1:7860/form") is None
-
-
-# ---------- 开关关：落回 host 粒度 ----------
-
-class TestSwitchOffHostScoped:
-    def test_no_grant_still_asks(self):
-        r = gov_gates.s393_gate("web_render",
-                                {"original_url": "http://127.0.0.1:7860/x"},
-                                _settings(web_search={"alwaysAllowWebTools": False}))
+    def test_q1_default_no_key_asks(self):
+        # 迁移安全：webSearch 无键=开关1 开、开关2 关 → 私网仍送审（修 S401 fail-open）
+        r = self._private(None)
         assert r and "私网" in r
 
-    def test_same_host_granted_passes(self):
-        gov_gates.record_host_grant("web_render", "127.0.0.1:7860")
-        assert gov_gates.s393_gate(
-            "web_render", {"original_url": "http://127.0.0.1:7860/other"},
-            _settings(web_search={"alwaysAllowWebTools": False})) is None
+    def test_q1_s1on_s2off_asks(self):
+        r = self._private({"alwaysAllowWebTools": True})
+        assert r and "私网" in r
+
+    def test_q2_both_on_passes(self):
+        assert self._private({"alwaysAllowWebTools": True,
+                              "alwaysAllowWebToolsPrivate": True}) is None
+
+    def test_q3_s1off_s2on_asks(self):
+        # 开关2 仅在开关1 开时生效：开关1 关 → 内网仍送审
+        r = self._private({"alwaysAllowWebTools": False, "alwaysAllowWebToolsPrivate": True})
+        assert r and "私网" in r
+
+    def test_q4_both_off_asks(self):
+        r = self._private({"alwaysAllowWebTools": False})
+        assert r and "私网" in r
+
+    def test_public_never_asks(self):
+        # 公网目标：V15 不拦，任意开关组合都放行（用字面公网 IP 避免 DNS 依赖）
+        for web in (None, {"alwaysAllowWebTools": True}, {"alwaysAllowWebTools": False},
+                    {"alwaysAllowWebTools": True, "alwaysAllowWebToolsPrivate": True}):
+            assert gov_gates.s393_gate("web_render",
+                                       {"original_url": "http://8.8.8.8/page"},
+                                       _settings(web_search=web)) is None
+
+
+class TestTrackedFamilyFollowsBothSwitches:
+    def _fill(self, page_url, web):
+        return gov_gates.s393_gate("fill_form", {}, _settings(web_search=web), page_url=page_url)
+
+    def test_default_asks_private_page(self):
+        r = self._fill("http://127.0.0.1:7860/form", None)
+        assert r and "私网" in r
+
+    def test_both_on_passes(self):
+        assert self._fill("http://127.0.0.1:7860/form",
+                          {"alwaysAllowWebTools": True, "alwaysAllowWebToolsPrivate": True}) is None
+
+    def test_same_host_grant_passes_even_when_gated(self):
+        gov_gates.record_host_grant("fill_form", "127.0.0.1:7860")
+        assert self._fill("http://127.0.0.1:7860/form", None) is None
 
     def test_other_private_host_still_asks(self):
-        gov_gates.record_host_grant("web_render", "127.0.0.1:7860")
-        r = gov_gates.s393_gate("web_render",
-                                {"original_url": "http://10.0.0.9:8080/admin"},
-                                _settings(web_search={"alwaysAllowWebTools": False}))
-        assert r and "私网" in r
-
-    def test_tracked_family_host_scoped(self):
         gov_gates.record_host_grant("fill_form", "127.0.0.1:7860")
-        assert gov_gates.s393_gate("fill_form", {}, _settings(
-            web_search={"alwaysAllowWebTools": False}),
-            page_url="http://127.0.0.1:7860/form") is None
-        r = gov_gates.s393_gate("fill_form", {}, _settings(
-            web_search={"alwaysAllowWebTools": False}),
-            page_url="http://10.0.0.9/form")
+        r = self._fill("http://10.0.0.9/form", None)
         assert r and "私网" in r
 
 
-# ---------- cwd 开关关：写全局层专用配置 ----------
+# ---------- 私网字面量加固（S406b） ----------
+
+class TestPrivateLiteralHardening:
+    @pytest.mark.parametrize("h", [
+        "127.0.0.1", "[::1]", "[::1]:7860", "::1", "::", "localhost", "localhost:3000",
+        "192.168.1.1", "10.0.0.9", "172.16.0.1", "169.254.169.254", "fc00::1",
+        "fe80::1", "0.0.0.0",
+    ])
+    def test_internal_literal_is_private(self, h):
+        assert gov_gates.host_is_private(h)
+
+    @pytest.mark.parametrize("h", ["8.8.8.8", "1.1.1.1"])
+    def test_public_literal_not_private(self, h):
+        assert not gov_gates.host_is_private(h)
+
+    def test_web_render_bare_host_detected(self):
+        # web_render original_url 裸 host（无 scheme）也必须识别内网
+        r = gov_gates.s393_gate("web_render", {"original_url": "127.0.0.1:7860/admin"}, _settings())
+        assert r and "私网" in r
+
+    def test_ipv6_loopback_gate_asks(self):
+        # 默认开关下 [::1] 内网仍送审（曾被括号 IPv6 解析绕过）
+        r = gov_gates.s393_gate("navigate_page", {"url": "http://[::1]:7860/"}, _settings())
+        assert r and "私网" in r
+
+    def test_script_ipv6_literal_hits_private(self):
+        # evaluate_script 字面量含 [::1] 亦识别私网
+        assert gov_gates.script_hits_private("fetch('http://[::1]:8188/sdapi/v1/txt2img')")
+
+
+# ---------- cwd 开关关：写全局层专用配置（S401 保留） ----------
 
 class TestRecordAlwaysAllowNoWorkspace:
     def _run(self, tool_name, settings, cwd):
@@ -113,26 +152,29 @@ class TestRecordAlwaysAllowNoWorkspace:
         assert settings["globalAllowedTools"] == ["web_render"]  # 不重复追加
 
     def test_no_cwd_shell_tool_global_layer(self):
-        # shell 工具在无 cwd 时同样写全局层（不查前缀，cwd 门控后无项目配置）
         settings = {}
         (ok, _), _saved = self._run("shell_tool_local", settings, None)
         assert ok is True
         assert settings["globalAllowedTools"] == ["shell_tool_local"]
 
 
-# ---------- 源码钉：开关默认 + UI + cwd 门控 ----------
+# ---------- 源码钉：双开关默认 + UI + cwd 门控 ----------
 
 def test_switch_default_and_ui():
     core = open(os.path.join(_ROOT, "static", "js", "data", "00_ui_core.js"),
                 encoding="utf-8").read()
-    assert "alwaysAllowWebTools: true" in core  # 默认开
+    assert "alwaysAllowWebTools: true" in core  # 开关1 默认开
+    assert "alwaysAllowWebToolsPrivate: false" in core  # 开关2 默认关
     tpl = open(os.path.join(_ROOT, "static", "templates", "page_toolkit.html"),
                encoding="utf-8").read()
     assert "webSearchSettings.alwaysAllowWebTools" in tpl
-    assert "webSearchAlwaysAllow" in tpl
+    assert "webSearchSettings.alwaysAllowWebToolsPrivate" in tpl
+    # 开关2 依赖开关1（disabled 绑定）
+    assert ":disabled=\"!webSearchSettings.alwaysAllowWebTools\"" in tpl
     for loc in ("static/js/locales/zh-CN.js", "static/js/locales/en-US.js"):
-        assert "webSearchAlwaysAllow" in open(
-            os.path.join(_ROOT, loc), encoding="utf-8").read()
+        text = open(os.path.join(_ROOT, loc), encoding="utf-8").read()
+        assert "webSearchAlwaysAllow" in text
+        assert "webSearchAlwaysAllowPrivate" in text
 
 
 def test_cwd_gated_on_cli_switch():
