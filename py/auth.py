@@ -170,6 +170,15 @@ def is_exempt(path: str, static_ext_allowed=True) -> bool:
         return False
     if path.startswith("/api/extensions/") and "/node/" in path:
         return False
+    # S423：外联面（/v1 OpenAI 兼容、/mcp）是 API 面、永不作为展示型静态资源
+    # 出现——其免鉴权**只由 EXTERNAL_TOKEN_FREE 决定**，必须先于「末段点号=静态
+    # 扩展名」豁免判定。否则形如 /mcp/x.mp3（/mcp 由 mcp.mount() 挂为子应用 Mount，
+    # server._matches_api_route 只扫非 Mount 路由、看不见它）这类带白名单扩展名的
+    # 外联路径，会在下方 S394 前缀 token 门前被 dot 检查抢先 return True，绕过
+    # Bearer 要求。这里对这两个前缀直接按开关返回，dot/路由匹配都不得越权。
+    for _tp in _TOKENFREE_PREFIXES:
+        if path == _tp or path.startswith(_tp + "/"):
+            return EXTERNAL_TOKEN_FREE
     last = path.rsplit("/", 1)[-1]
     if "." in last:
         import posixpath

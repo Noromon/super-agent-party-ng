@@ -922,7 +922,11 @@ def _matches_api_route(request) -> bool:
         if isinstance(r, Mount):
             continue
         match, _ = r.matches(scope)
-        if match is Match.FULL:
+        # FULL=path+方法命中；PARTIAL=path 命中但方法不匹配（路由最终将返回 405）。
+        # 二者都说明「本路径确是某条 API 路由的合法路径」，一律禁止靠末段点号豁免。
+        # 只看 FULL 会留缝：用未注册动词（如 PUT）探测 DELETE /delete_audio/<x>.mp3
+        # 时退化为 dot-exempt，未鉴权请求收到 405 而非 401 → 路径存在性预言机。
+        if match in (Match.FULL, Match.PARTIAL):
             return True
     return False
 
