@@ -76,14 +76,18 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
     # 不再用残值（上次打开的路径）；关时 record_always_allow 写全局层。
     cwd = settings.get("CLISettings", {}).get("cc_path") \
         if settings.get("CLISettings", {}).get("enabled") else None
-    # S396：浏览器族批复即登记 host 授权——批过的 (工具, host) 会话内不再
-    # 重复送审（只放行该 host，换 host 仍送审）。纯登记，零执行副作用，
-    # 不等执行结果（执行失败也不回滚：批复本身就是用户对该 host 的授权）。
+    # S396：浏览器族批复登记 host 授权——批过的 (工具, host) 会话内不再重复送审
+    # （只放行该 host，换 host 仍送审）。纯登记，零执行副作用，不等执行结果。
+    # S408：仅 "always" 登记——once=真仅一次（下次同 host 再送审），给用户真正的
+    # 一次性选项。原对任意 approval_type 一律登记=once 与 always 同效（s393_gate 不查
+    # allowed_tools），"once" 名不副实，与本仓 S393「治理类审批只许一次性、不落盘持久」原则冲突。
+    # turn/session/ttl 走 cap_grants（s393 不读）→ 不登记 host grant=保守再送审。
     try:
         from py import gov_gates as _gg396
-        if tool_name in _gg396._BROWSER_URL_PARAM_TOOLS \
-                or tool_name in _gg396._BROWSER_TRACKED_TOOLS \
-                or tool_name == "webview_cookie":
+        if approval_type == "always" and (
+                tool_name in _gg396._BROWSER_URL_PARAM_TOOLS
+                or tool_name in _gg396._BROWSER_TRACKED_TOOLS
+                or tool_name == "webview_cookie"):
             _page396 = ""
             try:
                 from py.cdp_tool import s393_last_page_url

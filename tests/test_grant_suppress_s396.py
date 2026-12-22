@@ -192,17 +192,32 @@ class TestApprovalExecHostGrant:
         monkeypatch.setattr(_ae, "_run_approved_hook", _fake_hook)
         monkeypatch.setattr(_ae, "load_settings",
                             lambda: asyncio.sleep(0, result=_settings()))
+
+        # S408：always 测试隔离落盘副作用——只钉 host grant 语义，不真写 allowed_tools
+        async def _noop_always(*a, **k):
+            return True, None
+        monkeypatch.setattr(_ae, "record_always_allow", _noop_always)
         return _ae
 
-    def test_records_host_on_approval(self, monkeypatch):
+    def test_once_does_not_grant_host(self, monkeypatch):
+        # S408：once=真仅一次，不登记会话级 host grant（下次同 host 再送审）
         ae = self._run(monkeypatch)
         out = asyncio.run(ae.execute_approved_tool(
             "web_render", {"original_url": "http://127.0.0.1:7860/x"}, "once"))
         assert out == {"result": "ok"}
+        assert not gov_gates.host_grant_active("web_render", "127.0.0.1:7860")
+
+    def test_always_grants_host(self, monkeypatch):
+        # S408：仅 always 登记会话级 host grant
+        ae = self._run(monkeypatch)
+        out = asyncio.run(ae.execute_approved_tool(
+            "web_render", {"original_url": "http://127.0.0.1:7860/x"}, "always"))
+        assert out == {"result": "ok"}
         assert gov_gates.host_grant_active("web_render", "127.0.0.1:7860")
 
     def test_records_even_when_hook_fails(self, monkeypatch):
+        # always 登记在执行之前（执行失败也不回滚：批复本身=用户对该 host 的授权）
         ae = self._run(monkeypatch, hook_result="boom")
         asyncio.run(ae.execute_approved_tool(
-            "web_render", {"original_url": "http://127.0.0.1:7860/x"}, "once"))
+            "web_render", {"original_url": "http://127.0.0.1:7860/x"}, "always"))
         assert gov_gates.host_grant_active("web_render", "127.0.0.1:7860")
