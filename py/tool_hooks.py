@@ -861,7 +861,11 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
     if _spec413 is not None and _spec413.source == _tc413.SOURCE_TASK:
         return await _dispatch_task_center_tool(tool_name, tool_params, settings)
 
-    if tool_name not in _TOOL_HOOKS:
+    if tool_name not in _TOOL_HOOKS or (_spec413 is not None
+                                        and _spec413.source != _tc413.SOURCE_BUILTIN):
+        # S422d：命中内置执行表但 catalog 判非 builtin（外置源撞名）→ 不跑内置 hook，
+        # 走 unknown 反解到对应外置执行器。保留名经 classify 早判恒为 builtin，此分支
+        # 对正常内置为 no-op，仅兜底来源倒挂。
         return await _dispatch_unknown_tool(tool_name, tool_params,
                                             set(_TOOL_HOOKS), _srv().node_ext_mcp_tools,
                                             call_node_extension_tool, settings)

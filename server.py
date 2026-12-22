@@ -71,10 +71,16 @@ def _assemble_toolkit():
     from py.acpx_tools import acp_agent_tool
     from py.agent_ext_tools import (LIST_EXTENSIONS_TOOL,  # S323：公告位=schema dict
                                     START_EXTENSION_NODE_TOOL)
+    # S422d：内置保留名=执行表 _TOOL_HOOKS 键集——公告层据此对撞名的外置(MCP)工具
+    # 消歧义。_TOOL_HOOKS 懒建（首次 dispatch 才填），公告先于 dispatch，故此处确保建好。
+    if not _TOOL_HOOKS:
+        from py.tool_hooks import _build_tool_hooks
+        _build_tool_hooks()
     return {
         "mcp_client_list": app_state.mcp_client_list,
         "mcp_status": app_state.mcp_status,
         "node_ext_mcp_tools": node_ext_mcp_tools,
+        "builtin_reserved_names": set(_TOOL_HOOKS),  # S422d 保留名（撞名 MCP 公告消歧义）
         "HA_client": app_state.HA_client,
         "ChromeMCP_client": app_state.ChromeMCP_client,
         "sql_client": app_state.sql_client,

@@ -102,6 +102,25 @@ def _append_ext_tool_announcements(tools, tool_names, ext_mcp_tools):
                 logging.getLogger("app").info(f"[WARNING] 跳过重复工具: {announced}")
 
 
+def _disambiguate_mcp(functions, server_name, reserved):
+    """S422d(T2#3)：内置保留名胜出的公告消歧义——MCP 原始名撞内置保留名(_TOOL_HOOKS)
+    时，公告名改加 mcp__<tag>__ 前缀，使内置胜出、外置仍可唯一调用；不撞者原样
+    （非破坏，多数 MCP 工具零漂移）。只改公告层浅拷贝，绝不动客户端缓存 schema；
+    执行侧按注册表反解回 (server, 原名) 调用（见 tool_dispatch.dispatch_unknown_tool）。"""
+    if not reserved:
+        return functions
+    from py.tool_name_ns import mcp_announce_name
+    out = []
+    for f in functions:
+        fn = f.get("function") if isinstance(f, dict) else None
+        raw = fn.get("name") if isinstance(fn, dict) else None
+        ann = mcp_announce_name(server_name, raw, reserved) if raw else None
+        if ann and ann != raw:
+            f = {**f, "function": {**fn, "name": ann}}
+        out.append(f)
+    return out
+
+
 async def build_llm_tools(request, settings, tk):
     """Assemble the OpenAI-format tool list announced to the LLM.
 
@@ -129,7 +148,8 @@ async def build_llm_tools(request, settings, tk):
                             disable_tools.append(tool["name"])
                     function = await mcp_client.get_openai_functions(disable_tools=disable_tools)
                     if function:
-                        tools.extend(function)
+                        tools.extend(_disambiguate_mcp(
+                            function, server_name, tk.get("builtin_reserved_names")))
     # 🔥 Node 扩展的工具（S43 裁决：两引擎统一公告；S366 前缀公告）
     _append_ext_tool_announcements(tools, tool_names, tk["node_ext_mcp_tools"])
 

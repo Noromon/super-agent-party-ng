@@ -15,6 +15,7 @@ import logging
 from py import app_state
 from py import tool_allowlist
 from py.ext_tool_naming import announce_name, resolve_qualified
+from py.tool_name_ns import mcp_announce_name, mcp_resolve_original
 
 
 # ---------- 审批哨兵（T-9/X-9） ----------
@@ -219,6 +220,17 @@ async def dispatch_unknown_tool(tool_name, tool_params, hook_names, ext_mcp_tool
     settings        : 当前请求 settings，用于解析全局 mcpCallTimeout（S63）
     """
     settings = settings or {}
+    # S422d：消歧义公告名 mcp__<tag>__X 反解回 (server, 原名) 调用——撞内置保留名的
+    # 外置工具以唯一公告名声明，MCP server 仍按原名被调用（保留名本身归内置执行）。
+    if tool_name.startswith("mcp__"):
+        _r422 = mcp_resolve_original(app_state.mcp_client_list, tool_name, hook_names)
+        if _r422:
+            _sn422, _orig422 = _r422
+            _mc422 = (app_state.mcp_client_list or {}).get(_sn422)
+            if _mc422 is not None and getattr(_mc422, '_conn', None):
+                _timeout = (getattr(_mc422, '_config', None) or {}).get("callTimeout") \
+                    or settings.get("mcpCallTimeout")
+                return _stringify_result(await _mc422.call_tool(_orig422, tool_params, timeout=_timeout))
     for server_name, mcp_client in app_state.mcp_client_list.items():
         if hasattr(mcp_client, '_conn') and mcp_client._conn and tool_name in mcp_client._conn.tools:
             # 超时三级解析（S63）：server 配置 callTimeout → 全局 mcpCallTimeout → call_tool 默认值
@@ -240,10 +252,12 @@ async def dispatch_unknown_tool(tool_name, tool_params, hook_names, ext_mcp_tool
 
     # C-19: 未知工具不再静默返回 None——给 LLM 可自我纠错的显式指引（含近似名建议）
     _avail = set(hook_names)
-    for _mc in app_state.mcp_client_list.values():
+    for _sn, _mc in app_state.mcp_client_list.items():
         if hasattr(_mc, '_conn') and _mc._conn:
             _tl = getattr(_mc._conn, 'tools', None) or {}
-            _avail.update(_tl.keys() if isinstance(_tl, dict) else _tl)
+            for _raw in (_tl.keys() if isinstance(_tl, dict) else _tl):
+                _avail.add(_raw)
+                _avail.add(mcp_announce_name(_sn, _raw, hook_names))  # S422d：消歧义公告名入候选池
     for _ext_id, _ext_tools in ext_mcp_tools.items():
         for _t_meta in _ext_tools:
             if isinstance(_t_meta, dict) and _t_meta.get('name'):

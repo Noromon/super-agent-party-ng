@@ -196,6 +196,14 @@ def classify_source(name: str, settings: Optional[dict] = None, *,
     if bare in _TASK_TOOL_NAMES:
         return SOURCE_TASK, "task"
 
+    # 1b. S422d：内置保留名胜出——命中内置执行表(_TOOL_HOOKS)一律判内置（执行器唯一
+    # 权威执行表）。此前 mcp 先于 builtin，外置源暴露与内置同名工具时治理判 mcp、
+    # 执行器却跑内置 hook（来源倒挂 / 展示一个执行另一个）。外置同名工具在公告层已加
+    # mcp__ 前缀消歧义（见 tool_name_ns），不会以裸名冒充内置走到此处。
+    _hk = hooks if hooks is not None else _runtime_hooks()
+    if bare in _hk:
+        return SOURCE_BUILTIN, "builtin"
+
     # 2. 外部前缀族（settings 驱动内联公告名）
     if bare.startswith("custom_http_") or "custom_http_" in bare:
         return SOURCE_CUSTOM_HTTP, "custom_http"
@@ -219,6 +227,11 @@ def classify_source(name: str, settings: Optional[dict] = None, *,
 
     # 4. mcp 客户端族（与 dyn_origin 严格一致）
     _mc = mcp_clients if mcp_clients is not None else _runtime_registries()["mcp_clients"]
+    # S422d：消歧义公告名 mcp__<tag>__X 归 mcp（执行/治理侧按注册表反解回 server/原名）
+    if bare.startswith("mcp__"):
+        from py.tool_name_ns import mcp_resolve_original, reserved_builtin_names
+        if mcp_resolve_original(_mc, bare, reserved_builtin_names(_hk)) is not None:
+            return SOURCE_MCP, "mcp"
     if bare in _mcp_tool_names(_mc):
         return SOURCE_MCP, "mcp"
 

@@ -152,6 +152,18 @@ def dyn_origin(name, ext_tools, mcp_clients):
                 continue
             if tn == name or (announce_name and announce_name(ext_id, tn) == name):
                 return f"ext:{ext_id}"
+    # S422d：消歧义公告名 mcp__<tag>__X 反解回 mcp:server（动态工具审批判源，
+    # 与 tool_catalog.classify_source 同口径；否则消歧后的外置工具会绕过动态审批）
+    if name.startswith("mcp__"):
+        try:
+            from py.tool_name_ns import mcp_resolve_original, reserved_builtin_names
+            from py.srv_ref import srv as _srv422
+            _r422 = mcp_resolve_original(mcp_clients, name,
+                                         reserved_builtin_names(_srv422()._TOOL_HOOKS))
+            if _r422:
+                return f"mcp:{_r422[0]}"
+        except Exception:
+            pass
     for sn, mc in list((mcp_clients or {}).items()):
         try:
             conn = getattr(mc, "_conn", None)

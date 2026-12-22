@@ -106,7 +106,7 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3236,  # S394c: remove_kb path_under 围栏（3206→3209）；S419c: env-info 执行具名按权限模式门控（local+ds，+7）；S422a: auth_guard 路由感知收口点号豁免 +_matches_api_route（3216→3236）
+        "server.py": 3242,  # S394c: remove_kb path_under 围栏（3206→3209）；S419c: env-info 执行具名按权限模式门控（local+ds，+7）；S422a: auth_guard 路由感知收口点号豁免 +_matches_api_route（3216→3236）；S422d: _assemble_toolkit 注入 builtin_reserved_names 保留名（3236→3242）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1818,   # S390: 桌面截图入注入管道（1797→1799）；S419b: 图像魔数注记按声明集门控 CDP 具名（1799→1803）；S422c: 审批预检外移 _approval_precheck_live 解析活动标签实时 URL（1803→1818，巨函数 _stream_tool_round 行中性不动）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
@@ -117,7 +117,7 @@ FILE_LINE_BUDGETS = {
     "py/stream_response.py": 645,  # S383: +inflight 无痕豁免条件 1 行（610→611）；S398: web 搜索预处理后防御性重绑（611→620）；S403: 循环内空响应/正文泄漏加固（620→645）
     "py/vision_tools.py": 618,  # S392: 二手上限单键装配 +8（601→609）；S419b: blob/防盗链提示按声明集门控 CDP 具名（609→618）
     # S330：one-shot grant 规则 C3 +6
-    "py/tool_hooks.py": 892,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权；S393: +治理闸 _s393_approval 双路径接线（650→681）；S394b: +动态工具/party 审批 _s394_approval+SUB_AGENT_CTX（681→765）；S395: +默认送审兜底接线+precheck 补 plan 硬拦同闸（765→790）；S396: +dyn 工具 grant 感知+default_gate 传参（790→800）；S404: 声明集判定统一（可见性=可达性，800→840）；S412: +外部通道族统一送审 _external_channel_approval 双路径接线（840→868）；S413: +单一来源路由 catalog 显式判 external/task+补 multi_tool_use 前缀剥离（868→878）；S422c: page_url 透传 authorize/_s393_approval + dispatch 前解析活动标签实时 URL（878→892）
+    "py/tool_hooks.py": 896,  # S337: +bg 三工具钩子表项；S345: +执行层白名单硬校验；S349: +workspace-yolo 规则A注释；S350: +grant 收回 wrapper；S355: +规则D2 shell 前缀放行；S361a: +规则C4 时效能力授权；S393: +治理闸 _s393_approval 双路径接线（650→681）；S394b: +动态工具/party 审批 _s394_approval+SUB_AGENT_CTX（681→765）；S395: +默认送审兜底接线+precheck 补 plan 硬拦同闸（765→790）；S396: +dyn 工具 grant 感知+default_gate 传参（790→800）；S404: 声明集判定统一（可见性=可达性，800→840）；S412: +外部通道族统一送审 _external_channel_approval 双路径接线（840→868）；S413: +单一来源路由 catalog 显式判 external/task+补 multi_tool_use 前缀剥离（868→878）；S422c: page_url 透传 authorize/_s393_approval + dispatch 前解析活动标签实时 URL（878→892）；S422d: dispatch 内置 hook 分支加 spec.source==builtin 兜底来源倒挂（892→896）
     # S332：让位 L1/L2 三级化+动态尾窗（对齐 opencode 完整压缩闭环）
     "py/group_memory.py": 461,
     # S329：record_always_allow 全局层路由 +2
