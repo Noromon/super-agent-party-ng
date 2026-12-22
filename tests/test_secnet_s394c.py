@@ -134,6 +134,17 @@ class TestUpdateChain:
         assert "ci" in src and "--ignore-scripts" in src
         assert "& $NodeJs $NpmCli install 2>&1" not in src  # 裸 install 主路径已除
 
+    def test_sh_frozen_and_ci(self):
+        # S409：update.sh 更新链与 update.ps1/bat 对等——原 sh 增量更新链裸 uv sync/npm
+        # install=静默重解析依赖(漂移)+跑包 install 钩子(供应链 RCE)；ps1/bat 早已堵，sh 漏堵。
+        src = _read("update.sh")
+        assert "uv sync --frozen" in src
+        assert "--ignore-scripts" in src
+        assert '"$NPM_SUB" --ignore-scripts' in src  # 更新链 bundled+系统两路均 --ignore-scripts
+        assert 'NPM_SUB="ci"' in src and 'NPM_SUB="install"' in src  # 有锁 ci/无锁 install
+        assert "&& npm install" not in src  # 更新链裸系统 install 已除
+        assert '"$NODEJS" "$NPM_CLI" install' not in src  # 更新链裸 bundled install 已除
+
     def test_ps1_origin_priority_warning(self):
         src = _read("update.ps1")
         assert "NON-origin remote" in src

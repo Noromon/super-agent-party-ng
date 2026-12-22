@@ -156,16 +156,22 @@ case "$CHANGED" in *uv.lock*|*pyproject.toml*) NEED_UV=1;; esac
 case "$CHANGED" in *package-lock.json*|*package.json*) NEED_NPM=1;; esac
 if [ "$NEED_UV" = "1" ]; then
   UV_OK=0
-  if [ -n "$PY" ] && "$PY" -m uv sync; then UV_OK=1; fi
-  if [ "$UV_OK" = "0" ] && command -v uv >/dev/null 2>&1 && uv sync; then UV_OK=1; fi
-  if [ "$UV_OK" = "1" ]; then say "uv sync OK"; else say "uv sync failed/missing — re-run setup_and_run?"; fi
+  # S409（对齐 update.ps1 S394c-K3）：--frozen=严格按已提交的 uv.lock 安装，
+  # 禁止更新链静默重解析依赖（漂移=不可复现+可被上游新版本污染）。
+  if [ -n "$PY" ] && "$PY" -m uv sync --frozen; then UV_OK=1; fi
+  if [ "$UV_OK" = "0" ] && command -v uv >/dev/null 2>&1 && uv sync --frozen; then UV_OK=1; fi
+  if [ "$UV_OK" = "1" ]; then say "uv sync --frozen OK"; else say "uv sync --frozen failed/missing — re-run setup_and_run?"; fi
 fi
 if [ "$NEED_NPM" = "1" ]; then
   NPM_OK=0
   NPM_CLI="$REPO/nodejs/node_modules/npm/bin/npm-cli.js"
-  if [ -n "$NODEJS" ] && [ -f "$NPM_CLI" ] && "$NODEJS" "$NPM_CLI" install; then NPM_OK=1; fi
-  if [ "$NPM_OK" = "0" ] && command -v npm >/dev/null 2>&1 && npm install; then NPM_OK=1; fi
-  if [ "$NPM_OK" = "1" ]; then say "npm install OK"; else say "npm install failed/missing — re-run setup_and_run?"; fi
+  # S409（对齐 update.ps1 S394c-K3）：有 lock 用 ci（严格按锁、清装）+ --ignore-scripts
+  # （禁包 install 钩子在更新链里执行任意命令=供应链 RCE 面）；无 lock 才退回 install
+  # --ignore-scripts。--ignore-scripts 两态都加，仅子命令 ci/install 随锁切换。
+  if [ -f "$REPO/package-lock.json" ]; then NPM_SUB="ci"; else NPM_SUB="install"; say "no package-lock.json — falling back to install --ignore-scripts"; fi
+  if [ -n "$NODEJS" ] && [ -f "$NPM_CLI" ] && "$NODEJS" "$NPM_CLI" "$NPM_SUB" --ignore-scripts; then NPM_OK=1; fi
+  if [ "$NPM_OK" = "0" ] && command -v npm >/dev/null 2>&1 && npm "$NPM_SUB" --ignore-scripts; then NPM_OK=1; fi
+  if [ "$NPM_OK" = "1" ]; then say "npm $NPM_SUB --ignore-scripts OK"; else say "npm install failed/missing — re-run setup_and_run?"; fi
 fi
 if [ "$NEED_UV" = "0" ] && [ "$NEED_NPM" = "0" ]; then
   say "no lockfile changes — skipped (zero-component update)"
