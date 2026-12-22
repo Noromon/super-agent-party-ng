@@ -126,6 +126,33 @@ class TestPrivateLiteralHardening:
         assert gov_gates.script_hits_private("fetch('http://[::1]:8188/sdapi/v1/txt2img')")
 
 
+# ---------- S407(V15 补全)：读页/操作页全族按跟踪页私网送审 ----------
+
+class TestV15ReadPageFamilyGated:
+    @pytest.mark.parametrize("tool", [
+        "get_page_markdown", "take_screenshot", "collect_list",
+        "scroll_and_find", "press_key", "remove_element",
+    ])
+    def test_private_page_asks_by_default(self, tool):
+        # 默认开关下，读页族在私网跟踪页送审（堵 get_page_markdown 换工具白嫖）
+        r = gov_gates.s393_gate(tool, {}, _settings(), page_url="http://127.0.0.1:7860/x")
+        assert r and "私网" in r, tool
+
+    @pytest.mark.parametrize("tool", [
+        "get_page_markdown", "take_screenshot", "collect_list",
+    ])
+    def test_public_page_passes(self, tool):
+        # 公网跟踪页：browser_gate=False，读页族照常放行（不受补全影响）
+        assert gov_gates.s393_gate(tool, {}, _settings(),
+                                   page_url="http://8.8.8.8/x") is None, tool
+
+    @pytest.mark.parametrize("tool", ["get_page_markdown", "take_screenshot"])
+    def test_both_switches_open_passes(self, tool):
+        assert gov_gates.s393_gate(tool, {}, _settings(
+            web_search={"alwaysAllowWebTools": True, "alwaysAllowWebToolsPrivate": True}),
+            page_url="http://127.0.0.1:7860/x") is None, tool
+
+
 # ---------- cwd 开关关：写全局层专用配置（S401 保留） ----------
 
 class TestRecordAlwaysAllowNoWorkspace:

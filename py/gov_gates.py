@@ -227,7 +227,16 @@ def evaluate_gate(script_code, page_url):
 # URL 参数族=目标直接判定；操作族=最近跟踪导航 URL 近似（过拦方向，见 cdp_tool 注释）。
 _BROWSER_URL_PARAM_TOOLS = {"navigate_page": "url", "new_page": "url",
                             "web_render": "original_url"}
-_BROWSER_TRACKED_TOOLS = frozenset({"fill_form", "click", "take_snapshot", "network_watch"})
+_BROWSER_TRACKED_TOOLS = frozenset({
+    "fill_form", "click", "take_snapshot", "network_watch",
+    # S407(V15 补全)：读页/操作页全族一律按跟踪页 origin 判定——原仅拦少数工具，
+    # 用 get_page_markdown/take_screenshot/collect_list 替代被拦的 take_snapshot
+    # 即可零审批白嫖私网页内容。仅当跟踪页为私网才触发（公网页 browser_gate=False
+    # 照常放行，无额外打扰）。URL 参数族走 _BROWSER_URL_PARAM_TOOLS，evaluate_script 走 evaluate_gate。
+    "get_page_markdown", "take_screenshot", "scroll_and_find", "collect_list",
+    "press_key", "remove_element", "clean_dom", "check_redirect",
+    "fill", "hover", "drag", "handle_dialog", "wait_for",
+})
 
 
 def browser_gate(tool_name, tool_params, page_url):
