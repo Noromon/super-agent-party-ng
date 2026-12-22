@@ -13,6 +13,7 @@ import json
 import logging
 
 from py import app_state
+from py import tool_allowlist
 from py.ext_tool_naming import announce_name, resolve_qualified
 
 
@@ -248,6 +249,11 @@ async def dispatch_unknown_tool(tool_name, tool_params, hook_names, ext_mcp_tool
             if isinstance(_t_meta, dict) and _t_meta.get('name'):
                 _avail.add(_t_meta['name'])
                 _avail.add(announce_name(_ext_id, _t_meta['name']))  # S366：公告名入候选池
+    # S420b：候选池收敛到本轮声明集（绑定才过滤，未绑定回退旧状）——建议名恒 ⊆ 声明集，
+    # 杜绝「建议未声明工具 → 模型照调 → S404 拒」纠错螺旋（镜像 tool_call_guard 用声明集）。
+    _decl = tool_allowlist.current()
+    if _decl is not None:
+        _avail &= set(_decl)
     _guess = difflib.get_close_matches(tool_name, sorted(_avail), n=3, cutoff=0.6)
     _hint = f" 最接近的可用工具：{', '.join(_guess)}。" if _guess else ""
     return (f"[Unknown Tool] 工具 '{tool_name}' 不存在，无法执行。{_hint}"
