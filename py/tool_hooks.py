@@ -776,7 +776,7 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
         except Exception:
             pass
         return _deny
-    if not tool_allowlist.is_allowed(tool_name):
+    if not tool_allowlist.is_allowed(tool_name):  # S415: S404 已先拒未绑定/表外，此层刻意保留为冗余防御第二层
         logging.getLogger("app").warning(
             "[Allowlist] 拒绝表外工具调用: %s", str(tool_name)[:64])
         _deny = tool_allowlist.DENY_TEXT.format(name=str(tool_name)[:64])

@@ -105,5 +105,8 @@ class TestCoworkEngineParity:
         assert '_perm == "cowork"' in ce
         assert "tools = [_cs_tool, _qt_tool, _cx_tool]" in ce
         assert "from py.task_tools import" in ce
-        # 且必须在绑定终态之前调用（可见性=可达性同源）
-        assert "tools = _ns_cowork_align(request, settings, tools)\n        _ns_bind_final" in ce
+        # 且必须在绑定终态之前调用（可见性=可达性同源）；S415：kb 追加插于二者之间，
+        # 故相邻字面钉改顺序钉——cowork 重置仍在绑定之前。
+        assert "tools = _ns_cowork_align(request, settings, tools)" in ce
+        assert ce.index("tools = _ns_cowork_align(request, settings, tools)") \
+            < ce.index("_ns_bind_final(request, tools)  # S398")

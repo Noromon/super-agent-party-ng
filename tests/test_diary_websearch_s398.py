@@ -87,8 +87,10 @@ class TestStreamWebSearchPre:
 def test_bind_after_setup_single_point():
     src = open(os.path.join(_ROOT, "py", "complete_engine.py"),
                encoding="utf-8").read()
-    # 793 行早期绑定已删：全文恰好一处 bind_from_tools（在 _ns_bind_final helper 内）
-    assert src.count("_tool_allowlist.bind_from_tools(tools)") == 1
+    # S398：正常路径单点绑定（helper 内，无早期过期快照）；
+    # S415：behavior 零工具轮在 tools=[] 后空集重绑，共两处（第二处=零工具轮收口全拒）。
+    assert src.count("_tool_allowlist.bind_from_tools(tools)") == 2
+    assert "tools = []\n            _tool_allowlist.bind_from_tools(tools)" in src
     # 绑定调用 _ns_bind_final 在 _complete_web_search_setup 调用之后（终态声明为准）
     i_setup = src.find("await _complete_web_search_setup(request")
     i_call = src.find("_ns_bind_final(request, tools)", i_setup)

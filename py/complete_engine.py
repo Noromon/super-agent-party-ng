@@ -963,9 +963,9 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                 logging.getLogger("app").warning(f"Dify error: {e}")
         await _complete_web_search_setup(request, settings, user_prompt, tools, enable_web_search)
         tools = _ns_cowork_align(request, settings, tools)
-        _ns_bind_final(request, tools)  # S398: 单点绑定+纪律注入（终态声明唯一事实源）
         if kb_list:
             tools.append(kb_tool)
+        _ns_bind_final(request, tools)  # S398: 单点绑定+纪律注入（终态声明唯一事实源）；S415: kb 追加前移至此之前，否则可见≠可达（镜像 stream_response）
         if settings['tools']['deepsearch']['enabled'] or enable_deep_research: 
             deepsearch_messages = copy.deepcopy(request.messages)
             content_append(deepsearch_messages, 'user',  "\n\n将用户提出的问题或给出的当前任务拆分成多个步骤，每一个步骤用一句简短的话概括即可，无需回答或执行这些内容，直接返回总结即可，但不能省略问题或任务的细节。如果用户输入的只是闲聊或者不包含任务和问题，直接把用户输入重复输出一遍即可。如果是非常简单的问题，也可以只给出一个步骤即可。一般情况下都是需要拆分成多个步骤的。")
@@ -993,6 +993,7 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
         # 此轮强制零工具并注记只输出 plain 文本；_ns_behavior_sanitize 兜底中和漏网尸块。
         if getattr(request, "behavior_trigger", False):
             tools = []
+            _tool_allowlist.bind_from_tools(tools)  # S415：零工具轮同步收口声明集（空集=全拒），否则可见=无却仍可达
             request.messages.append({
                 "role": "user", "name": "system_note",
                 "content": ("本轮为计划外主动外发：你的输出会被原样转达给 IM 对端，"

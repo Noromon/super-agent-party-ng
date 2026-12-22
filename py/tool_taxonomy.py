@@ -63,7 +63,7 @@ _CATEGORIES: Dict[str, tuple] = {
         "ask_user_question_tool",
     }),
     "orchestration": ("subtasks & agents", {
-        "create_subtask", "query_task_progress", "acpx_agent", "run_sub_agent",
+        "create_subtask", "query_task_progress", "acpx_agent",
         "bg_handoff_tool_local", "bg_task_list_tool_local", "bg_task_close_tool_local",  # S337
     }),
     "media_analysis": ("media analysis", {

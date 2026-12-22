@@ -223,7 +223,7 @@ class SubAgentExecutor:
     ) -> str:
         payload = {
             "messages": messages, "model": model, "stream": True, "is_sub_agent": True,
-            "disable_tools":["create_subtask", "query_tasks_tool", "cancel_subtask"]
+            "disable_tools":["create_subtask", "query_task_progress", "cancel_subtask"]
         }
         
         full_content = ""
