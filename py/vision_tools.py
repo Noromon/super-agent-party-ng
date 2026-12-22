@@ -252,9 +252,14 @@ async def view_images(image_urls: list) -> str:
             if parsed.scheme in ("blob", "javascript", "about", "mailto", "ws", "wss"):
                 # S259: blob: 只在页面内存有效（take_snapshot 的懒加载图可能是 blob 渲染）——
                 # 外站/后端永远取不到，专错直导像素路，别让 agent 误当文件/魔数问题瞎试
-                errs.append(f"{one[:90]}: {parsed.scheme}: URL 只存在于页面内存（或非资源协议），外部无法获取"
-                            "——看该图渲染像素用 take_screenshot(uid)（元素截图不走 URL）；"
-                            "要可下载的地址就 take_snapshot 找它的 http(s) 源")
+                from py import tool_allowlist as _tal
+                if _tal.is_declared("take_screenshot") and _tal.is_declared("take_snapshot"):
+                    errs.append(f"{one[:90]}: {parsed.scheme}: URL 只存在于页面内存（或非资源协议），外部无法获取"
+                                "——看该图渲染像素用 take_screenshot(uid)（元素截图不走 URL）；"
+                                "要可下载的地址就 take_snapshot 找它的 http(s) 源")
+                else:
+                    errs.append(f"{one[:90]}: {parsed.scheme}: URL 只存在于页面内存（或非资源协议），外部无法获取"
+                                "（需在启用内置浏览器的回合用元素截图查看该图）")
                 continue
             if parsed.scheme in ("http", "https"):
                 if ('uploaded_files' in parsed.path or 'tool_temp' in parsed.path) and (
@@ -296,8 +301,12 @@ async def view_images(image_urls: list) -> str:
                              "image/webp": "webp", "image/bmp": "bmp"}.get(_mt, "")
                     if not raw or not _ext2:
                         _head = (raw[:40].decode("utf-8", "replace") if raw else "")
+                        from py import tool_allowlist as _tal
+                        _tip = ("提示：防盗链站（如贴吧图片）请用 new_page 打开原页面后 take_screenshot 查看，或换图片来源"
+                                if _tal.is_declared("new_page") and _tal.is_declared("take_screenshot")
+                                else "提示：防盗链站（如贴吧图片）需换图片来源（直接下载或改用其它来源）")
                         errs.append(f"{one}: 下载内容非有效图片字节（未识别魔数:{_mt or '无'}；防盗链/反爬页常见）。首字节: {_head!r}。"
-                                    "提示：防盗链站（如贴吧图片）请用 new_page 打开原页面后 take_screenshot 查看，或换图片来源")
+                                    + _tip)
                         continue
                     os.makedirs(UPLOAD_FILES_DIR, exist_ok=True)
                     unique = "view_" + _hashlib.md5(raw).hexdigest()[:16] + "." + _ext2

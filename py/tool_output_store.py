@@ -23,10 +23,28 @@ RG_VERSION_PIN = "14.1.1"
 
 # 默认限额：保守档（本地小上下文模型混跑），设置页可调
 _DEF_LINES, _DEF_BYTES, _DEF_RETENTION = 800, 20000, 7
-_MARKER = ("... output truncated; full content saved to {path} ...\n"
-           "【完整输出已保存于工作区 .agent/tool_output/。用 read_file_range_tool_local"
-           "（path 传上述相对路径）精读行段，或 search_files_tool_local"
-           "（path='.agent/tool_output'）在其中定位关键词】")
+_MARKER_HEAD = "... output truncated; full content saved to {path} ...\n"
+
+
+def _marker_text(show_path):
+    """S419 清洗 Phase2（A类互指）：marker 尾巴按本轮声明集点名读/搜工具——docker 引擎用
+    无 _local 变体，都未声明（CLI 关/受限白名单轮）则退通用措辞，杜绝教模型调用本轮
+    不可调工具被 S404 判非法。marker 本就按 path 动态生成，改尾巴零缓存代价。"""
+    from py import tool_allowlist as _tal
+    read = next((n for n in ("read_file_range_tool_local", "read_file_range_tool")
+                 if _tal.is_declared(n)), None)
+    search = next((n for n in ("search_files_tool_local", "search_files_tool")
+                   if _tal.is_declared(n)), None)
+    head = _MARKER_HEAD.format(path=show_path)
+    if not read:
+        return head + ("【完整输出已保存于工作区 .agent/tool_output/。用本轮文件读取工具"
+                       "（path 传上述相对路径）精读行段或定位关键词】")
+    tail = "【完整输出已保存于工作区 .agent/tool_output/。用 %s（path 传上述相对路径）精读行段" % read
+    if search:
+        tail += "，或 %s（path='.agent/tool_output'）在其中定位关键词】" % search
+    else:
+        tail += "】"
+    return head + tail
 _MARKER_NOSTORE = "... output truncated (store unavailable) ..."
 
 
@@ -178,7 +196,7 @@ def bound_output(text, cwd, settings):
             show = rel if not rel.startswith("..") else path
         except Exception:
             show = path
-        marker = _MARKER.format(path=show.replace("\\", "/"))
+        marker = _marker_text(show.replace("\\", "/"))
     else:
         marker = _MARKER_NOSTORE
     return bounded_preview(text, marker, max_lines, max_bytes)

@@ -134,3 +134,77 @@ class TestBgTaskListNameFix:
         # bg_task_list_tool 后不接 _local 即为幻影名（真名带 _local 后缀）
         assert not re.search(r"bg_task_list_tool(?!_local)", src), "bg_task_list_tool 幻影名未清零"
         assert "bg_task_list_tool_local" in src
+
+
+# ---------------------------------------------------------------- S419b pick()
+class TestPick:
+    def test_pick_engine_correct_name(self):
+        _reset()
+        assert tal.pick("read_file_range_tool_local", "read_file_range_tool") is None
+        try:
+            _bind(["read_file_range_tool"])  # docker 引擎：无 _local 变体
+            assert tal.pick("read_file_range_tool_local", "read_file_range_tool") == "read_file_range_tool"
+        finally:
+            _reset()
+
+
+# ------------------------------------------------- S419b 落盘 marker 按声明集点名
+class TestOutputMarkerNoLeak:
+    def _marker(self, bound):
+        from py import tool_output_store as tos
+        try:
+            _bind(bound)
+            return tos._marker_text(".agent/tool_output/tool_1.txt")
+        finally:
+            _reset()
+
+    def test_local_names_when_declared(self):
+        out = self._marker(["read_file_range_tool_local", "search_files_tool_local"])
+        assert "read_file_range_tool_local" in out and "search_files_tool_local" in out
+
+    def test_docker_names_when_declared(self):
+        out = self._marker(["read_file_range_tool", "search_files_tool"])
+        assert "read_file_range_tool" in out and "search_files_tool" in out
+        assert "read_file_range_tool_local" not in out
+
+    def test_generic_when_undeclared(self):
+        out = self._marker([])  # 受限白名单轮 / CLI 关
+        assert "read_file_range_tool" not in out and "search_files_tool" not in out
+        assert _names_in(out) == set()
+        assert "output truncated; full content saved to .agent" in out  # 兼容既有前缀钉
+
+
+# ------------------------------------------------- S419b 浏览器搜索错误指引门控
+class TestErrTipsNoLeak:
+    def _err(self, bound):
+        from py.web_search_browser import _err
+        try:
+            _bind(bound)
+            return _err("x")
+        finally:
+            _reset()
+
+    def test_fill_hint_only_when_declared(self):
+        out = self._err(["take_snapshot", "fill"])
+        assert "take_snapshot" in out and "fill" in out
+        assert "%XX" in out and "captcha_detected" in out
+
+    def test_generic_when_cdp_undeclared(self):
+        out = self._err([])
+        assert "take_snapshot" not in out and "fill" not in out
+        assert "%XX" in out and "captcha_detected" in out
+        assert _names_in(out) == set()
+
+
+# ------------------------------------------------- S419b cdp 落盘读取指引择名
+class TestCdpFileReadHint:
+    def test_picks_declared_or_none(self):
+        from py.cdp_tool import _file_read_hint
+        _reset()
+        assert _file_read_hint() == (None, None)
+        try:
+            _bind(["read_file_range_tool_local"])
+            assert _file_read_hint() == ("read_file_range_tool_local", None)
+        finally:
+            _reset()
+

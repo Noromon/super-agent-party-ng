@@ -136,9 +136,12 @@ def observe_round(st, request, tool_calls):
                 note = ("[LoopGuard] edit failed %d times on '%s'. Tools are now disabled for this run — "
                         "explain what could not be applied and ask the user." % (streak, path))
             elif streak >= NOTE_EDIT_FAIL:
+                # S419 清洗 Phase2（A类互指）：读工具名按引擎/声明集择，未声明则通用措辞
+                from py import tool_allowlist as _tal
+                _rt = _tal.pick("read_file_range_tool_local", "read_file_range_tool") or "re-read"
                 note = ("[LoopGuard] edit on '%s' failed %d times in a row. Before ANY next edit: "
-                        "read_file_range_tool_local the target lines and copy the ACTUAL on-disk text "
-                        "verbatim into old_string. Do NOT retry the previous old_string." % (path, streak))
+                        "%s the target lines and copy the ACTUAL on-disk text "
+                        "verbatim into old_string. Do NOT retry the previous old_string." % (path, streak, _rt))
             if note and entry is not None:
                 _append_note(entry[0], note)
                 logger.warning("[LoopGuard] %s x%s tid=%s -> %s", name, n, tid,

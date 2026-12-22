@@ -209,9 +209,14 @@ async def _call_vue_method_impl(method_name, args_list=None, timeout=None):
             # 直接回可读错误让 LLM 继续推理，后端协程不再无限挂起
             logging.getLogger("app").info(f"[Warn] {method_name} 超时（渲染进程繁忙）")
             if method_name == "renderOffscreenPage":
-                return ("web_render 超时：页面 JS 过重或站点很慢，渲染器未吐可用 DOM，本轮无可返回的部分正文。"
-                        "这通常与已开标签数无关，别靠减标签解决——改走 simple_fetch/markdown_new（只要静态文本时最快），"
-                        "或 new_page 单独开标签 + wait_for(text/selector) 等就绪后 get_page_markdown。")
+                from py import tool_allowlist as _tal
+                _crawler = _tal.pick("simple_fetch", "markdown_new")
+                _lead = ("web_render 超时：页面 JS 过重或站点很慢，渲染器未吐可用 DOM，本轮无可返回的部分正文。"
+                         "这通常与已开标签数无关，别靠减标签解决")
+                if _crawler:
+                    return _lead + (f"——改走 {_crawler}（只要静态文本时最快），"
+                                    "或 new_page 单独开标签 + wait_for(text/selector) 等就绪后 get_page_markdown。")
+                return _lead + "——用 new_page 单独开标签 + wait_for(text/selector) 等就绪后 get_page_markdown。"
             return ("浏览器操作超时：渲染主线程繁忙——通常是某个重 JS 页面霸占渲染进程，与打开标签「数量」关系不大。"
                     "处置：list_pages 查看各标签，close_page(tab_id) 关掉疑似卡死的页面，或稍候 30s 重试；"
                     "本次操作未生效，可安全重发。")
@@ -477,11 +482,22 @@ async def collect_list(item, fields, key="", max_items=120, max_scrolls=40, paus
             d["body_path"] = fp
             # 127.0.0.1 写死：本机工具调用方（S257 同款约定）
             d["body_url"] = f"http://127.0.0.1:{get_port()}/uploaded_files/{fn}"
+            _rt, _ = _file_read_hint()
             d["note"] = (f"完整 {d.get('collected')} 条已整体落盘 body_path"
-                         "（read_file_range_tool_local/grep 直读，免 token）；body_url 为同文件 HTTP 形式")
+                         + (f"（{_rt}/grep 直读，免 token）" if _rt else "（直读该文件，免 token）")
+                         + "；body_url 为同文件 HTTP 形式")
         except OSError:
             pass
     return json.dumps(d, ensure_ascii=False)
+
+
+def _file_read_hint():
+    """S419 清洗 Phase2（A类互指）：落盘文件读取指引按本轮声明集选引擎正确工具名——
+    docker 引擎用无 _local 变体，CLI 关/受限白名单轮（read 族未声明）退通用措辞，
+    杜绝教模型调用本轮不可调工具被 S404 判非法。"""
+    from py import tool_allowlist as _tal
+    return (_tal.pick("read_file_range_tool_local", "read_file_range_tool"),
+            _tal.pick("search_files_tool_local", "search_files_tool"))
 
 
 _PULL_POLLUTED_PREFIX = ("Error executing", "Failed networkWatch", "networkWatch err:",
@@ -604,9 +620,10 @@ async def _netw_read_postprocess(d):
             it["body_url"] = f"http://127.0.0.1:{get_port()}/uploaded_files/{fn}"
             if isinstance(it.get("b"), str):
                 it["b"] = it["b"][:200]  # 全文已在盘上，预览占位即可（S257 返回瘦身）
+            _rt, _ = _file_read_hint()
             it["b_note"] = (f"完整正文 {it.get('blen')} 字节已存 body_path"
-                            "（read_file_range_tool_local/grep 直读，免鉴权）；"
-                            "body_url 为同文件 HTTP 形式")
+                            + (f"（{_rt}/grep 直读，免鉴权）；" if _rt else "（直读该文件，免鉴权）；")
+                            + "body_url 为同文件 HTTP 形式")
             saved += 1
         except Exception:  # noqa: BLE001
             it["b_err"] = "全文拉取异常，预览 b 仍有效；可稍后重试 read"
@@ -638,12 +655,13 @@ async def _netw_read_postprocess(d):
                 if isinstance(it, dict):
                     brief.append({k: str(it.get(k))[:120] for k in ("u", "s", "blen")
                                   if it.get(k) is not None})
+            _rt, _st = _file_read_hint()
+            _who = (f"{_rt} 或 {_st}" if (_rt and _st) else (_rt or "本轮文件读取工具"))
             d2 = {"total": d.get("total"), "new_items": d.get("new_items"),
                   "returned": 0, "items": brief,
                   "note": (f"本次收割 {len(items)} 条超返回限额，完整清单（含各条 "
                            f"b 预览与 body_path/body_url）已存 {fp2}"
-                           "——用 read_file_range_tool_local 或 search_files_tool_local"
-                           "（path 传该绝对路径）读；想直接拿数据可加大 pattern 缩小增量再 read")}
+                           f"——用 {_who}（path 传该绝对路径）读；想直接拿数据可加大 pattern 缩小增量再 read")}
             if origin:
                 d2["note"] += f"；数据源 {origin}（相对路径资源拼该域名）"
             return json.dumps(d2, ensure_ascii=False)

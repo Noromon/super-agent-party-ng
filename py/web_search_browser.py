@@ -168,14 +168,16 @@ browser_search_tool = {
 }
 
 
-_ERR_TIPS = ("[引导] 若改用浏览器工具手动搜索：URL 里可直接写原样中文（Chromium 会自动编码）——"
-             "严禁手敲 %XX 百分号编码 CJK（手编极易出错，每个错 URL 都浪费一整轮导航往返）；"
-             "更稳的路径是 take_snapshot → fill 站内搜索表单，而非猜 URL；"
-             "看到 captcha_detected/安全验证 就停下请用户手动通过，勿换标签硬闯。")
-
-
 def _err(msg):
-    return f"[Error] 浏览器搜索失败：{msg}\n" + _ERR_TIPS
+    """S419 清洗 Phase2（A类互指）：take_snapshot/fill 属内置浏览器工具，其声明门（chromeMCP
+    internal）与 browser_lookup 独立——仅在真声明时才点名，否则退通用措辞，杜绝可见性泄漏。"""
+    from py import tool_allowlist as _tal
+    tips = ("[引导] URL 里可直接写原样中文（Chromium 会自动编码）——严禁手敲 %XX 百分号编码 CJK"
+            "（手编极易出错，每个错 URL 都浪费一整轮导航往返）；")
+    if _tal.is_declared("take_snapshot") and _tal.is_declared("fill"):
+        tips += "更稳的路径是 take_snapshot → fill 站内搜索表单，而非猜 URL；"
+    tips += "看到 captcha_detected/安全验证 就停下请用户手动通过，勿换标签硬闯。"
+    return f"[Error] 浏览器搜索失败：{msg}\n" + tips
 
 
 async def browser_available():

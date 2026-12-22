@@ -55,6 +55,15 @@ def is_declared(name):
     return bool(available(name))
 
 
+def pick(*names):
+    """S419：返回 names 中第一个本轮已声明者，否则 None——用于按引擎挑正确工具名
+    （如 read_file_range_tool_local vs docker 的 read_file_range_tool）。"""
+    for n in names:
+        if is_declared(n):
+            return n
+    return None
+
+
 def snapshot_into_entry(entry):
     """S416 Phase3：把本轮绑定的声明集快照进生成流 entry（_active_streams[stream_id]）。
 

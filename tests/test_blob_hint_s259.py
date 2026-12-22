@@ -20,15 +20,32 @@ JS = (ROOT / "static/js/methods/80_webview_agent.js").read_text(encoding="utf-8"
 _WEBP_B64 = base64.b64encode(b"RIFF\x04\x00\x00\x00WEBPVP8 ").decode()
 
 
+def _bind_cdp_view():
+    # S419b：具名 pixel-path 出路仅在 CDP 查看工具声明时给出；本测验证「声明时给具名」
+    from py import tool_allowlist as _tal
+    _tal.bind_from_tools([{"function": {"name": "take_screenshot"}},
+                          {"function": {"name": "take_snapshot"}}])
+
+
 def test_view_images_blob_gives_pixel_path_hint():
-    out = asyncio.run(server.view_images(["blob:https://tieba.baidu.com/8a3d-uuid"]))
-    assert "页面内存" in out and "take_screenshot" in out
-    assert "文件不存在" not in out  # 不再伪装成本地文件问题
+    _bind_cdp_view()
+    try:
+        out = asyncio.run(server.view_images(["blob:https://tieba.baidu.com/8a3d-uuid"]))
+        assert "页面内存" in out and "take_screenshot" in out
+        assert "文件不存在" not in out  # 不再伪装成本地文件问题
+    finally:
+        from py import tool_allowlist as _tal
+        _tal.bind_from_tools(None)
 
 
 def test_view_images_javascript_scheme_prefetch():
-    out = asyncio.run(server.view_images(["javascript:void(0)"]))
-    assert "非资源协议" in out and "take_screenshot" in out
+    _bind_cdp_view()
+    try:
+        out = asyncio.run(server.view_images(["javascript:void(0)"]))
+        assert "非资源协议" in out and "take_screenshot" in out
+    finally:
+        from py import tool_allowlist as _tal
+        _tal.bind_from_tools(None)
 
 
 def test_view_images_file_url_goes_local_channel(tmp_path, monkeypatch):

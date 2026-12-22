@@ -1341,10 +1341,14 @@ async def _maybe_inject_browser_vision(request, settings, images, fastapi_base_u
                         if not _image_magic_ok(_h):
                             poisoned.append(off)
                             break
+    from py import tool_allowlist as _tal
+    _view = ("如仍需该图：用 new_page 打开原始页面 + wait_for 等待渲染后 take_screenshot 查看，或换图片来源；"
+             if _tal.is_declared("new_page") and _tal.is_declared("take_screenshot")
+             else "如仍需该图：需换图片来源；")
     for off in poisoned:
         request.messages[inj0 + off]["content"] = [{"type": "text", "text":
             "[vision dropped] 登记的图片字节无效（非图像魔数，常见为防盗链/反爬 HTML 伪装成图片），已被框架剔除以保护本轮。"
-            "如仍需该图：用 new_page 打开原始页面 + wait_for 等待渲染后 take_screenshot 查看，或换图片来源；勿反复重试同一 URL。"}]
+            + _view + "勿反复重试同一 URL。"}]
         logging.getLogger("app").info("[S252] 注入图像魔数无效，已剔图留注记 (msg %d)", inj0 + off)
     if bad or poisoned:
         drop_entries = set(bad) | set(poisoned)

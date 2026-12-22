@@ -63,12 +63,18 @@ def _run_vi(monkeypatch, tmp_path, b64val):
 
 
 def test_external_html_bytes_rejected_at_source(monkeypatch, tmp_path):
-    out = _run_vi(monkeypatch, tmp_path, _HTML_B64)
-    assert "非有效图片字节" in out
-    assert "<!DOCTYPE" in out          # 前字节回显帮 agent 秒懂是防盗链页
-    assert "new_page" in out            # 给出可执行出路
-    landed = list((tmp_path / "up").glob("view_*")) if (tmp_path / "up").exists() else []
-    assert landed == []                 # 绝不落盘
+    from py import tool_allowlist as _tal  # S419b：new_page/take_screenshot 具名仅在声明时给出
+    _tal.bind_from_tools([{"function": {"name": "new_page"}},
+                          {"function": {"name": "take_screenshot"}}])
+    try:
+        out = _run_vi(monkeypatch, tmp_path, _HTML_B64)
+        assert "非有效图片字节" in out
+        assert "<!DOCTYPE" in out          # 前字节回显帮 agent 秒懂是防盗链页
+        assert "new_page" in out            # 给出可执行出路
+        landed = list((tmp_path / "up").glob("view_*")) if (tmp_path / "up").exists() else []
+        assert landed == []                 # 绝不落盘
+    finally:
+        _tal.bind_from_tools(None)
 
 
 def test_external_real_image_still_ok(monkeypatch, tmp_path):
@@ -122,13 +128,19 @@ def test_sweep_poisoned_image_dropped_with_note(monkeypatch):
           "content": f"Images attached for direct viewing: {poison_url} {good_url}"}
     req = _Req([{"role": "user", "content": "q"}, vi])
     n0 = len(req.messages)
-    entries = asyncio.run(server._maybe_inject_browser_vision(req, {}, [], "http://h/"))
-    inj = req.messages[n0:]
-    assert len(inj) == 2                       # 毒行不删行（保注记）
-    texts = [m["content"] for m in inj if isinstance(m.get("content"), str)]
-    assert any("[vision dropped]" in t and "new_page" in t for t in texts)
-    assert not any("base64" in str(m.get("content")) for m in inj)  # 请求体无毒图残留
-    assert len(entries) == 1 and all("webp" in (str(e)) or True for e in entries)
+    from py import tool_allowlist as _tal  # S419b：drop 注记里的 new_page 具名仅在声明时给出
+    _tal.bind_from_tools([{"function": {"name": "new_page"}},
+                          {"function": {"name": "take_screenshot"}}])
+    try:
+        entries = asyncio.run(server._maybe_inject_browser_vision(req, {}, [], "http://h/"))
+        inj = req.messages[n0:]
+        assert len(inj) == 2                       # 毒行不删行（保注记）
+        texts = [m["content"] for m in inj if isinstance(m.get("content"), str)]
+        assert any("[vision dropped]" in t and "new_page" in t for t in texts)
+        assert not any("base64" in str(m.get("content")) for m in inj)  # 请求体无毒图残留
+        assert len(entries) == 1 and all("webp" in (str(e)) or True for e in entries)
+    finally:
+        _tal.bind_from_tools(None)
 
 
 def test_retry_layer_wired():

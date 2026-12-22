@@ -88,13 +88,32 @@ class TestLoopGuardSameCall:
 
 class TestLoopGuardEditStreak:
     def test_three_fails_injects_directive(self):
-        st = {}
-        for _ in range(3):
-            req = _req([FAIL_TXT])
-            force = alg.observe_round(st, req, _calls([(EDIT, ARGS)]))
-        assert force is False
-        txt = _tool_texts(req)["t0"]
-        assert "read_file_range_tool_local" in txt and "Do NOT retry" in txt
+        from py import tool_allowlist as _tal
+        # S419：读工具名按声明集择——声明时点名，未声明退通用 "re-read"
+        _tal.bind_from_tools([{"function": {"name": "read_file_range_tool_local"}}])
+        try:
+            st = {}
+            for _ in range(3):
+                req = _req([FAIL_TXT])
+                force = alg.observe_round(st, req, _calls([(EDIT, ARGS)]))
+            assert force is False
+            txt = _tool_texts(req)["t0"]
+            assert "read_file_range_tool_local" in txt and "Do NOT retry" in txt
+        finally:
+            _tal.bind_from_tools(None)
+
+    def test_edit_fail_directive_generic_when_read_undeclared(self):
+        from py import tool_allowlist as _tal
+        _tal.bind_from_tools([])  # 受限白名单轮：读族未声明 → 不点名
+        try:
+            st = {}
+            for _ in range(3):
+                req = _req([FAIL_TXT])
+                alg.observe_round(st, req, _calls([(EDIT, ARGS)]))
+            txt = _tool_texts(req)["t0"]
+            assert "read_file_range_tool_local" not in txt and "re-read" in txt and "Do NOT retry" in txt
+        finally:
+            _tal.bind_from_tools(None)
 
     def test_five_fails_force(self):
         st = {}
