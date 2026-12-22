@@ -827,14 +827,24 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
     except Exception as _pse:
         logging.getLogger("app").warning("[PathScope] 路径门异常（放行）: %r", _pse)
 
-    # ==================== 4. 常规工具处理逻辑 (原有代码) ====================
+    # ==================== 4. 单一来源路由（S413：tool_catalog 为「如何派发」唯一权威） =========
+    # 此前「如何执行」由各分支隐式成员判定散落决定（名字含 custom_http_/comfyui_ 子串、
+    # 独立客户端 _tools、任务名硬列表）；现统一由 catalog.resolve 判来源后显式路由。
+    # external/task 的命中集合与既有执行器严格等价，零行为漂移；builtin/mcp/ext 仍走
+    # 下方 _TOOL_HOOKS 与 _dispatch_unknown_tool 既有路径（其分类亦源自同一 resolver）。
+    # 复刻既有 dispatch_external_tool 的 multi_tool_use. 前缀剥离（供后续 hooks/unknown 查找；
+    # 此前该剥离是 dispatch_external_tool 无条件调用的副作用，现 external 仅按来源进入，需显式补回）。
+    from py.tool_allowlist import _normalized as _norm413
+    tool_name = _norm413(tool_name)
+    from py import tool_catalog as _tc413
+    _spec413 = _tc413.resolve(tool_name, settings)
+    if _spec413 is not None and _spec413.source in _tc413.EXTERNAL_SOURCES:
+        tool_name, handled = await _dispatch_external_tool(tool_name, tool_params, settings)
+        if handled is not None:
+            return handled
 
-    tool_name, handled = await _dispatch_external_tool(tool_name, tool_params, settings)
-    if handled is not None:
-        return handled
-                
-    # ==================== 5. 任务中心工具特殊处理 ====================
-    if tool_name in ["create_subtask", "query_task_progress", "cancel_subtask","finish_task"]:
+    # ==================== 5. 任务中心工具（catalog 判 source=task） ====================
+    if _spec413 is not None and _spec413.source == _tc413.SOURCE_TASK:
         return await _dispatch_task_center_tool(tool_name, tool_params, settings)
 
     if tool_name not in _TOOL_HOOKS:
