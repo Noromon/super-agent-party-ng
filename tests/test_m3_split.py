@@ -106,13 +106,13 @@ def _pb_funcs():
 # S304：composition root 终态锁——server.py 为端点/lifespan/全局状态装配层，
 # 只准缩不许涨（re-export import 行浮动在预算内）；引擎文件同法冻结现值。
 FILE_LINE_BUDGETS = {
-        "server.py": 3209,  # S394c: remove_kb path_under 围栏（3206→3209）
+        "server.py": 3216,  # S394c: remove_kb path_under 围栏（3206→3209）；S419c: env-info 执行具名按权限模式门控（local+ds，+7）
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1803,   # S390: 桌面截图入注入管道（1797→1799）；S419b: 图像魔数注记按声明集门控 CDP 具名（1799→1803）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
     "py/stream_prep.py": 1570,  # S385: 召回剥噪+移尾（1554→1557）；S398: _stream_web_search_pre 恒追加 browser_lookup（1557→1570）
     "py/complete_engine.py": 1095,  # S398: 单点绑定 helper + web 搜索恒追加 browser_lookup（1010→1030）；S399: 非流式 drain helper（1030→1040）；S403: 循环内空响应/泄漏加固 helper（1040→1070）；S405: cowork 两引擎对齐 helper _ns_cowork_align（1070→1095）
-    "py/prompt_builders.py": 1124,  # S393: S319 规矩加⑤抽象优先限定（1122→1124）
+    "py/prompt_builders.py": 1132,  # S393: S319 规矩加⑤抽象优先限定（1122→1124）；S419c: get_system_context 执行具名参数门控（1124→1132）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）
     "py/stream_response.py": 645,  # S383: +inflight 无痕豁免条件 1 行（610→611）；S398: web 搜索预处理后防御性重绑（611→620）；S403: 循环内空响应/正文泄漏加固（620→645）
     "py/vision_tools.py": 618,  # S392: 二手上限单键装配 +8（601→609）；S419b: blob/防盗链提示按声明集门控 CDP 具名（609→618）

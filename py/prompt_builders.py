@@ -173,9 +173,12 @@ async def read_agents_md(cwd: str) -> str:  # 返回str而不是list
         logging.getLogger("app").info(f"Error reading AGENTS.md: {e}")
         return ""
 
-def get_system_context(cwd: str = None) -> str:
+def get_system_context(cwd: str = None, command_tool: str = "shell_tool_local") -> str:
     """
     获取当前系统环境的详细描述，帮助 AI 适配正确的命令和路径格式
+
+    command_tool：本轮可用的命令执行工具具名；plan/auto-approve 等禁用执行的模式下
+    由调用方传 None，避免在 system 里点名一个本轮根本不可达的工具（S419c 清洗）。
     """
     system = platform.system()
     release = platform.release()
@@ -199,12 +202,17 @@ def get_system_context(cwd: str = None) -> str:
     if cwd:
         cwd_line = f"\n7. 当前工作目录：{cwd} —— 所有相对路径（文件与命令）均相对此目录解析；工具调用尽量使用相对路径\n"
 
+    if command_tool:
+        cmd_line = f"3. 执行 {command_tool} 时，命令必须符合当前系统的语法规范"
+    else:
+        cmd_line = "3. 命令执行类工具在本模式下受限或不可用；若可用，命令必须符合当前系统的语法规范"
+
     return f"""【环境信息】操作系统：{system} {release} | Shell：{shell}
 
 ⚠️ 重要提示：
 1. {path_hint}
 2. {command_hint}
-3. 执行 shell_tool_local 时，命令必须符合当前系统的语法规范
+{cmd_line}
 4. 路径分隔符：Windows 使用反斜杠(\\)，Unix 使用正斜杠(/)
 5. 如果需要使用网络端口，请尽可能选择不常用的端口，避免冲突，例如：10000 以上的端口
 6. 请尽量使用相对路径，避免使用绝对路径，以免在跨平台时出现问题{cwd_line}"""

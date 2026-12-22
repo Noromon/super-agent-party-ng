@@ -208,3 +208,23 @@ class TestCdpFileReadHint:
         finally:
             _reset()
 
+
+# ------------------------------------------------- S419c env-info 执行工具具名门控
+class TestEnvInfoCommandToolGating:
+    def test_default_names_shell_tool_local(self):
+        from py.prompt_builders import get_system_context
+        assert "shell_tool_local" in get_system_context(cwd=".")  # 默认模式可达 → 点名
+
+    def test_generic_when_execution_disabled(self):
+        from py.prompt_builders import get_system_context
+        out = get_system_context(cwd=".", command_tool=None)  # plan/auto-approve
+        assert "shell_tool_local" not in out
+        assert "命令执行类工具在本模式下受限" in out
+        assert "命令必须符合当前系统的语法规范" in out  # 通用指引仍在，只是不点名
+
+    def test_server_wiring_gates_local_and_ds(self):
+        src = open(os.path.join(_ROOT, "server.py"), encoding="utf-8").read()
+        assert '_cmd_tool = None if permissionMode in ("plan", "auto-approve")' in src
+        assert "command_tool=_cmd_tool" in src  # local：禁用执行传 None
+        assert "system_context.replace(" in src and '"2. 执行 docker_sandbox' in src  # ds：中和具名行
+

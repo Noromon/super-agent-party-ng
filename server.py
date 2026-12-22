@@ -1327,11 +1327,18 @@ async def tools_change_messages(request: ChatRequest, settings: dict):
         
         if engine == "local":
             # 在本地环境下，首先注入系统环境信息
-            system_context = get_system_context(cwd=cwd)
+            # S419c：plan/auto-approve 禁用执行 → 不在 system 点名 shell_tool_local
+            _cmd_tool = None if permissionMode in ("plan", "auto-approve") else "shell_tool_local"
+            system_context = get_system_context(cwd=cwd, command_tool=_cmd_tool)
             content_append(request.messages, 'system', system_context)
         elif engine == "ds":
             # 在 Docker 环境下，注入系统环境信息
             system_context = DOCKER_ENV_INFO
+            # S419c：golden 钉死常量本体，仅在禁用执行的模式下中和 docker_sandbox 具名行
+            if permissionMode in ("plan", "auto-approve"):
+                system_context = system_context.replace(
+                    "2. 执行 docker_sandbox 时，命令必须符合 Linux 的语法规范",
+                    "2. 命令执行类工具在本模式下受限或不可用；若可用，命令必须符合 Linux 的语法规范")
             content_append(request.messages, 'system', system_context)
         elif engine == "wsl":
             # 在 WSL 环境下，注入 Linux (WSL2) 环境信息（S132/A13）
