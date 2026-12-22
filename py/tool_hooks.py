@@ -632,6 +632,28 @@ def _external_channel_approval(tool_name, tool_params, settings):
         return None
 
 
+def authorize(tool_name, tool_params, settings):
+    """S414：统一授权闸入口 = 单一授权路径（dispatch 与 precheck 共用）。
+    依次过 plan 硬拦 / S393 治理 / S394 动态+party / S412 外部通道 / 敏感工具，
+    命中即返第一个非 None 的审批哨兵，全过返 None。顺序与原 _dispatch_tool_impl 及
+    _approval_precheck 内联五闸逐字一致（行为不变）。
+    路径门（path_scope）因 dispatch 需注入 grants、precheck 只读不注入，语义分叉，
+    故留两调用方各自处理，不入本函数（它非「名字级审批」而是「路径目标门 + 授权注入」）。"""
+    _blk = _plan_mode_block(tool_name, settings)
+    if _blk is not None:
+        return _blk
+    _ap = _s393_approval(tool_name, tool_params, settings)
+    if _ap is not None:
+        return _ap
+    _ap394 = _s394_approval(tool_name, tool_params, settings)
+    if _ap394 is not None:
+        return _ap394
+    _ap412 = _external_channel_approval(tool_name, tool_params, settings)
+    if _ap412 is not None:
+        return _ap412
+    return _sensitive_approval(tool_name, tool_params, settings)
+
+
 def _approval_precheck(tool_name, tool_params, settings):
     """S172：审批/路径门必须在 dispatch **之前**同步预检——asyncTools 管道曾先回
     「已启动」占位文本、把审批哨兵吞进后台结果表，导致 pending_abort 永不触发、
@@ -639,22 +661,11 @@ def _approval_precheck(tool_name, tool_params, settings):
     与 dispatch_tool 相同的只读检查；命中返回哨兵，未命中 None（不注入 grants，零副作用）。"""
     # S395：plan 硬拦与 dispatch 同闸（asyncTools 管道曾只靠声明层隐藏，
     # 幻觉名/陈旧声明可绕过——执行层同步补死）。
-    _blk = _plan_mode_block(tool_name, settings)
-    if _blk is not None:
-        return _blk
-    # S393：治理闸（自提权/浏览器 JS 私网目标/灵动岛状态改动；yolo 同族豁免）。
-    _ap = _s393_approval(tool_name, tool_params, settings)
+    # S414：单一授权路径——五闸（plan/S393/S394/S412/敏感）折叠进 authorize()，
+    # 顺序逐字保持；路径门在下方单独只读检查（不注入 grants）。
+    _ap = authorize(tool_name, tool_params, settings)
     if _ap is not None:
         return _ap
-    _ap394 = _s394_approval(tool_name, tool_params, settings)  # S394b：动态工具/审批规则写侧
-    if _ap394 is not None:
-        return _ap394
-    _ap412 = _external_channel_approval(tool_name, tool_params, settings)  # S412：外部通道族统一送审
-    if _ap412 is not None:
-        return _ap412
-    approval = _sensitive_approval(tool_name, tool_params, settings)
-    if approval is not None:
-        return approval
     try:
         from py import path_scope
         _ps = path_scope.evaluate(tool_name, tool_params or {}, settings)
@@ -789,23 +800,11 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
     # ==================== 3. 权限拦截逻辑 (Human-in-the-loop) ====================
     # 敏感/受限工具清单单一来源=py/tool_registry.py（E-1，顶部已导入）
     # 规则 0: 计划模式只读硬拦截（对全部写入/执行类工具生效，不经审批弹窗）
-    blocked = _plan_mode_block(tool_name, settings)
-    if blocked is not None:
-        return blocked
-
-    # 只有当调用的工具属于敏感工具列表时才进行拦截检查
-    _ap393 = _s393_approval(tool_name, tool_params, settings)  # S393：治理闸（complete 引擎同闸）
-    if _ap393 is not None:
-        return _ap393
-    _ap394 = _s394_approval(tool_name, tool_params, settings)  # S394b：动态工具/审批规则写侧
-    if _ap394 is not None:
-        return _ap394
-    _ap412 = _external_channel_approval(tool_name, tool_params, settings)  # S412：外部通道族统一送审
-    if _ap412 is not None:
-        return _ap412
-    approval = _sensitive_approval(tool_name, tool_params, settings)
-    if approval is not None:
-        return approval
+    # S414：单一授权路径——plan/S393/S394/S412/敏感五闸折叠进 authorize()（顺序逐字保持）。
+    # 路径门（S153）在下方单独处理（需注入 grants，与 precheck 语义分叉，不入 authorize）。
+    _ap = authorize(tool_name, tool_params, settings)
+    if _ap is not None:
+        return _ap
 
     # S153: 路径门（工作区外本地路径 / 读取族任意本地路径）——独立于工具名白名单
     # （opencode external_directory 语义；哨兵复用 → 前端审批卡与 IM /y/n/a 自动生效）

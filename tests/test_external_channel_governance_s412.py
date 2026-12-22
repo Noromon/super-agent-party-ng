@@ -129,6 +129,27 @@ class TestApprovedExecExternal:
         assert "not found" in out["result"]
 
 
+class TestAuthorizeSingleEntry:
+    # S414：五闸折叠进单一 authorize()，行为=原内联序列；dispatch 与 precheck 共用。
+    def test_authorize_sends_external(self, tmp_path):
+        out = th.authorize("custom_http_foo", {}, _settings(cc=str(tmp_path)))
+        assert out and out.startswith(AP) and "外部通道" in out
+
+    def test_authorize_yolo_none(self, tmp_path):
+        assert th.authorize("custom_http_foo", {}, _settings("yolo", str(tmp_path))) is None
+
+    def test_authorize_benign_read_none(self, monkeypatch, tmp_path):
+        fake = SimpleNamespace(_TOOL_HOOKS={"read_file_tool_local": object()}, node_ext_mcp_tools={})
+        monkeypatch.setattr(th, "_srv", lambda: fake)
+        assert th.authorize("read_file_tool_local", {"path": "a.txt"}, _settings(cc=str(tmp_path))) is None
+
+    def test_precheck_and_authorize_agree_external(self, monkeypatch, tmp_path):
+        fake = SimpleNamespace(_TOOL_HOOKS={"_x": object()}, node_ext_mcp_tools={})
+        monkeypatch.setattr(th, "_srv", lambda: fake)
+        st = _settings(cc=str(tmp_path))
+        assert bool(th._approval_precheck("custom_http_foo", {}, st)) == bool(th.authorize("custom_http_foo", {}, st))
+
+
 @pytest.fixture(autouse=True)
 def _clean_allowlist():
     yield
