@@ -729,6 +729,7 @@ def _ns_bind_final(request, tools):
     不复发。纪律注入也随终态声明集（能看到 browser_lookup 时
     browse 纪律才有意义）。"""
     _tool_allowlist.bind_from_tools(tools)
+    _tool_allowlist.snapshot_into_entry(_current_stream_entry.get())  # S416：声明集快照入流 entry，批复执行通道同源校验
     _srv()._inject_tool_discipline(request, tools)  # S204: 纪律随终态声明集
 
 

@@ -63,11 +63,23 @@ async def execute_approved_tool(tool_name, tool_params, approval_type="once", st
     """
     # 安全围栏：所属生成流已被用户取消时，拒绝执行审批工具
     _appr_stream_id = stream_id
-    if _appr_stream_id:
-        _appr_entry = _srv()._active_streams.get(_appr_stream_id)
-        if _appr_entry and _appr_entry.get("cancelled"):
-            logging.getLogger("app").info(f"[Cancel] 拒绝执行工具 {tool_name}：其生成流 {_appr_stream_id} 已被取消")
-            return {"result": "[Cancelled] 该工具所属的生成已被用户取消，拒绝执行"}
+    _appr_entry = _srv()._active_streams.get(_appr_stream_id) if _appr_stream_id else None
+    if _appr_entry and _appr_entry.get("cancelled"):
+        logging.getLogger("app").info(f"[Cancel] 拒绝执行工具 {tool_name}：其生成流 {_appr_stream_id} 已被取消")
+        return {"result": "[Cancelled] 该工具所属的生成已被用户取消，拒绝执行"}
+    # S416 Phase3：第二执行通道回灌声明集单一权威——若审批所属生成流带声明集快照
+    # （生成轮绑定后由 tool_allowlist.snapshot_into_entry 写入 _active_streams[stream_id]
+    # ["_decl_exec"]），被批工具必须落在该集合内。模型只能调用本轮可见工具，故合法批复
+    # 永不被误拒；快照缺失（无 stream_id / 生成流已清理 / 生成轮未绑定）向后兼容不约束。
+    _decl416 = (_appr_entry or {}).get("_decl_exec")
+    if _decl416 is not None:
+        from py import tool_allowlist as _tal416
+        if tool_name not in _decl416 and _tal416._normalized(tool_name) not in _decl416:
+            logging.getLogger("app").warning(
+                "[Decl-Exec] 批复执行拒绝：'%s' 不在生成流 %s 的声明集内",
+                str(tool_name)[:64], _appr_stream_id)
+            return {"result": f"非法工具调用：'{str(tool_name)[:64]}' 不在该次生成的工具声明中"
+                              "（批复执行通道与声明集同源校验）。"}
     # S185：审批执行一次性消费（helper 内实现幂等吞掉重复批复）
     _dedup_hit = await _srv()._approval_exec_dedup(_appr_stream_id, tool_name, tool_params, approval_type)
     if _dedup_hit is not None: return _dedup_hit

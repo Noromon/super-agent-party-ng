@@ -138,6 +138,7 @@ async def stream_generator(client, reasoner_client, request, settings, fastapi_b
         # 如果是子智能体调用，或者指定了工具过滤规则
         tools = _stream_filter_tools(request, tools)
         _tool_allowlist.bind_from_tools(tools)  # S345：执行层白名单绑定（终态声明=执行边界）
+        _tool_allowlist.snapshot_into_entry(_st.get("_entry"))  # S416：声明集快照入流 entry，供批复执行通道同源校验
 
         logging.getLogger("app").info(tools)
 

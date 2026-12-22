@@ -41,6 +41,20 @@ def current():
     return _var.get()
 
 
+def snapshot_into_entry(entry):
+    """S416 Phase3：把本轮绑定的声明集快照进生成流 entry（_active_streams[stream_id]）。
+
+    批复执行通道在独立任务上下文运行、contextvar 不回流，故经 stream_id 取回此快照
+    并强制——把第二执行通道回灌到声明集单一权威。current()=None（生成轮未绑定=无约束）
+    不写；entry 非 dict 静默跳过（快照缺失=执行端向后兼容，不额外约束）。
+    """
+    if not isinstance(entry, dict):
+        return
+    cur = _var.get()
+    if cur is not None:
+        entry["_decl_exec"] = cur
+
+
 def _normalized(name):
     n = str(name or "")
     if "multi_tool_use." in n:
