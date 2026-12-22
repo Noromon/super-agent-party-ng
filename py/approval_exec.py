@@ -191,6 +191,19 @@ async def _run_approved_hook(tool_name, tool_params, settings=None):
                 if isinstance(_t, dict) and _t.get('name') == tool_name:
                     _r = await call_node_extension_tool(_ext_id, tool_name, tool_params)
                     return {"result": _r if isinstance(_r, str) else str(_r)}
+        # S412：外部通道族（custom_http/comfyui/HA/ChromeMCP/SQL）批复后执行——它们不在
+        # 上面三张表内；Phase1 起这些族先经统一送审，批复后必须能跑，否则审批反而废掉这些
+        # 工具。仅当 tool_catalog 判为 EXTERNAL_SOURCES 才走统一执行器（避免误伤未知名）。
+        try:
+            from py import tool_catalog
+            _sp412 = tool_catalog.resolve(tool_name, settings)
+            if _sp412 is not None and _sp412.source in tool_catalog.EXTERNAL_SOURCES:
+                from py.tool_dispatch import dispatch_external_tool
+                _n412, _ext412 = await dispatch_external_tool(tool_name, tool_params or {}, settings or {})
+                if _ext412 is not None:
+                    return {"result": _ext412 if isinstance(_ext412, str) else str(_ext412)}
+        except Exception as _e412:
+            return {"result": f"Error executing {tool_name}: {str(_e412)}"}
         return {"result": f"Tool {tool_name} not found in backend registry."}
     try:
         if tool_name in ("shell_tool_local", "docker_sandbox", "shell_tool_wsl"):

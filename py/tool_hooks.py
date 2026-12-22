@@ -601,6 +601,37 @@ def _s394_approval(tool_name, tool_params, settings):
         return None
 
 
+def _external_channel_approval(tool_name, tool_params, settings):
+    """S412：外部通道族（custom_http/comfyui/HA/ChromeMCP/SQL）统一治理。
+    这些族既不在 default_gate 的 _TOOL_HOOKS 成员域、也不在 dyn_origin 的 ext/mcp 成员域，
+    此前经 tool_dispatch.dispatch_external_tool 在全部审批闸之后直通执行=default 模式零审批。
+    现由 tool_catalog 单一 resolver 判来源，命中 EXTERNAL_SOURCES 即在 default/auto-approve
+    下送审（yolo 同族豁免；已批过经 grant_suppresses 免审；换工具/未批仍送审）。
+    名字级授权，与 MCP/扩展动态工具模型一致（用户决策）。"""
+    try:
+        from py import gov_gates
+        if gov_gates.mode_bypasses(settings):
+            return None
+        from py import tool_catalog
+        spec = tool_catalog.resolve(tool_name, settings)
+        if spec is None or spec.source not in tool_catalog.EXTERNAL_SOURCES:
+            return None
+        if gov_gates.grant_suppresses(tool_name, tool_params, settings):
+            return None
+        _reason = f"外部通道工具（{spec.origin}）尚未获得本机授权"
+        gov_gates.log_gate(tool_name, _reason)
+        from py.tool_dispatch import _approval_payload
+        try:
+            _pm = gov_gates.current_engine_mode(settings)
+        except Exception:
+            _pm = "default"
+        return _approval_payload(tool_name, tool_params, _pm,
+                                 (settings or {}).get("CLISettings", {}).get("cc_path"),
+                                 reason=_reason)
+    except Exception:
+        return None
+
+
 def _approval_precheck(tool_name, tool_params, settings):
     """S172：审批/路径门必须在 dispatch **之前**同步预检——asyncTools 管道曾先回
     「已启动」占位文本、把审批哨兵吞进后台结果表，导致 pending_abort 永不触发、
@@ -618,6 +649,9 @@ def _approval_precheck(tool_name, tool_params, settings):
     _ap394 = _s394_approval(tool_name, tool_params, settings)  # S394b：动态工具/审批规则写侧
     if _ap394 is not None:
         return _ap394
+    _ap412 = _external_channel_approval(tool_name, tool_params, settings)  # S412：外部通道族统一送审
+    if _ap412 is not None:
+        return _ap412
     approval = _sensitive_approval(tool_name, tool_params, settings)
     if approval is not None:
         return approval
@@ -766,6 +800,9 @@ async def _dispatch_tool_impl(tool_name: str, tool_params: dict, settings: dict)
     _ap394 = _s394_approval(tool_name, tool_params, settings)  # S394b：动态工具/审批规则写侧
     if _ap394 is not None:
         return _ap394
+    _ap412 = _external_channel_approval(tool_name, tool_params, settings)  # S412：外部通道族统一送审
+    if _ap412 is not None:
+        return _ap412
     approval = _sensitive_approval(tool_name, tool_params, settings)
     if approval is not None:
         return approval
