@@ -226,3 +226,69 @@ class TestApprovalExecSourceOfTruth:
         while time.time() < _end and not marker.exists():
             time.sleep(0.3)
         assert marker.exists(), f"被批 shell 命令应执行并生成 marker，实得: {pos}"
+
+
+# --------------------------------------------------------------------------- G4
+def _desc_texts(tool):
+    """递归收集单个工具 schema 内所有 description 字符串（含 function 与参数级）。"""
+    texts = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k == "description" and isinstance(v, str):
+                    texts.append(v)
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for it in node:
+                walk(it)
+
+    walk(tool)
+    return texts
+
+
+def _is_external(nm):
+    return ("__" in nm
+            or nm.startswith(("custom_http_", "comfyui_", "mcp_", "chrome_mcp", "ha_")))
+
+
+class TestDescriptionCrossNameSubsetDeclared:
+    """S421 端到端：真实出站 tools 的 schema description（含参数级）里的跨工具具名
+    ⊆ 本轮声明集。S421a 净化器若有旁路（后建工具引用未声明名等）会在此暴露。
+    复用净化器同一具名宇宙（tool_allowlist._san_patterns）——守卫与修复完全同标。"""
+
+    def _assert_subset(self, body, require_present=False):
+        from py import tool_allowlist as _ta
+        pats = _ta._san_patterns()
+        declared = _declared_names(body)
+        present_declared = set()
+        leak = set()
+        for t in body.get("tools", []):
+            nm = t.get("function", {}).get("name", "")
+            if not nm or _is_external(nm):  # 外部族用户自撰，净化器跳过，守卫同豁免
+                continue
+            blob = "\n".join(_desc_texts(t))
+            for name, pat in pats.items():
+                if name in declared:
+                    if pat.search(blob):
+                        present_declared.add(name)
+                    continue
+                if pat.search(blob):
+                    leak.add((nm, name))
+        assert not leak, f"出站 description 泄漏未声明工具名: {sorted(leak)}"
+        if require_present:
+            assert present_declared, "非空判定：应有声明工具的 description 点名了已声明的同族工具名"
+
+    def test_default_round_descriptions_subset(self, sap, mock_llm):
+        mock_llm.script([{"kind": "text", "content": "ok s421 g4"}])
+        post_chat(sap, {"messages": [{"role": "user", "content": "hi"}]}, stream=False)
+        body = mock_llm.history[0]
+        assert body.get("tools"), "默认轮应声明若干工具"
+        self._assert_subset(body, require_present=True)
+
+    def test_browse_round_descriptions_subset(self, sap_browser, mock_llm):
+        mock_llm.script([{"kind": "text", "content": "ok s421 g4b"}])
+        post_chat(sap_browser, {"messages": [{"role": "user", "content": "open a web page"}]},
+                  stream=False)
+        self._assert_subset(mock_llm.history[0])
