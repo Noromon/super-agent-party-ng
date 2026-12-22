@@ -19,6 +19,7 @@ import logging
 import re
 import socket
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 # 严格度序：数值大=更严格。放松=新值严格度低于当前值（收紧/同值直放）。
 MODE_RANK = {"plan": 4, "default": 3, "auto-approve": 2,
@@ -178,6 +179,57 @@ def _resolve_private(host):
         return False  # 解析失败按公网（避免 precheck 误拦/拖慢正常浏览）
 
 
+def _inet_aton_v4(host):
+    """S422b：把非规范 IPv4（纯十进制 2130706433、八进制 0177.0.0.1、十六进制
+    0x7f.0.0.1、缩写 127.1 等 Chromium/inet_aton 可识别形态）归一为点分十进制，
+    否则 ipaddress/DNS 会漏判成公网。返回点分 IP 字符串；非此类返回 None。"""
+    s = str(host or "").strip()
+    if not s:
+        return None
+    parts = s.split(".")
+    if not 1 <= len(parts) <= 4 or any(p == "" for p in parts):
+        return None
+    vals = []
+    for p in parts:
+        p = p.strip()
+        low = p.lower()
+        try:
+            if low.startswith("0x"):
+                v = int(p, 16)
+            elif low.startswith("0b"):
+                v = int(p, 2)
+            elif len(p) > 1 and p[0] == "0":
+                v = int(p, 8)   # inet_aton：前导 0 = 八进制（int(p,0) 在 py3 拒绝 0177）
+            else:
+                v = int(p, 10)
+        except ValueError:
+            return None
+        if v < 0:
+            return None
+        vals.append(v)
+    n = len(vals)
+    try:
+        if n == 1:
+            if vals[0] >= 2 ** 32:
+                return None
+            total = vals[0]
+        elif n == 2:
+            if vals[0] >= 2 ** 8 or vals[1] >= 2 ** 24:
+                return None
+            total = (vals[0] << 24) | vals[1]
+        elif n == 3:
+            if vals[0] >= 2 ** 8 or vals[1] >= 2 ** 8 or vals[2] >= 2 ** 16:
+                return None
+            total = (vals[0] << 24) | (vals[1] << 16) | vals[2]
+        else:
+            if any(v >= 2 ** 8 for v in vals):
+                return None
+            total = (vals[0] << 24) | (vals[1] << 16) | (vals[2] << 8) | vals[3]
+        return str(ipaddress.IPv4Address(total))
+    except Exception:
+        return None
+
+
 def host_is_private(host):
     """host/IP 是否内网·本机·链路本地·保留址（S406 fail-closed 加固）。
     覆盖：带括号 IPv6 [::1]/[::1]:8080、裸 IPv6（::1/fe80::1/fc00::）、
@@ -199,7 +251,14 @@ def host_is_private(host):
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
-        return _resolve_private(host)
+        norm = _inet_aton_v4(host)  # S422b：十进制/八进制/十六进制/缩写 IPv4 归一
+        if norm is not None:
+            try:
+                ip = ipaddress.ip_address(norm)
+            except ValueError:
+                return _resolve_private(host)
+        else:
+            return _resolve_private(host)
     return bool(ip.is_private or ip.is_loopback or ip.is_link_local
                 or ip.is_reserved or ip.is_unspecified)
 
@@ -209,8 +268,36 @@ def script_hits_private(script_code):
 
 
 def _url_host(url):
-    m = re.match(r"\s*https?://([^/\s]+)", str(url or ""), re.I)
-    return m.group(1) if m else ""
+    """提取 URL 主机(含端口，去 scheme 与 userinfo)：覆盖任意 scheme（http/ws/wss/
+    gopher…）与协议相对 //host；供 host_is_private 判定。解析不出主机返回 ""。
+    S422b：旧实现仅 https?://，使 ws://、//169.254.169.254、file:// 等绕过私网判定。"""
+    s = str(url or "").strip()
+    if not s:
+        return ""
+    if s.startswith("//"):
+        s = "http:" + s  # 让 urlsplit 认这是 authority 而非 path
+    try:
+        netloc = urlsplit(s).netloc
+    except Exception:
+        return ""
+    return netloc.rsplit("@", 1)[-1]  # 去 userinfo，留 host[:port]
+
+
+def _origin_bearing(target):
+    """是否携带 scheme 或 authority（:// 或 // 开头）——用于 fail-closed 判定。"""
+    s = str(target or "").strip()
+    return "://" in s or s.startswith("//")
+
+
+def _browser_param_host(target):
+    """浏览器 URL 参数靶 host：origin-bearing 走 _url_host（任意 scheme///host）；
+    裸 host[:port]/path 形态补 http:// 再解析。空返回 ""。"""
+    t = str(target or "").strip()
+    if not t:
+        return ""
+    if not _origin_bearing(t):
+        t = "http://" + t
+    return _url_host(t)
 
 
 def evaluate_gate(script_code, page_url):
@@ -245,9 +332,16 @@ def browser_gate(tool_name, tool_params, page_url):
     key = _BROWSER_URL_PARAM_TOOLS.get(tool_name)
     if key:
         target = str(tp.get(key) or "")
-        if target and not target.lower().startswith(("http://", "https://")):
-            target = "http://" + target  # 裸 host[:port]/path 形态（含 web_render original_url，S406）
-        return bool(_url_host(target) and host_is_private(_url_host(target)))
+        if not target:
+            return False
+        h = _browser_param_host(target)
+        if h and host_is_private(h):
+            return True
+        # S422b fail-closed：带 scheme/authority 却解析不出可判定主机（file://、
+        # 畸形 //x 等）一律送审，避免旧「盲补 http://」把 ws///file 形态洗成公网绕过。
+        if not h and _origin_bearing(target):
+            return True
+        return False
     if tool_name == "webview_cookie":
         # 任意分区 cookie 读写：目标 url 或跟踪页任一私网即拦
         if _url_host(tp.get("url") or "") and host_is_private(_url_host(tp.get("url") or "")):
@@ -296,10 +390,7 @@ def browser_target_host(tool_name, tool_params, page_url=""):
         tp = tool_params or {}
         key = _BROWSER_URL_PARAM_TOOLS.get(tool_name)
         if key:
-            target = str(tp.get(key) or "")
-            if target and not target.lower().startswith(("http://", "https://")):
-                target = "http://" + target  # 与 browser_gate 同口径（含 original_url，S406）
-            return _url_host(target)
+            return _browser_param_host(tp.get(key))  # 与 browser_gate 同口径（含 original_url）
         if tool_name == "webview_cookie":
             return _url_host(tp.get("url") or "") or _url_host(page_url)
         if tool_name in _BROWSER_TRACKED_TOOLS:
