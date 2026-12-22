@@ -732,6 +732,30 @@ def _ns_bind_final(request, tools):
     _srv()._inject_tool_discipline(request, tools)  # S204: 纪律随终态声明集
 
 
+def _ns_cowork_align(request, settings, tools):
+    """S405：cowork 主智能体=纯编排器 / 子智能体补 finish_task——镜像
+    stream_response 127-140，两引擎一致。complete 路径此前无此逻辑：cowork 下
+    给了全量工具集，却又经共享总线 server.py:1320 注入 create_subtask/
+    query_task_progress 文案——可见性=可达性破裂（文案点名的工具不在声明集）。
+    非 cowork/非子智能体的常见路径原样返回（零漂移）。"""
+    _perm = _srv().cli_permission_mode_for(settings)
+    if not (request.is_sub_agent or (_perm == "cowork" and settings['CLISettings']['enabled'])):
+        return tools
+    from py.task_tools import (
+        create_subtask_tool as _cs_tool, query_tasks_tool as _qt_tool,
+        cancel_subtask_tool as _cx_tool, finish_task_tool as _ft_tool,
+    )
+    from py.tool_assembly import _ensure_tool_once
+    if _perm == "cowork" and not request.is_sub_agent:
+        tools = [_cs_tool, _qt_tool, _cx_tool]
+        if settings['CLISettings']['mode_change']:
+            from py.mode_change import mode_change_tool
+            tools.append(mode_change_tool)
+    if request.is_sub_agent:
+        _ensure_tool_once(tools, _ft_tool)
+    return _stream_filter_tools(request, tools)
+
+
 def _ns_drain_interjects(request):
     """S399：非流式轮边界 drain——入队插话追加进 request.messages
     （下一次 LLM 请求前无条件注入，无论前次推理以什么结尾）。
@@ -938,6 +962,7 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
             except Exception as e:
                 logging.getLogger("app").warning(f"Dify error: {e}")
         await _complete_web_search_setup(request, settings, user_prompt, tools, enable_web_search)
+        tools = _ns_cowork_align(request, settings, tools)
         _ns_bind_final(request, tools)  # S398: 单点绑定+纪律注入（终态声明唯一事实源）
         if kb_list:
             tools.append(kb_tool)

@@ -113,7 +113,9 @@ async def cancel_by_peer(platform: str, peer: str) -> bool:
     url = f"http://127.0.0.1:{get_port()}/v1/streams/cancel_by_peer"
     try:
         timeout = aiohttp.ClientTimeout(total=4)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
+        # S405：S394d 只补了 sid-cancel 与 import，此处变量形态 URL 的自调用漏带
+        # 鉴权头 → S394a 后 /v1 默认需 token 必 401 → 权威取消静默降级到 ledger。
+        async with aiohttp.ClientSession(timeout=timeout, headers=internal_auth_headers()) as session:
             async with session.post(url, json={"platform": platform,
                                                "peer": str(peer)}) as resp:
                 if resp.status == 200:

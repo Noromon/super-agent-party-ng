@@ -655,7 +655,7 @@ async def docker_sandbox(command: str, background: bool = False, timeout: int = 
 
         if background:
             pid = await process_manager.register_process(process, f"[Docker] {command}", "docker")
-            yield f"[Info] Background process started (Docker PID {pid}). It is NOT verified running yet - wait a few seconds, then check get_process_logs before relying on it."
+            yield f"[Info] Background process started (Docker PID {pid}). It is NOT verified running yet - wait a few seconds, then check get_process_logs_tool before relying on it."
             return
 
         queue = asyncio.Queue()
@@ -686,8 +686,8 @@ async def docker_sandbox(command: str, background: bool = False, timeout: int = 
         except asyncio.TimeoutError:
             # T-2: 与本地 shell 同源的统一树 kill
             await _kill_process_tree(process)
-            yield f"\n\n[TIMEOUT] The Docker command was killed after {effective_timeout} s. It did NOT finish - the step is still incomplete. Rerun the long part with 'background': true (then poll get_process_logs) or split it into shorter commands. Do not give up on the step."
-            yield "\nTip: for servers/apps/large downloads use 'background': true and poll get_process_logs instead of waiting."
+            yield f"\n\n[TIMEOUT] The Docker command was killed after {effective_timeout} s. It did NOT finish - the step is still incomplete. Rerun the long part with 'background': true (then poll get_process_logs_tool) or split it into shorter commands. Do not give up on the step."
+            yield "\nTip: for servers/apps/large downloads use 'background': true and poll get_process_logs_tool instead of waiting."
         finally:
             # T-2: cancel/断连/异常等任何退出路径都必须收掉 docker exec 进程与读流任务
             for _t in (stdout_task, stderr_task):
@@ -1448,7 +1448,7 @@ async def shell_tool_local(command: str, background: bool = False, timeout: int 
 
         if background:
             pid = await process_manager.register_process(process, command, "local")
-            yield f"[Info] Background process started (PID {pid}). It is NOT verified running yet - wait a few seconds, then call get_process_logs with this PID to confirm before continuing."
+            yield f"[Info] Background process started (PID {pid}). It is NOT verified running yet - wait a few seconds, then call get_process_logs_tool with this PID to confirm before continuing."
             return
 
         queue = asyncio.Queue()
@@ -1482,8 +1482,8 @@ async def shell_tool_local(command: str, background: bool = False, timeout: int 
         except asyncio.TimeoutError:
             # T-2: 统一走进程树 kill（与原逻辑同源）
             await _kill_process_tree(process, system)
-            yield f"\n\n[TIMEOUT] The command was killed after {effective_timeout} s. It did NOT finish - the step is still incomplete. Rerun the long part with 'background': true (then poll get_process_logs) or split it into shorter commands. Do not give up on the step."
-            yield "\nTip: for servers/apps/large downloads use 'background': true and poll get_process_logs instead of waiting."
+            yield f"\n\n[TIMEOUT] The command was killed after {effective_timeout} s. It did NOT finish - the step is still incomplete. Rerun the long part with 'background': true (then poll get_process_logs_tool) or split it into shorter commands. Do not give up on the step."
+            yield "\nTip: for servers/apps/large downloads use 'background': true and poll get_process_logs_tool instead of waiting."
         finally:
             # T-2: 任何退出路径（cancel 围栏 break / 前端断连 GeneratorExit /
             # 异常）都必须杀进程树+收读流任务——取消只拦新调用的漏洞封堵
@@ -1688,7 +1688,7 @@ async def read_file_tool_local(path: str) -> str:
         res = "\n".join(output)
         if truncated:
             res += f"\n\n... [Warning] Content truncated (Safety Limit). Last line read: {line_idx}."
-            res += f"\n💡 [Hint] The file is large or has very long lines. Use 'read_file_range_local' to explore specific sections."
+            res += f"\n💡 [Hint] The file is large or has very long lines. Use 'read_file_range_tool_local' to explore specific sections."
             
         return res
     except Exception as e: 
@@ -2726,7 +2726,7 @@ TOOLS_REGISTRY = {
     "read_file": {
         "type": "function", "function": {
             "name": "read_file_tool", 
-            "description": "Read a text file from the sandbox workspace (large files are truncated - continue with read_file_range; for images/binaries use get_image_content).",
+            "description": "Read a text file from the sandbox workspace (large files are truncated - continue with read_file_range_tool; for images/binaries use get_image_content).",
             "parameters": {
                 "type": "object", 
                 "properties": {
@@ -3032,7 +3032,7 @@ LOCAL_TOOLS_REGISTRY = {
     "read_file_local": {
         "type": "function", "function": {
             "name": "read_file_tool_local", 
-            "description": "Read a text file from the host workspace (large files are truncated - continue with read_file_range_local; for images/binaries use get_image_content).",
+            "description": "Read a text file from the host workspace (large files are truncated - continue with read_file_range_tool_local; for images/binaries use get_image_content).",
             "parameters": {
                 "type": "object", 
                 "properties": {
@@ -3290,7 +3290,7 @@ LOCAL_TOOLS_REGISTRY = {
         "type": "function",
         "function": {
             "name": "bg_task_close_tool_local",
-            "description": "Close a background-handoff ticket once its work is fully handled (verified done / superseded / intentionally abandoned). Closing does NOT kill processes; use kill_process_tool_local for that.",
+            "description": "Close a background-handoff ticket once its work is fully handled (verified done / superseded / intentionally abandoned). Closing does NOT kill processes; use kill_process_tool for that.",
             "parameters": {
                 "type": "object",
                 "properties": {"task_id": {"type": "string", "description": "Ticket id, e.g. 'bg-1a2b3c4d'."}},

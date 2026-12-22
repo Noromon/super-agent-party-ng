@@ -171,7 +171,7 @@ async def create_ticket(platform, peer_id, conv, label, todo_ref="", note="",
     same = [t for t in _TICKETS.values() if t.get("conv") == conv]
     if len(same) >= MAX_TICKETS_PER_CONV:
         return None, ("移交失败：本会话在途移交已达 %d 张上限"
-                      "（先 bg_task_close_tool 销掉失效票据）" % MAX_TICKETS_PER_CONV)
+                       "（先 bg_task_close_tool_local 销掉失效票据）" % MAX_TICKETS_PER_CONV)
     pids = []
     for p in os_pids or []:
         try:
@@ -282,7 +282,7 @@ def _format_wake(t, reason, detail="") -> str:
     if t.get("note"):
         lines.append("移交备注：%s" % t["note"])
     lines.append("请检查后台输出与断点状态，按实际进展继续或收尾剩余待办；"
-                 "本票处理完毕请用 bg_task_close_tool 注销（默认心跳 %d 分钟，0=关）。" % hb)
+                 "本票处理完毕请用 bg_task_close_tool_local 注销（默认心跳 %d 分钟，0=关）。" % hb)
     return "\n".join(lines)
 
 

@@ -63,6 +63,24 @@ class TestDirectCallsFenced:
         src = _read("sub_agent.py")
         assert "AsyncClient(timeout=600.0, headers=internal_auth_headers())" in src
 
+    def test_local_url_vars_carry_auth(self):
+        # S405：S394d 的 post(字面量) 正则漏了「url=变量 → post(url)」形态
+        # （cancel_by_peer 事故根因）。补钉：任何赋值为 loopback 受保护端点的
+        # 变量，被 .post/.get/.stream/.put 使用时，调用点回溯窗口内必须带凭据。
+        _url_var = re.compile(r'\b(\w+)\s*=\s*f?"http://127\.0\.0\.1:\{[^}]+\}/'
+                              r'(?:v1|simple_chat|asr|tts|start_HA)')
+        _use = re.compile(r'\.(?:post|get|stream|put)\(\s*(\w+)')
+        for f in _SELF_CALL_FILES:
+            src = _read(f)
+            loop_vars = {m.group(1) for m in _url_var.finditer(src)}
+            if not loop_vars:
+                continue
+            for m in _use.finditer(src):
+                if m.group(1) not in loop_vars:
+                    continue
+                window = src[max(0, m.start() - 400):m.start() + 40]
+                assert "internal_auth_headers()" in window, f"{f}@{m.start()} {m.group(1)}"
+
 
 class TestHelperSemantics:
     def test_headers_prefer_machine_token(self, monkeypatch):
