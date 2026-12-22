@@ -355,10 +355,21 @@ def search_result_ok(text):
         return len(s) > 20
 
 
-GUIDE_HINT = ("\n[引导] 本次网络搜索失败。你可以：1) 调用 browser_lookup 工具经"
-              "内置浏览器搜索（可过 DuckDuckGo 等对 HTTP 客户端的风控）；"
-              "2) 用浏览器工具 new_page/navigate_page/take_snapshot 自行打开"
-              "搜索引擎页面提取——URL 可直接写原样中文（Chromium 自动编码），"
-              "严禁手敲 %XX 百分号编码 CJK（手编极易出错）；"
-              "3) 换更短关键词重试；遇 captcha/安全验证 请用户手动通过，勿硬闯。"
-              "空结果不代表信息不存在。")
+GUIDE_HINT = ("\n[引导] 本次网络搜索失败。你可以：换更短关键词重试；遇 captcha/安全验证 "
+              "请用户手动通过，勿硬闯。URL/中文可直接写原样（运行时自动编码），"
+              "严禁手敲 %XX 百分号编码 CJK（手编极易出错）。空结果不代表信息不存在。")
+
+
+def guide_hint():
+    """S419 提示词清洗（A类互指）：通用引导恒给；浏览器子句仅当该工具本轮真声明才点名——
+    browser_lookup 是 webSearch 引擎/日记条件工具、new_page/navigate_page/take_snapshot 属内置
+    浏览器，二者声明门与本函数无关；无条件点名会让模型照引导调用被 S404 判非法（同 S417 族）。"""
+    from py import tool_allowlist as _tal
+    extra = []
+    if _tal.is_declared("browser_lookup"):
+        extra.append("调用 browser_lookup 经内置浏览器重试（可过 DuckDuckGo 等对 HTTP 客户端的风控）")
+    if _tal.is_declared("new_page") and _tal.is_declared("take_snapshot"):
+        extra.append("用浏览器工具 new_page/navigate_page/take_snapshot 自行打开搜索引擎页面提取")
+    if not extra:
+        return GUIDE_HINT
+    return GUIDE_HINT + "此外还可：" + "；".join(extra) + "。"

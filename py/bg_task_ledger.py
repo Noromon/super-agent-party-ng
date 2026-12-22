@@ -230,7 +230,7 @@ async def create_ticket(platform, peer_id, conv, label, todo_ref="", note="",
     if hb > 0:
         watch.append("心跳 %d 分钟" % (hb // 60))
     lines.append(("监视：%s" % "；".join(watch)) if watch else "无监视条件")
-    lines.append("本轮可正常收尾；框架将在触发时唤醒你继续（bg_task_list_tool 查票据）。")
+    lines.append("本轮可正常收尾；框架将在触发时唤醒你继续（bg_task_list_tool_local 查票据）。")
     return t, "\n".join(lines)
 
 

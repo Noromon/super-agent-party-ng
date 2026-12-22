@@ -41,6 +41,20 @@ def current():
     return _var.get()
 
 
+def available(*names):
+    """S419 提示词清洗：返回 names 中本轮真正声明(绑定集内)者；current()=None(未绑定=不确定)
+    返回空集。与 is_allowed 的「未绑定=放行」相反——运行时提示宁缺不致幻影名，未绑定一律不可用。"""
+    allow = _var.get()
+    if allow is None:
+        return frozenset()
+    return frozenset(n for n in names if (n in allow or _normalized(n) in allow))
+
+
+def is_declared(name):
+    """S419：该工具本轮是否真声明。未绑定=False（不确定即不点名，杜绝可见性泄漏）。"""
+    return bool(available(name))
+
+
 def snapshot_into_entry(entry):
     """S416 Phase3：把本轮绑定的声明集快照进生成流 entry（_active_streams[stream_id]）。
 

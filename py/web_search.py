@@ -1389,7 +1389,7 @@ youcom_tool = {
 # browser_search/guide 供 server 接线 re-export（web_search_browser 内 CDP
 # 均为惰性 import，非 Electron 环境零副作用）。
 from py.web_search_browser import (  # noqa: E402
-    GUIDE_HINT, browser_equiv, browser_search, browser_search_tool,
+    browser_equiv, browser_search, browser_search_tool, guide_hint,
     search_result_ok)
 
 
@@ -1412,10 +1412,10 @@ async def websearch_with_fallback(engine, query):
     """web_search 单一入口：配置引擎失败 → 内置浏览器兜底 → 仍败合并文案+引导。"""
     if engine == "browser":
         r = await browser_search(query)
-        return r if search_result_ok(r) else r + GUIDE_HINT
+        return r if search_result_ok(r) else r + guide_hint()
     fn = ENGINE_FUNCS.get(engine)
     if fn is None:
-        return f"[Error] 未配置的搜索引擎: {engine}{GUIDE_HINT}"
+        return f"[Error] 未配置的搜索引擎: {engine}{guide_hint()}"
     try:
         result = await fn(query)
     except Exception as e:
@@ -1425,7 +1425,7 @@ async def websearch_with_fallback(engine, query):
     br = await browser_search(query, engine=browser_equiv(engine))
     if search_result_ok(br):
         return "（经内置浏览器）\n" + br
-    return f"{result}\n{br}{GUIDE_HINT}"
+    return f"{result}\n{br}{guide_hint()}"
 
 
 def make_engine_with_fallback(engine_key, fn):
@@ -1440,5 +1440,5 @@ def make_engine_with_fallback(engine_key, fn):
         br = await browser_search(query, engine=browser_equiv(engine_key))
         if search_result_ok(br):
             return "（经内置浏览器）\n" + br
-        return f"{result}\n{br}{GUIDE_HINT}"
+        return f"{result}\n{br}{guide_hint()}"
     return _wrapped
