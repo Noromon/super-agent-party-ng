@@ -252,3 +252,68 @@ class TestTruncHintVariant:
         _reset()  # 未绑定=不确定 → 不点名任何变体
         assert _trunc_hint() == "Use the range-read tool"
 
+
+# ------------------------------------------------- S421 描述具名兜底净化
+class TestScrubDescriptions:
+    def _tool(self, name, desc, param=None):
+        fn = {"name": name, "description": desc,
+              "parameters": {"type": "object", "properties": (param or {})}}
+        return {"type": "function", "function": fn}
+
+    def test_all_declared_is_byte_identical_zero_copy(self):
+        from py import tool_allowlist as _ta
+        t0 = self._tool("read_file_tool_local",
+                        "Read; continue with read_file_range_tool_local; for images use get_image_content")
+        tools = [t0, self._tool("read_file_range_tool_local", "range"),
+                 self._tool("get_image_content", "img")]
+        out = _ta.scrub_descriptions(tools)
+        assert out[0] is t0  # 全声明 → 无改动，保留同一对象
+        d = out[0]["function"]["description"]
+        assert "read_file_range_tool_local" in d and "get_image_content" in d  # 已声明名逐字保留
+
+    def test_undeclared_name_replaced_with_placeholder(self):
+        from py import tool_allowlist as _ta
+        out = _ta.scrub_descriptions([self._tool("read_file_tool_local", "for images use get_image_content")])
+        d = out[0]["function"]["description"]
+        assert "get_image_content" not in d and _ta._SAN_PLACEHOLDER in d
+
+    def test_shared_schema_dict_not_mutated(self):
+        from py import tool_allowlist as _ta
+        shared = self._tool("read_file_tool_local", "use get_image_content")
+        out = _ta.scrub_descriptions([shared])
+        assert shared["function"]["description"] == "use get_image_content"  # 共享原 dict 不动
+        assert "get_image_content" not in out[0]["function"]["description"]  # 列表元素换成净化副本
+
+    def test_variant_remap_prefers_declared_engine(self):
+        from py import tool_allowlist as _ta
+        # docker 文案写死无后缀名，但本轮声明的是 _local 变体 → 重映射，不留占位
+        out = _ta.scrub_descriptions([
+            self._tool("read_file_tool_local", "continue with read_file_range_tool"),
+            self._tool("read_file_range_tool_local", "range")])
+        d = out[0]["function"]["description"]
+        assert "read_file_range_tool_local" in d and _ta._SAN_PLACEHOLDER not in d
+
+    def test_external_tool_descriptions_skipped(self):
+        from py import tool_allowlist as _ta
+        t = {"type": "function", "function": {"name": "custom_http_foo",
+             "description": "call read_file_tool_local here"}}
+        out = _ta.scrub_descriptions([t])
+        assert out[0] is t  # 外部族由用户自撰，不净化
+
+    def test_param_description_scrubbed_too(self):
+        from py import tool_allowlist as _ta
+        param = {"ids": {"type": "array", "description": "Ids from list_processes_tool"}}
+        out = _ta.scrub_descriptions([self._tool("bg_handoff_tool_local", "handoff", param)])
+        pd = out[0]["function"]["parameters"]["properties"]["ids"]["description"]
+        assert "list_processes_tool" not in pd and _ta._SAN_PLACEHOLDER in pd
+
+    def test_bind_from_tools_sanitizes_in_place(self):
+        from py import tool_allowlist as _ta
+        tools = [self._tool("read_file_tool_local", "use get_image_content")]
+        try:
+            _ta.bind_from_tools(tools)
+            assert _ta.current() == frozenset({"read_file_tool_local"})
+            assert "get_image_content" not in tools[0]["function"]["description"]
+        finally:
+            _ta.bind_from_tools(None)
+
