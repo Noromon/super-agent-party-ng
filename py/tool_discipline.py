@@ -62,9 +62,9 @@ _BLOCKS: Dict[str, str] = {
         "- Browser tools drive a live page: snapshot first, then click/fill; take a screenshot "
         "when visual confirmation matters.\n"
         "- (S295) URLs may contain raw CJK — Chromium encodes them for you; NEVER hand-type "
-        "%XX escapes for CJK (almost always wrong, each bad URL burns a round-trip). Prefer "
-        "browser_lookup for web searches; on captcha/security-check stop automating that "
-        "site and ask the user instead of retrying harder."),
+        "%XX escapes for CJK (almost always wrong, each bad URL burns a round-trip); on "
+        "captcha/security-check stop automating that site and ask the user instead of "
+        "retrying harder."),
     "info_query": (
         "- For time, weather, place and encyclopedia facts, query the info tools — memory is "
         "not authoritative for the physical world."),
@@ -114,4 +114,10 @@ def render_tool_discipline(declared: List[str]) -> str:
         block = _BLOCKS.get(cat)
         if block:
             lines.append(block)
+    # S417 提示词清洗 Phase1：browser_lookup 仅条件建成（特定 web 搜索引擎/日记
+    # webSearch），且不属 browse 显式成员——按名提示只在它确实声明时给出，否则即为
+    # 可见性泄漏（模型看到名字却调不到，被 S404 拒）。能力索引已按声明列出它，此处
+    # 仅补「优先用」的行为倾向，不再在 browse 指引里无条件点名他类工具。
+    if "browser_lookup" in names:
+        lines.append("- Prefer browser_lookup for web searches over hand-crafting search URLs.")
     return "\n".join(lines)
