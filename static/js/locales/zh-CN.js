@@ -1006,6 +1006,7 @@ window.lang_zhCN = {
         'briefly': '简要',
         'rewrite': '重写',
         'proxySettings': '代理设置',
+        'generalSettings': '通用设置',
         'proxyMode': '代理模式',
         'isChinaProxy': 'npm和uv下载源使用中国代理',
         'proxyPlaceholder': '请输入代理地址：socks5h://127.0.0.1:7890（推荐远端解析）/ http://127.0.0.1:7890 / 127.0.0.1:7890',

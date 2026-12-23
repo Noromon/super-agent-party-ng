@@ -1002,6 +1002,7 @@ window.lang_enUS = {
         'briefly': 'Briefly',
         'rewrite': 'Rewrite',
         'proxySettings': 'Proxy Settings',
+        'generalSettings': 'General Settings',
         'proxyMode': 'Proxy Mode',
         'isChinaProxy': 'Use Chinese proxy for npm and uv download sources',
         'proxyPlaceholder': 'Proxy address: socks5h://127.0.0.1:7890 (recommended, remote DNS) / http://127.0.0.1:7890 / 127.0.0.1:7890',

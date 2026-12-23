@@ -600,44 +600,6 @@
               </div>
               <div class="tool-content">
 
-                <el-form-item :label="t('enableShortcutsGlobal')" class="form-item-align" label-position="left">
-                  <el-switch v-model="systemSettings.enableShortcuts" @change="autoSaveSettings"></el-switch>
-                </el-form-item>
-                <el-alert type="info" :closable="false" style="margin-bottom: 12px;">{{ t('shortcutGlobalNotice') }}</el-alert>
-
-                <!-- S357d：/stop 会话史回写开关（默认开；关=IM 停止不留会话痕迹） -->
-                <el-form-item :label="t('stopTraceWriteback')" class="form-item-align" label-position="left">
-                  <el-switch v-model="systemSettings.stopTraceWriteback" @change="autoSaveSettings"></el-switch>
-                  <div class="form-tip" style="width: 100%;">{{ t('stopTraceWritebackHint') }}</div>
-                </el-form-item>
-
-                <!-- S358a：动态上下文移尾开关（默认开；关=回退拼入 system） -->
-                <el-form-item :label="t('dynamicTail')" class="form-item-align" label-position="left">
-                  <el-switch v-model="systemSettings.dynamicTail" @change="autoSaveSettings"></el-switch>
-                  <div class="form-tip" style="width: 100%;">{{ t('dynamicTailHint') }}</div>
-                </el-form-item>
-
-                <!-- S388：进模型图片降采样上限（0=不限；超限才压，动图不压） -->
-                <el-form-item :label="t('imageInjectMaxSide')" class="form-item-align" label-position="left">
-                  <el-input-number v-model="systemSettings.imageInjectMaxSide" :min="0" :max="16384" :step="512" @change="autoSaveSettings"></el-input-number>
-                  <div class="form-tip" style="width: 100%;">{{ t('imageInjectMaxSideHint') }}</div>
-                </el-form-item>
-                <el-form-item :label="t('imageInjectMaxPixels')" class="form-item-align" label-position="left">
-                  <el-input-number v-model="systemSettings.imageInjectMaxPixels" :min="0" :max="50000000" :step="1000000" @change="autoSaveSettings"></el-input-number>
-                  <div class="form-tip" style="width: 100%;">{{ t('imageInjectMaxPixelsHint') }}</div>
-                </el-form-item>
-
-                <!-- S361b：限时授权档位时长（审批「N分钟」按钮的实际分钟数） -->
-                <el-form-item :label="t('approvalTtlMinutes')" class="form-item-align" label-position="left">
-                  <el-input-number v-model="systemSettings.approvalTtlMinutes" :min="1" :max="240" @change="autoSaveSettings"></el-input-number>
-                  <div class="form-tip" style="width: 100%;">{{ t('approvalTtlMinutesHint') }}</div>
-                </el-form-item>
-
-                <el-form-item :label="t('contentSafety')" class="form-item-align" label-position="left">
-                  <el-switch v-model="systemSettings.contentSafety" @change="autoSaveSettings"></el-switch>
-                </el-form-item>
-                <el-alert type="info" :closable="false" style="margin-bottom: 12px;">{{ t('contentSafetyNotice') }}</el-alert>
-
                 <el-form-item :label="t('isChinaProxy')" class="form-item-align" label-position="left">
                   <el-switch v-model="systemSettings.isChinaProxy"  @change="autoSaveSettings"></el-switch>
                 </el-form-item>
@@ -688,6 +650,69 @@
                     @input="updateProxy"
                   ></el-input>
                 </el-form-item>
+              </div>
+              <el-alert
+                type="info"
+                :closable="false"
+                class="mb-2"
+              >
+                <template #default>
+                  <div class="alert-content">
+                    {{ t('proxyNotice') }}
+                  </div>
+                </template>
+              </el-alert>
+            </div>
+
+            <!-- S425：通用设置（从代理卡片拆出的非网络代理项） -->
+            <div class="tool-item">
+              <div class="tool-header">
+                <span>
+                  <el-icon>
+                    <i class="fa-solid fa-sliders"></i>
+                  </el-icon>
+                  {{ t('generalSettings') }}
+                </span>
+              </div>
+              <div class="tool-content">
+
+                <el-form-item :label="t('enableShortcutsGlobal')" class="form-item-align" label-position="left">
+                  <el-switch v-model="systemSettings.enableShortcuts" @change="autoSaveSettings"></el-switch>
+                </el-form-item>
+                <el-alert type="info" :closable="false" style="margin-bottom: 12px;">{{ t('shortcutGlobalNotice') }}</el-alert>
+
+                <!-- S357d：/stop 会话史回写开关（默认开；关=IM 停止不留会话痕迹） -->
+                <el-form-item :label="t('stopTraceWriteback')" class="form-item-align" label-position="left">
+                  <el-switch v-model="systemSettings.stopTraceWriteback" @change="autoSaveSettings"></el-switch>
+                  <div class="form-tip" style="width: 100%;">{{ t('stopTraceWritebackHint') }}</div>
+                </el-form-item>
+
+                <!-- S358a：动态上下文移尾开关（默认开；关=回退拼入 system） -->
+                <el-form-item :label="t('dynamicTail')" class="form-item-align" label-position="left">
+                  <el-switch v-model="systemSettings.dynamicTail" @change="autoSaveSettings"></el-switch>
+                  <div class="form-tip" style="width: 100%;">{{ t('dynamicTailHint') }}</div>
+                </el-form-item>
+
+                <!-- S388：进模型图片降采样上限（0=不限；超限才压，动图不压） -->
+                <el-form-item :label="t('imageInjectMaxSide')" class="form-item-align" label-position="left">
+                  <el-input-number v-model="systemSettings.imageInjectMaxSide" :min="0" :max="16384" :step="512" @change="autoSaveSettings"></el-input-number>
+                  <div class="form-tip" style="width: 100%;">{{ t('imageInjectMaxSideHint') }}</div>
+                </el-form-item>
+                <el-form-item :label="t('imageInjectMaxPixels')" class="form-item-align" label-position="left">
+                  <el-input-number v-model="systemSettings.imageInjectMaxPixels" :min="0" :max="50000000" :step="1000000" @change="autoSaveSettings"></el-input-number>
+                  <div class="form-tip" style="width: 100%;">{{ t('imageInjectMaxPixelsHint') }}</div>
+                </el-form-item>
+
+                <!-- S361b：限时授权档位时长（审批「N分钟」按钮的实际分钟数） -->
+                <el-form-item :label="t('approvalTtlMinutes')" class="form-item-align" label-position="left">
+                  <el-input-number v-model="systemSettings.approvalTtlMinutes" :min="1" :max="240" @change="autoSaveSettings"></el-input-number>
+                  <div class="form-tip" style="width: 100%;">{{ t('approvalTtlMinutesHint') }}</div>
+                </el-form-item>
+
+                <el-form-item :label="t('contentSafety')" class="form-item-align" label-position="left">
+                  <el-switch v-model="systemSettings.contentSafety" @change="autoSaveSettings"></el-switch>
+                </el-form-item>
+                <el-alert type="info" :closable="false" style="margin-bottom: 12px;">{{ t('contentSafetyNotice') }}</el-alert>
 
                 <!-- S284：灵动岛外联并发竞速开关（默认开；关=回退逐路串行） -->
                 <el-form-item :label="t('islandFetchRace')" class="form-item-align" label-position="left">
@@ -704,19 +729,8 @@
                   ></el-input>
                 </el-form-item>
                 <el-alert type="info" :closable="false" style="margin-bottom: 12px;">{{ t('uaNotice') }}</el-alert>
-                
+
               </div>
-              <el-alert
-                type="info"
-                :closable="false"
-                class="mb-2"
-              >
-                <template #default>
-                  <div class="alert-content">
-                    {{ t('proxyNotice') }}
-                  </div>
-                </template>
-              </el-alert>
             </div>
             <div class="tool-item" v-show="isElectron">
               <div class="browser-mode-btn-container">
