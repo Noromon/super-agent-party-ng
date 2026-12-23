@@ -186,10 +186,11 @@ def test_fetch_chain_wiring_pins():
     assert "bypass_local_dns = bool(px)" in lf
     assert "proxy_url=px" in lf
     ws = _read("py/web_search.py")
-    assert "proxy_url = active_proxy(settings)" in ws
+    # S424：联网工具出口改走 agent 工具代理挡位（force 迁移期等价 active_proxy）
+    assert "proxy_url = tool_egress(settings, use_proxy)" in ws
     assert "不支持 SOCKS4" in ws
     # S87：socks 不入 env 后，requests 链靠显式接线（searxng/bocha/jina×2/fetch/markdown）
-    assert ws.count("proxies=requests_proxies(") >= 6
+    assert ws.count("proxies=tool_requests_proxies(") >= 6
     lt = _read("py/llm_tool.py")
     assert "_bypass_dns_check" in lt and "_make_session(proxy_url=_dl_proxy)" in lt
 

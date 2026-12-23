@@ -2610,9 +2610,9 @@ def _announce_agent_proxy(settings):
     """S236：向主进程 stdout 协议行下发规范化代理地址，供 agent 专用
     persist:agent-proxy 分区 setProxy（Electron 侧此前完全无代理接线）。"""
     try:
-        from py.proxy_util import (active_proxy, mask_proxy_url,
+        from py.proxy_util import (tool_egress, mask_proxy_url,
                                    proxy_bypass_rules)
-        px = active_proxy(settings)
+        px = tool_egress(settings, True)  # S424：agent-proxy 分区只认工具/浏览器代理挡位
         print(f"SAP_PROXY:{px}" if px else "SAP_PROXY:null", flush=True)
         # S239：自定义直连白名单第二协议线 + 后端留痕（此前只走 stdout，
         # backend.log 零痕迹=agent 报代理问题时全链路无从对案）

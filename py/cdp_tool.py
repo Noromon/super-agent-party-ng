@@ -10,7 +10,7 @@ import asyncio
 import websockets
 from py import html_to_md
 from py.get_setting import UPLOAD_FILES_DIR, LOG_DIR, get_port, load_settings
-from py.proxy_util import active_proxy
+from py.proxy_util import tool_egress
 from py import ephemeral as _eph  # S382：无痕轮写盘台账
 
 # 全局变量，用于保持当前上下文
@@ -298,10 +298,10 @@ async def _proxy_egress_precheck(use_proxy):
     if not use_proxy:
         return None
     try:
-        if not active_proxy(await load_settings()):
-            return ("[Error] use_proxy=true 但应用未配置可用代理："
-                    "请先在 设置→系统→代理 填写（http/socks5 均可）后重试，或改用默认直连。"
-                    "(No valid proxy configured in Settings -> System -> Proxy.)")
+        if not tool_egress(await load_settings(), True):
+            return ("[Error] use_proxy=true 但未配置可用代理："
+                    "请先在 设置→系统→「工具/浏览器代理」填写（http/socks5 均可）后重试，或改用默认直连。"
+                    "(No valid proxy configured in Settings -> System -> Tool/Browser Proxy.)")
     except Exception:  # noqa: BLE001
         return None  # 预检自身故障不拦调用
     return None

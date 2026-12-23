@@ -20,7 +20,7 @@ ROBOTS_CACHE = {}
 
 # ================= 核心功能修改 =================
 
-async def get_image_base64(image_url: str) -> str:
+async def get_image_base64(image_url: str, use_proxy: bool = False) -> str:
     """
     下载图片并转换为base64编码
     - 本地：支持直接读取本地磁盘路径文件（S153：file://、~、工作区相对路径归一；
@@ -28,6 +28,8 @@ async def get_image_base64(image_url: str) -> str:
       本地盘访问的授权在 dispatch 层路径门完成，本函数只管读取）
     - 对内：仅允许 'uploaded_files' 路径并重定向至本地
     - 对外：遵守 robots.txt 并拦截内网 IP (放行 Fake-IP)
+    - S424：公网下载的出口走 agent 工具代理挡位（tool_egress）——
+      默认直连（除非设置强制），use_proxy=true 单次走配置的代理
     """
     from py.path_scope import normalize_path
     try:
@@ -72,10 +74,11 @@ async def get_image_base64(image_url: str) -> str:
     # --- 场景 2: 公网 URL 爬取 ---
     else:
         # S85-D4：代理激活时域名跳过本地 DNS 预判定（fake-ip/污染会误杀）
-        from py.proxy_util import (active_proxy as _active_proxy,
+        # S424：出口改走 agent 工具代理挡位（默认直连，use_proxy 单次走代理）
+        from py.proxy_util import (tool_egress as _tool_egress,
                                    is_literal_ip as _is_literal_ip, http_ua as _http_ua)
         _st = await load_settings()
-        _px = _active_proxy(_st)
+        _px = _tool_egress(_st, use_proxy)
         _img_ua = _http_ua(_st, USER_AGENT)  # S88：UA 配置注入图像抓取
         _bypass_dns_check = bool(_px) and not _is_literal_ip(parsed_url.hostname)
         # A. SSRF 安全拦截（受"网络访问控制"开关门控：本机等价∨局域网）

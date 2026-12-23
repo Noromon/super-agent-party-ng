@@ -50,7 +50,7 @@ def test_view_images_external_url_lands_internally(monkeypatch, tmp_path):
     monkeypatch.setattr(get_setting, "get_host", lambda: "127.0.0.1")
     monkeypatch.setattr(get_setting, "get_port", lambda: 3456)
 
-    async def _fake_b64(u):
+    async def _fake_b64(u, *a, **k):
         return _WEBP
     monkeypatch.setattr(S, "get_image_base64", _fake_b64)
 
@@ -69,7 +69,7 @@ def test_view_images_external_download_failure_reported(monkeypatch, tmp_path):
     import py.vision_tools as S  # S299：view_images 迁出后桩须钉消费模块
     monkeypatch.setattr(S, "UPLOAD_FILES_DIR", str(tmp_path / "up"))
 
-    async def _fail(u):
+    async def _fail(u, *a, **k):
         return ""
     monkeypatch.setattr(S, "get_image_base64", _fail)
     out = asyncio.run(server.view_images([_EXT_URL]))

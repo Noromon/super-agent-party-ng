@@ -61,10 +61,10 @@ def _append_note(*a, **k):
     return _srv()._append_note(*a, **k)
 
 
-async def get_image_content(image_url: str) -> str:
+async def get_image_content(image_url: str, use_proxy: bool = False) -> str:
     import hashlib
     settings = await load_settings()
-    base64_image = await get_image_base64(image_url)
+    base64_image = await get_image_base64(image_url, use_proxy)
     media_type = await get_image_media_type(image_url, base64_image)
     url= f"data:{media_type};base64,{base64_image}"
     image_hash = hashlib.md5(image_url.encode()).hexdigest()
@@ -117,10 +117,10 @@ async def get_image_content(image_url: str) -> str:
             _eph.track(os.path.join(UPLOAD_FILES_DIR, f"{image_hash}.txt"))  # S382：无痕轮描述缓存登记台账
     return content
 
-async def analyze_image(image_url: str, prompt: str) -> str:
+async def analyze_image(image_url: str, prompt: str, use_proxy: bool = False) -> str:
     """针对特定提示词分析图像，不使用通用描述缓存"""
     settings = await load_settings()
-    base64_image = await get_image_base64(image_url)
+    base64_image = await get_image_base64(image_url, use_proxy)
     media_type = await get_image_media_type(image_url, base64_image)
     url = f"data:{media_type};base64,{base64_image}"
     
@@ -148,14 +148,14 @@ async def analyze_image(image_url: str, prompt: str) -> str:
         ), attempts=2, base_delay=1.0, label="s207-secondhand_describe_image")
         return response.choices[0].message.content
 
-async def analyze_images(image_urls: list, prompt: str) -> str:
+async def analyze_images(image_urls: list, prompt: str, use_proxy: bool = False) -> str:
     """一次性将多张图片交给VLM联合分析或比较，每张图前附序号标记便于模型指代"""
     settings = await load_settings()
     if not image_urls:
         return "错误：image_urls 不能为空"
     content = [{"type": "text", "text": prompt}]
     for index, image_url in enumerate(image_urls, start=1):
-        base64_image = await get_image_base64(image_url)
+        base64_image = await get_image_base64(image_url, use_proxy)
         media_type = await get_image_media_type(image_url, base64_image)
         content.append({"type": "text", "text": f"【第{index}张图】"})
         content.append({"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{base64_image}"}})
@@ -216,7 +216,7 @@ def _strip_image_parts_from_messages(msg_list) -> int:
                 m["content"] = keep + [note]
     return removed
 
-async def view_images(image_urls: list) -> str:
+async def view_images(image_urls: list, use_proxy: bool = False) -> str:
     """S243 一手视觉：不调任何VLM。登记/校验图片后返回 URL 列表文本，
     实际像素由 _maybe_inject_browser_vision 管线（view_images 已入
     _BROWSER_VISION_TOOLS）注入后续模型调用，主模型亲自看图（同附图消息路径）。"""
@@ -286,7 +286,7 @@ async def view_images(image_urls: list) -> str:
                 else:
                     # 公网/其它 URL：预读并落盘为内部 URL（S245：不透传外链——注入端
                     # 二次下载可能瞬败，且本地推理服务器不会拉远程图，裸 http url 必 400）
-                    b64 = await get_image_base64(one)
+                    b64 = await get_image_base64(one, use_proxy)
                     if not b64:
                         errs.append(f"{one}: 图片读取失败或为空")
                         continue
@@ -344,15 +344,15 @@ async def view_images(image_urls: list) -> str:
         out += "\n(部分图片未能附上: " + "；".join(errs) + ")"
     return out
 
-async def review_image(image_url: str, prompt: str) -> str:
-    """基于对话上下文审查图像，使VLM像读连环画一样理解图像在对话中的位置和意义
+async def review_image(image_url: str, prompt: str, use_proxy: bool = False) -> str:
+    """基于对话上下文审查图像，使VLM像读连环画一样理解图像在对话中的意义
     
     截断行为由 vision.contextTruncation 配置控制：
     - False（默认）：完整传递对话历史，不做任何截断。适用于本地部署等不在意token数的场景。
     - True：启用截断以节省token。会剥离思考内容，限制历史条数，截断过长消息。
     """
     settings = await load_settings()
-    base64_image = await get_image_base64(image_url)
+    base64_image = await get_image_base64(image_url, use_proxy)
     media_type = await get_image_media_type(image_url, base64_image)
     url = f"data:{media_type};base64,{base64_image}"
     

@@ -8,7 +8,7 @@ from io import BytesIO
 import asyncio
 from urllib.parse import urlparse
 from py.get_setting  import get_host,get_port,BLOCKLIST,load_settings
-from py.proxy_util import active_proxy, is_literal_ip, http_ua
+from py.proxy_util import tool_egress, is_literal_ip, http_ua
 import zipfile
 # 平台检测
 IS_WINDOWS = sys.platform == 'win32'
@@ -295,8 +295,9 @@ async def handle_url(url):
     else:
         # S85-D4：代理链激活时，域名解析由代理端完成——本地 DNS 预判定
         # （fake-ip/污染解析）不可信，域名目标跳过；字面 IP 与 metadata 检查保留。
+        # S424：出口改走 agent 工具代理挡位（force=沿用基建代理；optin=默认直连）
         _s = await load_settings()
-        px = active_proxy(_s)
+        px = tool_egress(_s, False)
         bypass_local_dns = bool(px) and not is_literal_ip(parsed_url.hostname)
         # A. SSRF 安全检查（受"网络访问控制"开关门控：文件链仅认「允许局域网URL」）
         internal_ok = False
@@ -871,6 +872,10 @@ image_tool = {
                 "image_url": {
                     "type": "string",
                     "description": "图片URL或本机本地文件路径（使用当前操作系统的原生风格书写，如 Windows: C:\\Users\\name\\img.png，Linux/Mac: /home/user/img.png）",
+                },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理下载该图；默认 false=直连（仅当代理挡位为『配置但不强制』时此项有意义）",
                 }
             },
             "required": ["image_url"],
@@ -893,6 +898,10 @@ analyze_image_tool = {
                 "prompt": {
                     "type": "string",
                     "description": "分析指令，例如：'请检查图中的验证码文字是什么' 或 '确认图中是否包含红色的按钮'",
+                },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理下载该图；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
                 }
             },
             "required": ["image_url", "prompt"],
@@ -915,6 +924,10 @@ review_image_tool = {
                 "prompt": {
                     "type": "string",
                     "description": "审查指令，例如：'请确认这张图片是否符合我之前描述的要求' 或 '结合上下文判断这张图是否正确'",
+                },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理下载该图；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
                 }
             },
             "required": ["image_url", "prompt"],
@@ -940,6 +953,10 @@ analyze_images_tool = {
                 "prompt": {
                     "type": "string",
                     "description": "针对这组图片的联合分析或比较指令，例如：'请判断第1张图中的角色与第2、3张参考图中的角色是否为同一角色，对比发型、发色、服装、配饰等特征并说明依据'",
+                },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理下载这些图；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
                 }
             },
             "required": ["image_urls", "prompt"],
@@ -961,6 +978,10 @@ view_images_tool = {
                         "type": "string"
                     },
                     "description": "要亲自查看的图片URL或本机本地文件路径列表（格式要求同 secondhand_describe_image），最多附上前3张",
+                },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理下载这些公网图；默认 false=直连（仅代理挡位为『配置但不强制』时有意义，用于图床直连不通时改走代理）",
                 }
             },
             "required": ["image_urls"],

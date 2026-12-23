@@ -217,6 +217,74 @@ def active_proxy(settings):
     return None
 
 
+# ---------------------------------------------------------------------------
+# S424：agent 联网工具/浏览器的代理出口与「基建」（LLM/模型 API、provider API）
+# 完全分开配置——各自独立的代理地址（systemSettings.agentProxy）与模式
+# （systemSettings.agentProxyMode）。基建侧继续用 active_proxy（proxyMode 不变）。
+# ---------------------------------------------------------------------------
+AGENT_PROXY_MODES = ("force", "optin", "direct")
+
+
+def agent_proxy(settings):
+    """agent 工具独立代理地址（systemSettings.agentProxy），已规范化。
+    与基建 systemSettings.proxy 互不影响；未填/非法 → None。永不 raise。"""
+    try:
+        return normalize_proxy_url(
+            ((settings or {}).get("systemSettings", {}) or {}).get("agentProxy", ""))
+    except Exception:
+        return None
+
+
+def agent_proxy_mode(settings):
+    """agent 工具代理挡位：force（默认/迁移）/optin（配置但不强制）/direct。
+    非法值归一为 force（最保守=保持既有强制语义）。永不 raise。"""
+    try:
+        m = str(((settings or {}).get("systemSettings", {}) or {})
+                .get("agentProxyMode") or "").strip().lower()
+    except Exception:
+        return "force"
+    return m if m in AGENT_PROXY_MODES else "force"
+
+
+def tool_egress(settings, use_proxy=False):
+    """agent 联网工具/浏览器本次调用的出口代理 URL 或 None。永不 raise。
+
+    agentProxyMode：
+      - direct：永远直连（use_proxy 也忽略）。
+      - optin：默认直连；仅当本次调用 use_proxy=true 才走独立 agentProxy。
+      - force（默认/迁移安全）：优先独立 agentProxy；未填则回退基建 active_proxy
+        （=改造前行为，老库零破坏）。
+
+    基建流量（global_http_client/pollinations/comfyui/openai_image/island/provider）
+    不走本函数，继续用 active_proxy。"""
+    try:
+        mode = agent_proxy_mode(settings)
+        if mode == "direct":
+            return None
+        ap = agent_proxy(settings)
+        if mode == "optin":
+            return ap if use_proxy else None
+        # force：独立 agentProxy 优先，缺省回退基建 active_proxy
+        return ap or active_proxy(settings)
+    except Exception:
+        return None
+
+
+def tool_requests_proxies(settings, target_url=None, use_proxy=False):
+    """requests 风格 proxies dict（agent 工具族）。目标本机/私网/白名单 → 直连。"""
+    px = tool_egress(settings, use_proxy)
+    if not px:
+        return None
+    if target_url:
+        try:
+            host = urlparse(target_url).hostname
+        except Exception:
+            host = None
+        if host and host_prefers_direct(host, bypass_list(settings)):
+            return None
+    return {"http": px, "https": px}
+
+
 def requests_proxies(settings, target_url=None):
     """requests 风格 proxies dict。目标为本机/字面私网 IP 时直连。"""
     px = active_proxy(settings)

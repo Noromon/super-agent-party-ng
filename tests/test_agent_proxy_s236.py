@@ -41,7 +41,9 @@ def test_server_announce():
 
 def test_cdp_precheck_and_params():
     assert "async def _proxy_egress_precheck(use_proxy):" in CDP
-    assert "from py.proxy_util import active_proxy" in CDP
+    # S424：浏览器出口改走 agent 工具代理挡位（独立 agentProxy/挡位，非基建 active_proxy）
+    assert "from py.proxy_util import tool_egress" in CDP
+    assert "if not tool_egress(await load_settings(), True):" in CDP
     assert 'partition = "persist:agent-proxy" if use_proxy else "persist:agent-direct"' in CDP
     assert CDP.count('"use_proxy"') == 2  # new_page + web_render schema
     assert '"useProxy": bool(use_proxy)' in CDP

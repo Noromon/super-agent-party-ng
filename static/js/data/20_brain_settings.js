@@ -140,6 +140,8 @@ Object.assign(vue_data, {
         proxy: 'http://127.0.0.1:7890',
         proxyBypass: '',
         proxyMode: 'system', //system or manual or none
+        agentProxy: '',       // S424：agent 工具/浏览器独立代理（空=沿用上方代理，force 挡位）
+        agentProxyMode: 'force', // S424：force=工具强制走代理 / optin=默认直连单次可选 / direct=始终直连
       isChinaProxy: false,
     enableShortcuts: true,
     stopTraceWriteback: true,

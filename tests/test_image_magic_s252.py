@@ -56,7 +56,7 @@ def _run_vi(monkeypatch, tmp_path, b64val):
     monkeypatch.setattr(get_setting, "get_host", lambda: "127.0.0.1")
     monkeypatch.setattr(get_setting, "get_port", lambda: 3456)
 
-    async def _fake(u):
+    async def _fake(u, *a, **k):
         return b64val
     monkeypatch.setattr(S, "get_image_base64", _fake)
     return asyncio.run(S.view_images([_EXT]))

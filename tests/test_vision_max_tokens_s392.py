@@ -89,7 +89,7 @@ def _run_analyze(monkeypatch, settings):
         def __init__(self, *a, **k):
             self.chat = type("Ch", (), {"completions": _Capt(holder)})()
 
-    async def _b64(u):
+    async def _b64(u, *a, **k):
         return "QUJD"
 
     async def _mt(u, b):

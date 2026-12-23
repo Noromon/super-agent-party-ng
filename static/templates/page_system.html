@@ -669,6 +669,26 @@
                   <div class="form-tip" style="width: 100%;">{{ t('proxyBypassHint') }}</div>
                 </el-form-item>
 
+                <!-- S424：agent 工具/浏览器独立代理（与上方基建/模型代理完全分开，可填不同地址） -->
+                <el-divider content-position="left">{{ t('agentProxySection') }}</el-divider>
+                <el-form-item :label="t('agentProxyMode')" class="form-item-align">
+                  <el-select :persistent="false" v-model="systemSettings.agentProxyMode" placeholder="Select method" @change="updateProxy">
+                    <el-option :label="t('agentProxyModeForce')" value="force"></el-option>
+                    <el-option :label="t('agentProxyModeOptin')" value="optin"></el-option>
+                    <el-option :label="t('agentProxyModeDirect')" value="direct"></el-option>
+                  </el-select>
+                  <div class="form-tip" style="width: 100%;">{{ t('agentProxyModeHint') }}</div>
+                </el-form-item>
+                <el-form-item class="form-item-align">
+                  <el-input
+                    v-model="systemSettings.agentProxy"
+                    v-show="systemSettings.agentProxyMode !== 'direct'"
+                    :placeholder="t('agentProxyPlaceholder')"
+                    class="full-width-input"
+                    @input="updateProxy"
+                  ></el-input>
+                </el-form-item>
+
                 <!-- S284：灵动岛外联并发竞速开关（默认开；关=回退逐路串行） -->
                 <el-form-item :label="t('islandFetchRace')" class="form-item-align" label-position="left">
                   <el-switch v-model="systemSettings.islandFetchRace" @change="autoSaveSettings"></el-switch>

@@ -10,7 +10,7 @@ from tavily import TavilyClient
 from ddgs import DDGS
 from py.get_setting import load_settings
 from py.load_files import check_robots_txt, is_private_ip
-from py.proxy_util import http_ua, requests_proxies
+from py.proxy_util import http_ua, tool_egress, tool_requests_proxies
 from urllib.parse import urlparse
 
 def _apply_ddg_ua(settings):
@@ -31,12 +31,12 @@ def _apply_ddg_ua(settings):
         return False
 
 
-async def DDGsearch(query):
+async def DDGsearch(query, use_proxy: bool = False):
     settings = await load_settings()
     # S85-D：统一 normalize（支持 http/socks5/socks5h 与裸 host:port；
     # system 模式探测 env/WinINET）。垃圾输入 → None 直连，绝不抛异常。
-    from py.proxy_util import active_proxy
-    proxy_url = active_proxy(settings)
+    # S424：出口走 agent 工具代理挡位（默认直连，use_proxy 单次走代理）
+    proxy_url = tool_egress(settings, use_proxy)
     if proxy_url and proxy_url.split("://", 1)[0] in ("socks4", "socks4a"):
         return ("[Error] DuckDuckGo 引擎（primp 内核）不支持 SOCKS4 代理，"
                 "请在 设置→系统→代理 改用 socks5h:// 或 http:// 代理。")
@@ -78,13 +78,17 @@ duckduckgo_tool = {
                     "type": "string",
                     "description": "需要搜索的关键词，可以是多个词语，多个词语之间用空格隔开。",
                 },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理访问；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
+                },
             },
             "required": ["query"],
         },
     },
 }
 
-async def searxng(query,categories="general"):
+async def searxng(query, categories="general", use_proxy: bool = False):
     settings = await load_settings()
     def sync_search(query):
         max_results = settings['webSearch']['searxng_max_results'] or 10
@@ -102,7 +106,7 @@ async def searxng(query,categories="general"):
 
         try:
             response = requests.get(api_url + "/search", headers=headers, params=params,
-                                    proxies=requests_proxies(settings, api_url))
+                                    proxies=tool_requests_proxies(settings, api_url, use_proxy))
             html_content = response.text
 
             soup = BeautifulSoup(html_content, 'html.parser')
@@ -161,13 +165,17 @@ searxng_tool = {
                     "enum": ["general", "news", "images", "videos", "it", "science"],
                     "default": "general"
                 },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理访问；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
+                },
             },
             "required": ["query"],
         },
     },
 }
 
-async def bochaai_search(query):
+async def bochaai_search(query, use_proxy: bool = False):
     settings = await load_settings()
     def sync_search():
         max_results = settings['webSearch']['bochaai_max_results'] or 10
@@ -192,7 +200,7 @@ async def bochaai_search(query):
 
         try:
             response = requests.post(url, headers=headers, data=payload, timeout=30,
-                                     proxies=requests_proxies(settings, url))
+                                     proxies=tool_requests_proxies(settings, url, use_proxy))
             if response.status_code == 200:
                 result_data = response.json()
                 
@@ -239,6 +247,10 @@ bochaai_tool = {
                 "query": {
                     "type": "string",
                     "description": "需要搜索的自然语言查询语句，支持复杂语义和长句（示例：阿里巴巴最新财报要点）",
+                },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理访问；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
                 }
             },
             "required": ["query"],
@@ -497,7 +509,7 @@ serper_tool = {
     }
 }
 
-async def jina_crawler(original_url):
+async def jina_crawler(original_url, use_proxy: bool = False):
     settings = await load_settings()
     def sync_crawler():
         detail_url = "https://r.jina.ai/"
@@ -512,10 +524,10 @@ async def jina_crawler(original_url):
                 if _ua:
                     headers['User-Agent'] = _ua
                 response = requests.get(url, headers=headers,
-                                        proxies=requests_proxies(settings, url))
+                                        proxies=tool_requests_proxies(settings, url, use_proxy))
             else:
                 response = requests.get(url, headers=({"User-Agent": _ua} if _ua else None),
-                                        proxies=requests_proxies(settings, url))
+                                        proxies=tool_requests_proxies(settings, url, use_proxy))
             if response.status_code == 200:
                 return response.text
             else:
@@ -543,6 +555,10 @@ jina_crawler_tool = {
                 "original_url": {
                     "type": "string",
                     "description": "需要爬取的原始URL地址。",
+                },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理访问；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
                 },
             },
             "required": ["original_url"],
@@ -924,7 +940,7 @@ firecrawl_tool = {
 from bs4 import BeautifulSoup
 import re
 
-async def simple_fetch(url, focus="", context=0):
+async def simple_fetch(url, focus="", context=0, use_proxy: bool = False):
     """
     改进的网页抓取工具，返回结构化的清洗后内容
     支持抓取内网和外网页面
@@ -932,9 +948,9 @@ async def simple_fetch(url, focus="", context=0):
     超长且无 focus 时自动附 heading 目录帮助判断精读方向。
     """
     from py.net_guard import url_public_ok
-    from py.proxy_util import active_proxy, is_literal_ip
+    from py.proxy_util import is_literal_ip
     settings = await load_settings()
-    _px = active_proxy(settings)
+    _px = tool_egress(settings, use_proxy)
     # S85-D4：代理链激活时域名解析发生在代理端，本地 getaddrinfo 预判定
     # （fake-ip/污染）不可信 → 域名跳过，字面 IP 仍检。
     if not (_px and not is_literal_ip(urlparse(url).hostname)) \
@@ -949,7 +965,7 @@ async def simple_fetch(url, focus="", context=0):
             # 内网/本机服务多为自签证书，跳过 TLS 校验；公网保持完整校验
             verify_tls = not is_private_ip(urlparse(url).hostname)
             response = requests.get(url, headers=headers, timeout=30, verify=verify_tls,
-                                    proxies=requests_proxies(settings, url))
+                                    proxies=tool_requests_proxies(settings, url, use_proxy))
             if response.status_code == 200:
                 return response.text
             else:
@@ -1102,13 +1118,17 @@ simple_fetch_tool = {
                     "type": "integer",
                     "description": "focus 命中块上下各多少行（0-30，默认 6）。",
                 },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理访问；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
+                },
             },
             "required": ["url"],
         },
     },
 }
 
-async def markdown_new(original_url):
+async def markdown_new(original_url, use_proxy: bool = False):
     """
     通过 markdown.new 服务将网页转换为 Markdown 格式
     """
@@ -1127,7 +1147,7 @@ async def markdown_new(original_url):
             
             # 发起请求
             response = requests.get(url, headers=headers, timeout=30,
-                                    proxies=requests_proxies(settings, url))
+                                    proxies=tool_requests_proxies(settings, url, use_proxy))
             
             if response.status_code == 200:
                 # markdown.new 默认直接返回纯文本的 markdown 内容
@@ -1161,6 +1181,10 @@ markdown_new_tool = {
                     "type": "string",
                     "description": "需要爬取的原始URL地址。必须是完整的 http 或 https 开头的网址。",
                 },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理访问；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
+                },
             },
             "required": ["original_url"],
         },
@@ -1169,7 +1193,7 @@ markdown_new_tool = {
 
 # ========== You.com Search ==========
 
-async def youcom_search(query):
+async def youcom_search(query, use_proxy: bool = False):
     """
     You.com 搜索，支持免费层级（MCP，100次/天）和付费层级（REST API，消耗 API Key 额度）。
     通过 webSearch.youcom_tier 设置切换：'free'（默认）或 'api_key'。
@@ -1178,12 +1202,12 @@ async def youcom_search(query):
     tier = settings['webSearch'].get('youcom_tier', 'free')
 
     if tier == 'free':
-        return await _youcom_search_free(query)
+        return await _youcom_search_free(query, use_proxy)
     else:
-        return await _youcom_search_api(query)
+        return await _youcom_search_api(query, use_proxy)
 
 
-async def _youcom_search_free(query):
+async def _youcom_search_free(query, use_proxy: bool = False):
     """
     免费层级：通过 You.com MCP 端点请求，无需 API Key，每天 100 次额度。
     端点: https://api.you.com/mcp?profile=free
@@ -1193,11 +1217,8 @@ async def _youcom_search_free(query):
     max_results = settings['webSearch'].get('youcom_max_results', 10)
     base_url = "https://api.you.com/mcp?profile=free"
 
-    # 读取用户代理设置
-    proxy_url = settings.get('systemSettings', {}).get('proxy', '')
-    proxies = None
-    if proxy_url:
-        proxies = {"http": proxy_url, "https": proxy_url}
+    # S424：出口走 agent 工具代理挡位（默认直连，use_proxy 单次走代理）
+    proxies = tool_requests_proxies(settings, base_url, use_proxy)
 
     def sync_mcp():
         try:
@@ -1299,18 +1320,15 @@ async def _youcom_search_free(query):
         return ""
 
 
-async def _youcom_search_api(query):
+async def _youcom_search_api(query, use_proxy: bool = False):
     """
     付费层级：通过 You.com REST API 请求，需要 API Key。
     API文档: https://you.com/specs/openapi_search_v1.yaml
     """
     settings = await load_settings()
 
-    # 读取用户代理设置
-    proxy_url = settings.get('systemSettings', {}).get('proxy', '')
-    proxies = None
-    if proxy_url:
-        proxies = {"http": proxy_url, "https": proxy_url}
+    # S424：出口走 agent 工具代理挡位（默认直连，use_proxy 单次走代理）
+    proxies = tool_requests_proxies(settings, "https://ydc-index.io/v1/search", use_proxy)
 
     def sync_search():
         max_results = settings['webSearch'].get('youcom_max_results', 10)
@@ -1377,6 +1395,10 @@ youcom_tool = {
                 "query": {
                     "type": "string",
                     "description": "需要搜索的关键词或自然语言查询语句。",
+                },
+                "use_proxy": {
+                    "type": "boolean",
+                    "description": "true=本次经设置中配置的代理访问；默认 false=直连（仅代理挡位为『配置但不强制』时有意义）",
                 },
             },
             "required": ["query"],
