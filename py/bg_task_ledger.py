@@ -32,12 +32,14 @@ MIN_WAKE_GAP = 60        # 自动唤醒最小间隔（同票）
 MIN_MANUAL_GAP = 15      # 手动唤醒最小间隔（防连点）
 AUTO_BLOCK_SECONDS = 1800  # 自动唤醒后的处理窗口（agent 销票前不叠加再唤）
 MAX_TICKETS_PER_CONV = 8
+CLOSED_SUPPRESS_SECONDS = 300  # S427：agent/user 主动关闭某进程票据后，抑制该进程待注入唤醒的窗口
 WAKE_PREFIX = "[后台移交唤醒]"  # 唤醒消息固定标题（S344：task_anchor 按此排除伪 user）
 
 _TICKETS = {}            # id -> dict
 _MONITOR_TASK = None
 _WAKE_HANDLERS = {}      # platform -> async fn(ticket, wake_text) -> bool(已起推理)
 _NOTIFIED_THIS_LOOP = 0  # 观测计数
+_RECENT_CLOSED = {}      # S427：conv -> {pid_key(frozenset): closed_ts}，仅 agent/user 主动关闭时记录
 
 # ProcessManager 接线（cli_tool 在退出点调用）
 _pm_exit_queue = set()   # 刚退出的 OS PID（tick 消费）
@@ -149,6 +151,45 @@ def _tail_log(entry, n=30) -> str:
         return ""
 
 
+# ---------------- S427：按被监视进程去重 / 唤醒抑制（键=被监视 pid 集合，绝不按会话） ----------------
+
+def _pid_key(pids):
+    """被监视进程集合归一为 frozenset[int]；空→None（无 pid 票不参与 pid 去重/抑制）。"""
+    try:
+        s = frozenset(int(p) for p in (pids or []) if str(p).strip())
+    except (TypeError, ValueError):
+        return None
+    return s or None
+
+
+def _note_closed(conv, pids):
+    """agent/user 主动关闭/取消：记录该 conv 下这组 pid 刚被处理，抑制其待注入唤醒。"""
+    k = _pid_key(pids)
+    if not conv or not k:
+        return
+    now = time.time()
+    d = _RECENT_CLOSED.setdefault(conv, {})
+    for kk, ts in list(d.items()):
+        if now - ts > CLOSED_SUPPRESS_SECONDS:
+            d.pop(kk, None)
+    d[k] = now
+
+
+def _recently_closed(conv, pids) -> bool:
+    k = _pid_key(pids)
+    if not conv or not k:
+        return False
+    ts = _RECENT_CLOSED.get(conv, {}).get(k)
+    return ts is not None and (time.time() - ts) <= CLOSED_SUPPRESS_SECONDS
+
+
+def _clear_closed(conv, pids):
+    """新登记/合并同一 pid → 清除抑制（否则该进程未来的退出唤醒会被误抑）。"""
+    k = _pid_key(pids)
+    if conv and k:
+        _RECENT_CLOSED.get(conv, {}).pop(k, None)
+
+
 # ---------------- 票据生命周期 ----------------
 
 async def _heartbeat_minutes() -> int:
@@ -159,6 +200,27 @@ async def _heartbeat_minutes() -> int:
         return max(0, int((settings.get("runtimeSettings") or {}).get("bgTaskWakeInterval", 0) or 0))
     except Exception:
         return 0
+
+
+def _merge_into_existing(t, label, todo_ref, note, idle_seconds, wake_at, hb,
+                         hb_source, on_exit):
+    """S427：同 pid 集合在途 → 用新参数刷新原票（复用 id），保留唤醒冷却。"""
+    now = time.time()
+    if label:
+        t["label"] = str(label)[:160]
+    if todo_ref:
+        t["todo_ref"] = str(todo_ref)[:80]
+    if note:
+        t["note"] = str(note)[:500]
+    t["idle_seconds"] = idle_seconds
+    t["wake_at"] = wake_at
+    t["heartbeat_seconds"] = hb
+    t["hb_source"] = hb_source
+    t["on_exit"] = bool(on_exit) if t.get("pids") else False
+    t["next_heartbeat_at"] = (now + hb) if hb > 0 else None
+    t["idle_reset_at"] = now
+    t["expires_at"] = now + TTL_SECONDS
+    t["restart_check_done"] = True
 
 
 async def create_ticket(platform, peer_id, conv, label, todo_ref="", note="",
@@ -198,6 +260,21 @@ async def create_ticket(platform, peer_id, conv, label, todo_ref="", note="",
                 return None, ("移交失败：idle_seconds 需监视框架内进程日志，"
                               "PID %s 不在 ProcessManager 账上（去框架外进程请用"
                               " wake_after_seconds/心跳代替）" % pid)
+    # S427：同 conv + 被监视 pid 集合相等 → 合并刷新在途票（复用 id），不新建；
+    # 不同 pid 集合=不同任务各建各票（用集合相等而非交集，避免误合不同任务）。
+    # 无 pid 票（纯定时/心跳）不参与 pid 去重，受 MAX_TICKETS_PER_CONV 上限兜底。
+    key_pids = _pid_key(pids)
+    _clear_closed(conv, pids)  # 新登记/合并=清除该进程抑制，确保其未来退出唤醒不被误抑
+    if key_pids:
+        for t0 in _TICKETS.values():
+            if (t0.get("state") == "watching" and t0.get("conv") == conv
+                    and _pid_key(t0.get("pids")) == key_pids):
+                _merge_into_existing(t0, label, todo_ref, note, idle_seconds,
+                                     wake_at, hb, hb_source, on_exit)
+                _save()
+                _emit("registered", t0, "已并入现有后台移交票据：%s" % t0["label"])
+                return t0, ("[后台移交已并入现有票据 %s] %s\n同一被监视进程已在途，未新建"
+                            "（监视条件已按本次刷新）。本轮可正常收尾。" % (t0["id"], t0["label"]))
     tid = "bg-" + uuid.uuid4().hex[:8]
     t = {
         "id": tid, "label": str(label)[:160], "todo_ref": str(todo_ref or "")[:80],
@@ -249,6 +326,7 @@ def close_ticket(tid, by="agent"):
     t = _TICKETS.pop((tid or "").strip(), None)
     if not t:
         return False, "未找到票据 %s（可能已触发/已销）" % tid
+    _note_closed(t.get("conv"), t.get("pids"))  # S427：记该进程刚被处理，抑制其待注入唤醒
     _save()
     _emit("closed", t, "后台移交票据已注销（%s）：%s" % (by, t["label"]))
     return True, "[已注销 %s] %s（进程不受影响，如需终止请显式终止）" % (t["id"], t["label"])
@@ -266,6 +344,7 @@ async def cancel_ticket(tid, by="user"):
         else:
             killed.append("PID %s 已不在运行" % pid)
     _TICKETS.pop(t["id"], None)
+    _note_closed(t.get("conv"), t.get("pids"))  # S427：取消=已处理，抑制该进程待注入唤醒
     _save()
     _emit("cancelled", t, "后台移交已取消（%s）：%s" % (by, t["label"]))
     return True, "[已取消 %s] %s\n%s" % (t["id"], t["label"], "\n".join(killed) or "无登记进程")
@@ -299,10 +378,16 @@ async def wake_ticket(tid, manual=False) -> str:
     if not manual and now < t.get("block_until", 0):
         return "票据 %s 上轮唤醒仍在处理窗口（%.0fs 后恢复自动唤醒）" % (
             t["id"], t.get("block_until", 0) - now)
-    return await _fire_wake(t, "手动唤醒" if manual else "唤醒")
+    return await _fire_wake(t, "手动唤醒" if manual else "唤醒", manual=manual)
 
 
-async def _fire_wake(t, reason, detail=""):
+async def _fire_wake(t, reason, detail="", manual=False):
+    # S427：agent/user 刚主动关闭/取消过「同一被监视进程」的票据 → 该进程的自动唤醒
+    # 作废（agent 已自行处理，避免 wake-after-close 多余推理）。仅按 pid 集合判定，
+    # 绝不按会话——不同 pid 的其它任务唤醒互不影响；手动 /wake 绕过。
+    if not manual and _recently_closed(t.get("conv"), t.get("pids")):
+        logger.info("[S337] 跳过自动唤醒 %s（%s）：同进程票据刚被处理关闭", t["id"], reason)
+        return "已跳过（同进程刚被处理关闭）"
     t["last_wake_at"] = time.time()
     if not reason.startswith("手动"):
         t["block_until"] = t["last_wake_at"] + AUTO_BLOCK_SECONDS  # 处理窗口内不叠加

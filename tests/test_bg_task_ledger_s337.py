@@ -24,6 +24,7 @@ from py import shortcut_commands as sc  # noqa: E402
 def _isolate(monkeypatch):
     ledger._TICKETS.clear()
     ledger._pm_exit_queue.clear()
+    ledger._RECENT_CLOSED.clear()
     monkeypatch.setattr(ledger, "_save", lambda: None)
     monkeypatch.setattr(ledger, "_emit", lambda kind, t, msg: None)
 
@@ -33,6 +34,7 @@ def _isolate(monkeypatch):
     monkeypatch.setattr(ledger, "_heartbeat_minutes", _hb0)
     yield
     ledger._TICKETS.clear()
+    ledger._RECENT_CLOSED.clear()
 
 
 def _mk(**kw):
