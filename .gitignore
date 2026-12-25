@@ -216,3 +216,5 @@ browsers/
 一键更新(update).bat
 # S102: 自动日志（SAP_LOG_DIR=仓库\logs 与主进程证据行）
 logs/
+# 一次性运维区与个人词表（永不进公开历史）
+ops-local/
