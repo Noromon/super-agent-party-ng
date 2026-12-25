@@ -142,7 +142,7 @@ Object.assign(vue_methods, {
 
     // 修改copyEndpoint方法
     copyEndpoint() {
-      navigator.clipboard.writeText(`${this.partyURL}/v1`)
+      copyText(`${this.partyURL}/v1`)
         .then(() => {
           showNotification(this.t('copy_success'), 'success');
         })
@@ -152,7 +152,7 @@ Object.assign(vue_methods, {
     },
 
     copyMCPEndpoint(){
-      navigator.clipboard.writeText(`${this.partyURL}/mcp`)
+      copyText(`${this.partyURL}/mcp`)
         .then(() => {
           showNotification(this.t('copy_success'), 'success');
         })
@@ -162,7 +162,7 @@ Object.assign(vue_methods, {
     },
 
     copyVrmEndpoint(){
-      navigator.clipboard.writeText(`${this.partyURL}/vrm.html`)
+      copyText(`${this.partyURL}/vrm.html`)
         .then(() => {
           showNotification(this.t('copy_success'), 'success');
         })
@@ -172,7 +172,7 @@ Object.assign(vue_methods, {
     },
 
     copyURL(url) {
-      navigator.clipboard.writeText(url)
+      copyText(url)
         .then(() => {
           showNotification(this.t('copy_success'), 'success');
         })
@@ -182,7 +182,7 @@ Object.assign(vue_methods, {
     },
 
     copyModel() {
-      navigator.clipboard.writeText('super-model')
+      copyText('super-model')
         .then(() => {
           showNotification(this.t('copy_success'));
         })

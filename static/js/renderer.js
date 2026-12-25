@@ -570,7 +570,7 @@ const A2UIRendererComponent = {
     async copyToClipboard(text, event) {
       if (!text) return;
       try {
-        await navigator.clipboard.writeText(text);
+        await copyText(text);
         
         // 简单的交互反馈：修改按钮文字
         const btn = event.currentTarget;

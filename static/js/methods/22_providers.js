@@ -507,7 +507,7 @@ Object.assign(vue_methods, {
     },
 
     copyApiKey(apiKey){
-      navigator.clipboard.writeText(apiKey)
+      copyText(apiKey)
         .then(() => {
           showNotification(this.t('copy_success'))
         })

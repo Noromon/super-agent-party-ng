@@ -16,7 +16,7 @@ Object.assign(vue_methods, {
       if (message.fileLinks?.length) {
         content += '\n\n' + message.fileLinks.map(link => `[${link.name}](${link.path})`).join('\n');
       }
-      navigator.clipboard.writeText(content)
+      copyText(content)
         .then(() => showNotification(this.t('copy_success')))
         .catch(() => showNotification(this.t('copy_failed'), 'error'));
     },
@@ -338,7 +338,7 @@ Object.assign(vue_methods, {
         const codeBlock = button.closest('.code-block')
         const codeContent = codeBlock?.querySelector('code')?.textContent || ''
         
-        navigator.clipboard.writeText(codeContent).then(() => {
+        copyText(codeContent).then(() => {
           showNotification(this.t('copy_success'))
         }).catch(() => {
           showNotification(this.t('copy_failed'), 'error')

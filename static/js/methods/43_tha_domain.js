@@ -43,7 +43,7 @@ Object.assign(vue_methods, {
   },
 
   copyTHAEndpoint() {
-    navigator.clipboard.writeText(`${this.partyURL}/tha.html`)
+    copyText(`${this.partyURL}/tha.html`)
       .then(() => {
         showNotification(this.t('copy_success'), 'success');
       })

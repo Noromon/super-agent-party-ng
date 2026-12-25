@@ -125,12 +125,12 @@ Object.assign(vue_methods, {
     },
 
     copyAgentId(id) {
-      navigator.clipboard.writeText(id)
+      copyText(id)
       showNotification(`Agent ID: ${id} copyed`, 'success');
     },
 
     copyAgentName(name) {
-      navigator.clipboard.writeText(name)
+      copyText(name)
       showNotification(`Agent Name: ${name} copyed`, 'success');
     },
 

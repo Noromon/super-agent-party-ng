@@ -238,7 +238,7 @@ Object.assign(vue_methods, {
 
     copyLink(uniqueFilename) {
       const url = `${this.partyURL}/uploaded_files/${uniqueFilename}`
-      navigator.clipboard.writeText(url)
+      copyText(url)
         .then(() => {
           showNotification(this.t('copy_success'))
         })

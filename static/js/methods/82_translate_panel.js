@@ -78,7 +78,7 @@ Object.assign(vue_methods, {
 
   copyTranslated() {
     if (!this.translatedText) return
-    navigator.clipboard.writeText(this.translatedText)
+    copyText(this.translatedText)
     showNotification(this.t('copy_success'))
   }
 });

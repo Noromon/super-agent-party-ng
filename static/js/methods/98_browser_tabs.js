@@ -848,7 +848,7 @@ Object.assign(vue_methods, {
     tabCopyUrl(id) {
         const tab = this.browserTabs.find(t => t.id === id);
         if (!tab || !tab.url) return;
-        try { navigator.clipboard.writeText(tab.url); } catch (e) {}
+        try { copyText(tab.url); } catch (e) {}
     },
 
     tabDuplicate(id) {

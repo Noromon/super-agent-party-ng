@@ -164,7 +164,7 @@ Object.assign(vue_methods, {
 // 1. 拷贝 URL 方法
   copyDanmakuOverlayEndpoint() {
     const url = this.partyURL + '/danmaku_overlay';
-    navigator.clipboard.writeText(url).then(() => {
+    copyText(url).then(() => {
       if(typeof showNotification === 'function') showNotification(this.t('copySuccess') || 'Copied!', 'success');
     }).catch(() => {
       if(typeof showNotification === 'function') showNotification('Copy failed', 'error');
@@ -173,7 +173,7 @@ Object.assign(vue_methods, {
 
 copySubtitleOverlayEndpoint(){
   const url =  this.partyURL + '/subtitle_overlay';
-  navigator.clipboard.writeText(url).then(() => {
+  copyText(url).then(() => {
     if(typeof showNotification === 'function') showNotification(this.t('copySuccess') || 'Copied!', 'success');
   }).catch(() => {
     if(typeof showNotification === 'function') showNotification('Copy failed', 'error');

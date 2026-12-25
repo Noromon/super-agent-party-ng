@@ -33,6 +33,7 @@ const appGlobals = {
     ChartJS: "readonly",
     LocalForage: "readonly",
     showNotification: "readonly", // renderer.js 定义的全局通知函数
+    copyText: "readonly", // clipboard_util.js 定义的全局复制函数（S434）
     // R1 专域排查确认的跨文件顶层真全局（script 加载顺序保证可见性；
     // R3 模块化时改 import 后逐项移出本表）：
     isElectron: "readonly",         // vue_data.js 顶层 const
