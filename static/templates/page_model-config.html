@@ -2057,7 +2057,7 @@
                     <div class="tool-content">
                       <!-- 默认音色选择 -->
                       <el-form-item :label="t('DefaultVoice') || '默认音色'" class="form-item-align">
-                        <el-select :persistent="false" v-model="ttsSettings.mossVoice" @change="autoSaveSettings" class="full-width-input">
+                        <el-select :persistent="false" v-model="ttsSettings.mossVoice" filterable @change="autoSaveSettings" class="full-width-input">
                           <!-- 中文音色 -->
                           <el-option label="Junhao (zh-male)" value="Junhao"></el-option>
                           <el-option label="Zhiming (zh-male)" value="Zhiming"></el-option>

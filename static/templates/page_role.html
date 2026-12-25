@@ -2090,6 +2090,7 @@
                       <el-form-item :label="t('selectVrmModel')" label-position="top">
                         <el-select :persistent="false"
                           v-model="newAppearanceConfig.selectedModelId"
+                          filterable
                           @change="handleModelChange"
                           class="full-width-input"
                         >

@@ -2410,6 +2410,7 @@
                             <el-form-item :label="t('selectVrmModel')">
                               <el-select :persistent="false"
                                 v-model="VRMConfig.selectedModelId"
+                                filterable
                                 @change="handleModelChange"
                                 class="full-width-input"
                               >
@@ -2865,6 +2866,7 @@
                           <el-form-item :label="t('thaModel')">
                             <el-select :persistent="false"
                               v-model="THAConfig.selectedModelId"
+                              filterable
                               @change="autoSaveSettings"
                               class="full-width-input"
                             >
