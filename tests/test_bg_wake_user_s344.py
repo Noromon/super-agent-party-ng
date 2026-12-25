@@ -82,9 +82,15 @@ def test_anchor_flow_skips_wake():
     assert bare[1]["content"] == "任务原文锚"  # system 头部之后
 
 
-# ---------------- WAKE_PREFIX 单一事实源 ----------------
+# ---------------- 唤醒文本判据单一事实源（S344 读侧 → S430 读写共用谓词） ----------------
 
-def test_wake_prefix_shared():
+def test_wake_predicate_shared():
+    from py.msg_utils import is_bg_wake_text
     import py.task_anchor as ta
-    assert ta.WAKE_PREFIX == WAKE_PREFIX
-    assert WAKE_PREFIX in _format_wake(_ticket(), "心跳")
+    txt = _format_wake(_ticket(), "心跳")
+    assert WAKE_PREFIX in txt
+    assert is_bg_wake_text(txt)                      # 谓词命中唤醒卡
+    assert not ta.is_genuine_user_msg({"role": "user", "content": txt})  # 读侧走同一判定
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "py", "task_anchor.py"), encoding="utf-8") as f:
+        assert "is_bg_wake_text" in f.read()          # 读侧确实改用共用谓词

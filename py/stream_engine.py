@@ -30,7 +30,7 @@ from py.llm_recovery import (acreate, attach_retry_note as llm_attach,
                              backoff_sleep as llm_backoff, brief_llm_error,
                              is_transient_transport_error, llm_retry_cfg,
                              stream_reset_chunk, stream_retry_chunk)
-from py.msg_utils import content_append
+from py.msg_utils import content_append, is_bg_wake_text
 from py import engine_gate as _engine_gate, llm_gate
 from py.srv_ref import srv as _srv
 from py.stream_prep import (GATE_MAX, _approval_pending_event_chunk,
@@ -1731,7 +1731,7 @@ async def _stream_finalize_jobs(request, settings, full_content, user_prompt, m0
     try:
         diary_settings_inner = (settings.get("diarySettings", {}) or {})
         if diary_settings_inner.get("enabled", False) and diary_settings_inner.get("chatSummary", {}).get("enabled", True) and not request.is_quarantined \
-                and getattr(request, "platform", "") != "diary":  # S231：日记自调用(含校对 pass)不回灌对话摘要缓冲，防自证回路
+                and getattr(request, "platform", "") != "diary" and not is_bg_wake_text(user_prompt):  # S231：日记自调用不回灌防自证回路；S430：唤醒轮=台账动作非对话，助手独白不入缓冲
             ms = (settings or {}).get("memorySettings", {}) or {}
             buffer_key = ms.get("selectedMemory") or DIARY_DEFAULT_BOOK
             if full_content:
@@ -1740,7 +1740,7 @@ async def _stream_finalize_jobs(request, settings, full_content, user_prompt, m0
         logging.getLogger("app").info(f"[DiaryBuffer] 记录助手回复失败: {e}")
     if hold_abort and m0 and not request.is_sub_agent:  # S317
         logging.getLogger("app").info("[Mem0] 审批/ask 挂起收尾：本轮跳过记忆提取提交（防半截提取+KV 缓存冲刷）")
-    if m0 and not hold_abort and not request.is_sub_agent and not request.is_quarantined and getattr(request, "platform", "") != "diary":  # S172: 日记自调用跳过记忆检索
+    if m0 and not hold_abort and not request.is_sub_agent and not request.is_quarantined and getattr(request, "platform", "") != "diary" and not is_bg_wake_text(user_prompt):  # S172: 日记自调用跳过；S430: 唤醒轮伪 user 信封（S344）非用户话语，整轮不入 mem0——曾把唤醒卡内 agent 自写的移交备注提取成「用户将/用户约定」张冠李戴记忆
         logging.getLogger("app").info("记忆更新任务开始提交")
         # S231：结构化传角色（user/assistant 各自 sanitize），不再压平成单条 user 文本——
         # 压平会让 mem0 把「你说」段当用户话语提取，造成记忆角色漂移/反转。

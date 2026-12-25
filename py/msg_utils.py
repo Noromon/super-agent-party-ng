@@ -126,3 +126,13 @@ def _extract_text_content(content) -> str:
                 texts.append(item.get("text", ""))
         return "\n".join(filter(None, texts))
     return ""
+
+
+def is_bg_wake_text(content) -> bool:
+    """内容是否为 bg 唤醒卡正文（S344 伪 user 消息）——读侧（task_anchor 锚点
+    排除）与写侧（S430：mem0 提取 / DiaryChat 闲时总结缓冲豁免）共用单一判据。
+    str 与 content-parts 均兼容；按内容前缀而非 name 字段判定——web 历史重放
+    等路径会丢 name，文本前缀对全路径鲁棒。"""
+    from py.bg_task_ledger import WAKE_PREFIX  # 惰性导入防环（ledger 属下游）
+    text = _extract_text_content(content)
+    return bool(text) and text.lstrip().startswith(WAKE_PREFIX)

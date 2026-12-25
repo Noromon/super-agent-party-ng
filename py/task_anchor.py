@@ -20,9 +20,8 @@ import time
 
 import aiosqlite
 
-from py.bg_task_ledger import WAKE_PREFIX
 from py.get_setting import COVS_PATH
-from py.msg_utils import _extract_text_content
+from py.msg_utils import _extract_text_content, is_bg_wake_text
 
 logger = logging.getLogger("app")
 
@@ -53,11 +52,11 @@ def is_genuine_user_msg(m):
         return False
     if m.get("role") != "user" or m.get("name") in INJECT_NAMES:
         return False
-    text = _extract_text_content(m.get("content"))
-    # S344：bg 唤醒伪 user 消息按固定标题排除——web 历史 payload 组装丢
-    # name 字段，文本前缀判定对 IM/web/历史重放全路径鲁棒。
-    if text and text.lstrip().startswith(WAKE_PREFIX):
+    # S344：bg 唤醒伪 user 消息排除（S430：判据升为 msg_utils.is_bg_wake_text，
+    # 读侧锚点与写侧记忆/缓冲豁免单一来源）。
+    if is_bg_wake_text(m.get("content")):
         return False
+    text = _extract_text_content(m.get("content"))
     return bool(text and text.strip())
 
 

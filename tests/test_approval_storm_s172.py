@@ -158,8 +158,10 @@ class TestDiarySummaryStorm:
         assert "self._chat_summary_task is None or self._chat_summary_task.done()" in ENGINE
 
     def test_diary_platform_skips_memory_search(self):
+        # 三处 S172 记忆检索跳过门：diary 总结自调用 1（stream_prep）+
+        # 流式/非流式收尾 2（S430 后带唤醒轮豁免后缀，S172 语义逐字保留在注释）
         n = (SERVER.count('!= "diary":  # S172: 日记总结自调用跳过记忆检索')
-             + SERVER.count('!= "diary":  # S172: 日记自调用跳过记忆检索'))
+             + SERVER.count('!= "diary" and not is_bg_wake_text(user_prompt):  # S172: 日记自调用跳过；S430'))
         assert n == 3
         assert "if m0 and not request.is_sub_agent:" not in SERVER
         assert "if m0 and not request.is_sub_agent and not request.is_quarantined:" not in SERVER

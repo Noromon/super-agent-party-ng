@@ -30,7 +30,7 @@ from py.diary_system import DEFAULT_BOOK_ID as DIARY_DEFAULT_BOOK, get_recent_di
 from py.routers.island import notify_island_reply_done
 from py.llm_recovery import retry_suffix
 from py.model_params import effective_main_params, effective_role_params
-from py.msg_utils import _extract_text_content, content_append, accumulate_usage, usage_control_frame  # S309b
+from py.msg_utils import _extract_text_content, content_append, accumulate_usage, usage_control_frame, is_bg_wake_text  # S309b
 from py.task_anchor import anchor_stream_in  # S307：任务锚点（df2f8248 续跑头部残缺修复）
 from py import agent_loop_guard as _loop_guard  # S309：工具重复调用熔断
 from py import stream_gen_helpers as _gen_helpers  # S356b：装配/帧构造 helper（本体留编排余量）
@@ -513,7 +513,8 @@ async def generate_stream_response(client, reasoner_client, request: ChatRequest
                 update_buffer_identity(buffer_key, book_id=buffer_key,
                                        character_name=(ms.get("userName") or ""))
                 last_msg = request.messages[-1] if request.messages else None
-                if last_msg and last_msg.get("role") == "user" and last_msg.get("name") != "system_note":  # S166：注记不入 DiaryChat 缓冲
+                if last_msg and last_msg.get("role") == "user" and last_msg.get("name") != "system_note" \
+                        and not is_bg_wake_text(last_msg.get("content")):  # S166：注记不入缓冲；S430：bg 唤醒伪 user（name=bg_wake 曾绕过 system_note 豁免）不入缓冲，防闲时总结成「用户约定…」日记再回注上下文
                     append_to_chat_buffer(buffer_key, "user", _neutralize(_extract_text_content(last_msg.get("content", "")), store="diary-buffer"))
         except Exception as e:
             logging.getLogger("app").info(f"[DiaryBuffer] 记录对话缓冲失败: {e}")

@@ -30,7 +30,7 @@ if TYPE_CHECKING:  # S304：impl 注解引用 server 侧模型，仅静态检查
 from py.context_builder import sanitize_tool_chains_logged
 from py.llm_recovery import acreate, llm_retry_cfg, retry_suffix
 from py.model_params import effective_main_params, effective_role_params
-from py.msg_utils import content_append, content_prepend
+from py.msg_utils import content_append, content_prepend, is_bg_wake_text
 from py.srv_ref import srv as _srv
 from py.stream_engine import (_append_loopcap_hint, _drs_round_cap,
                               _maybe_inject_browser_vision)
@@ -661,7 +661,7 @@ async def _complete_finalize(request, settings, response, m0, memoryId, cur_memo
             response_dict["choices"][0]['message']['reasoning_content'] = reasoning_content.group(1).strip()
             # 移除原内容中的标签部分
             response_dict["choices"][0]['message']['content'] = re.sub(fr'{open_tag}(.*?)\{close_tag}', '', content, flags=re.DOTALL).strip()
-    if m0 and not request.is_sub_agent and not request.is_quarantined and getattr(request, "platform", "") != "diary":  # S172: 日记自调用跳过记忆检索
+    if m0 and not request.is_sub_agent and not request.is_quarantined and getattr(request, "platform", "") != "diary" and not is_bg_wake_text(user_prompt):  # S172: 日记自调用跳过；S430: 唤醒轮伪 user 信封整轮不入 mem0（同流式路径）
         _reply_txt = response_dict["choices"][0]['message']['content'] or ""
         # S231：结构化传角色，防记忆角色漂移（同流式路径 mem0-add）。
         messages = [
