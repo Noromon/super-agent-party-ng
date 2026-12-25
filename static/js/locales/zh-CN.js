@@ -524,6 +524,8 @@ window.lang_zhCN = {
         'dynamicTailHint': '开启后，待办清单、羁绊数值、协作任务进度等每轮变化的信息改放会话尾部的运行状态注记，系统提示保持静态，可提升推理引擎的前缀缓存命中率。关闭后回退为全部拼入系统提示。',
     'contentSafety': '内容安全过滤',
     'contentSafetyNotice': '启用后将自动拦截AI对话中的敏感内容。本功能使用本地关键词列表，无需联网，不会上传任何数据。',
+    'bgHandoffGuardHard': '收尾时强制过目后台任务（硬拦）',
+    'bgHandoffGuardHardHint': '检测到本轮启动过后台进程却未登记移交时：关=提醒模型一次，仍坚持收尾则放行并给你发通知；开=坚持收尾也持续拦下，模型必须登记 bg_handoff 或显式 disown 放行（多次仍不处理则兜底放行并通知）。',
     // S219 屏幕旁观系统
     'screenWatchButton': '屏幕旁观模式',
     'ScreenWatchSystem': '屏幕旁观系统',

@@ -495,6 +495,11 @@ async def _stream_gate_check(_st, tools_now):
     """S183(T-C) 完成闸门判定（M3：纯决策，注记/放行由调用方执行）。
     返回 ("pass"|"block"|"exhaust", payload)。放行条件：无声明工具、todo 空、
     无未完成项、或本轮既未用 todo 也无 in_progress 佐证。"""
+    # S428：收尾强制过目后台任务（裁决在 bg 域 bg_task_ledger.review_before_close）——
+    # 必须先行于 tools_now 短路，否则 force_no_tools 无工具收尾轮整道闸门被跳（S428 事故）。
+    from py.bg_task_ledger import review_before_close
+    if (_bg := await review_before_close(_st, tools_now)) is not None:
+        return _bg
     if not tools_now or _st_cancelled(_st):
         return "pass", None
     # S345-I：存活后台进程+无在途移交票据=疑似无声弃程收尾（马拉松事故的进程

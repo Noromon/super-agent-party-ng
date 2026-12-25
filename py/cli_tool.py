@@ -300,6 +300,16 @@ class ProcessManager:
             "os_pid": getattr(proc, "pid", None),  # S337: 台账按 OS PID 反查/探活
             "last_log_ts": time.time(),            # S337: 输出空闲检测基线
         }
+        # S428：框架启动后台进程即记一笔（收尾强制过目；local/wsl/docker 全经此处）。
+        try:
+            _os_pid = getattr(proc, "pid", None)
+            if _os_pid:
+                from py import engine_gate as _eg, bg_task_ledger as _ledger
+                _conv = _eg.current_tree()
+                if _conv:
+                    _ledger.record_bg_launch(_conv, _os_pid)
+        except Exception:
+            pass
         return pid
 
     async def _monitor_output(self, pid: str, proc, logs: deque):

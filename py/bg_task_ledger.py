@@ -34,12 +34,14 @@ AUTO_BLOCK_SECONDS = 1800  # 自动唤醒后的处理窗口（agent 销票前不
 MAX_TICKETS_PER_CONV = 8
 CLOSED_SUPPRESS_SECONDS = 300  # S427：agent/user 主动关闭某进程票据后，抑制该进程待注入唤醒的窗口
 WAKE_PREFIX = "[后台移交唤醒]"  # 唤醒消息固定标题（S344：task_anchor 按此排除伪 user）
+BG_LAUNCH_REMEMBER_SECONDS = 6 * 3600  # S428：后台启动记录保留窗（超时不再催办，防陈旧记录长期打扰）
 
 _TICKETS = {}            # id -> dict
 _MONITOR_TASK = None
 _WAKE_HANDLERS = {}      # platform -> async fn(ticket, wake_text) -> bool(已起推理)
 _NOTIFIED_THIS_LOOP = 0  # 观测计数
 _RECENT_CLOSED = {}      # S427：conv -> {pid_key(frozenset): closed_ts}，仅 agent/user 主动关闭时记录
+_BG_LAUNCHED = {}        # S428：conv -> {os_pid: launch_ts}，框架启动后台进程即记一笔（收尾强制过目用；仅运行期，不落盘）
 
 # ProcessManager 接线（cli_tool 在退出点调用）
 _pm_exit_queue = set()   # 刚退出的 OS PID（tick 消费）
@@ -188,6 +190,123 @@ def _clear_closed(conv, pids):
     k = _pid_key(pids)
     if conv and k:
         _RECENT_CLOSED.get(conv, {}).pop(k, None)
+
+
+# ---------------- S428：收尾强制过目后台任务（launch 时刻记账，不依赖进程当前存活） ----------------
+
+def record_bg_launch(conv, os_pid):
+    """框架启动后台进程时记一笔（唯一汇聚点 cli_tool.register_process 调用）。
+    仅运行期内存，不落盘；超时由 pending 侧 prune。孤儿/重启 churn 后进程即便
+    已从 ProcessManager 消失，这笔记录仍在→收尾仍能强制过目（补 L1）。"""
+    try:
+        pid = int(os_pid)
+    except (TypeError, ValueError):
+        return
+    if not conv:
+        return
+    now = time.time()
+    d = _BG_LAUNCHED.setdefault(conv, {})
+    for k, ts in list(d.items()):
+        if now - ts > BG_LAUNCH_REMEMBER_SECONDS:
+            d.pop(k, None)
+    d[pid] = now
+
+
+def _ticket_covers_pid(conv, pid) -> bool:
+    for t in list_tickets(conv=conv):
+        if pid in (t.get("pids") or []):
+            return True
+    return False
+
+
+def pending_unhandled_launches(conv):
+    """本会话启动过、但尚未被在途移交票据覆盖的后台进程 PID（过期项顺手 prune）。"""
+    if not conv:
+        return []
+    now = time.time()
+    d = _BG_LAUNCHED.get(conv) or {}
+    out = []
+    for pid, ts in list(d.items()):
+        if now - ts > BG_LAUNCH_REMEMBER_SECONDS:
+            d.pop(pid, None)
+            continue
+        if not _ticket_covers_pid(conv, pid):
+            out.append(pid)
+    return out
+
+
+def disown_launches(conv):
+    """显式放行（bg_task_close task_id='disown'）：清除本会话未移交的后台启动记录，
+    不建票、不杀进程。返回清除数。"""
+    if not conv:
+        return 0
+    n = len(_BG_LAUNCHED.get(conv) or {})
+    _BG_LAUNCHED.pop(conv, None)
+    return n
+
+
+_BG_GUARD_MAX = 2  # B 档（硬拦）重试上限：超过则兜底放行并通知，防死循环
+
+
+def _notify_owner(desc):
+    """收尾时仍有未移交后台进程——通知主人知情（warn 卡片）。"""
+    try:
+        from py import notification_center
+        notification_center.emit(
+            "system", "会话收尾时存在未移交的后台进程（无 bg_handoff 票据）：%s" % desc,
+            level="warn")
+    except Exception:
+        pass
+
+
+async def review_before_close(_st, tools_now):
+    """S428：收尾强制过目后台任务。本会话启动过后台进程（launch 时刻记账，孤儿/进程已消失
+    也算）却无在途移交票据时拦下，逼模型登记 bg_handoff 或显式 disown。返回
+    ("block"|"pass", payload) 即采纳；返回 None=不属本闸门，放行给完成闸门后续逻辑。
+    开关 systemSettings.bgHandoffGuardHard：关=A=提醒一次后放行+通知；开=B=坚持收尾仍不放行，
+    必须登记或显式 disown，受 _BG_GUARD_MAX 兜底。无工具收尾轮（tools_now 空，force_no_tools）
+    模型无法调用工具，改为通知主人并放行——但仍先于完成闸门的 tools_now 短路执行，堵 L2 漏网。"""
+    from py import engine_gate
+    conv = engine_gate.current_tree()
+    if not conv:
+        return None
+    pending = pending_unhandled_launches(conv)
+    if not pending:
+        return None
+    desc = ", ".join("PID %s" % p for p in pending[:3])
+    # 无工具收尾轮：这轮模型无法调用 bg_handoff → 通知主人并放行（不空转 block）
+    if not tools_now:
+        if not _st.get("bg_notified"):
+            _st["bg_notified"] = True
+            _notify_owner(desc)
+            logger.info("[Gate] S428 无工具收尾轮遇未移交后台，通知主人并放行: %s", desc)
+        return ("pass", None)
+    hard = False
+    try:
+        from py.get_setting import load_settings
+        settings = await load_settings() or {}
+        hard = bool((settings.get("systemSettings") or {}).get("bgHandoffGuardHard", False))
+    except Exception:
+        hard = False
+    note = ("【完成闸门】检测到本会话启动过后台进程（%s）却没有在途移交票据：若这是需长时间执行的"
+            "任务，请调用 bg_handoff_tool_local 登记移交（框架保证完成后唤醒接手）；若确认无需框架接管"
+            "（已完成/与本任务无关），调用 bg_task_close_tool_local 并把 task_id 传 \"disown\" 显式放行。" % desc)
+    if not hard:
+        if not _st.get("bg_guard_hit"):
+            _st["bg_guard_hit"] = True
+            logger.info("[Gate] S428 后台未移交，提醒过目(A): %s", desc)
+            return ("block", note)
+        _notify_owner(desc)
+        logger.info("[Gate] S428 后台未移交但模型坚持收尾(A)，放行并通知: %s", desc)
+        return ("pass", None)
+    n = _st.get("bg_guard_retries", 0) + 1
+    if n > _BG_GUARD_MAX:
+        _notify_owner(desc)
+        logger.warning("[Gate] S428 后台未移交但 B 档重试达上限，放行并通知: %s", desc)
+        return ("pass", None)
+    _st["bg_guard_retries"] = n
+    logger.info("[Gate] S428 后台未移交，B 档强制登记/disown(%d/%d): %s", n, _BG_GUARD_MAX, desc)
+    return ("block", note)
 
 
 # ---------------- 票据生命周期 ----------------

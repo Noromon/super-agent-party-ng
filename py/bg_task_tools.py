@@ -96,5 +96,15 @@ async def bg_task_list_tool_local() -> str:
 
 
 async def bg_task_close_tool_local(task_id: str = "") -> str:
+    tid = (task_id or "").strip()
+    # S428：哨兵 disown=显式放行本会话未移交的后台启动（不建票、不杀进程），
+    # 让收尾强制过目闸门放行。空 task_id 仍走 close_ticket 返回「未找到」。
+    if tid.lower() in {"disown", "*", "all"}:
+        conv = _ctx()[2]
+        if not conv:
+            return "放行失败：无会话上下文"
+        n = _ledger.disown_launches(conv)
+        return ("[已显式放行后台任务] 本会话 %d 个未移交的后台启动已记为无需框架接管"
+                "（进程不受影响）。若其中仍有需完成的长任务，请改用 bg_handoff_tool_local 登记。" % n)
     ok, msg = _ledger.close_ticket(task_id, by="agent")
     return msg

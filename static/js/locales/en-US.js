@@ -524,6 +524,8 @@ window.lang_enUS = {
         'dynamicTailHint': 'When on, per-turn changing info (todo list, affection stats, cowork task progress) goes into a runtime-state note at the conversation tail while the system prompt stays static, improving inference engine prefix-cache hits. When off, everything is appended into the system prompt as before.',
     'contentSafety': 'Content Safety Filter',
     'contentSafetyNotice': 'Automatically filters sensitive content from AI conversations using local keyword lists. No internet required, no data uploaded.',
+    'bgHandoffGuardHard': 'Force review of background tasks at wrap-up (hard)',
+    'bgHandoffGuardHardHint': 'When a background process was launched this turn but no handoff is registered: OFF = remind the model once, then let it finish and send you a notice; ON = keep blocking wrap-up until the model registers bg_handoff or explicitly disowns it (bounded fallback releases + notifies if it still does nothing).',
     // S219 Screen Observer
     'screenWatchButton': 'Screen Observer',
     'ScreenWatchSystem': 'Screen Observer',

@@ -714,6 +714,12 @@
                 </el-form-item>
                 <el-alert type="info" :closable="false" style="margin-bottom: 12px;">{{ t('contentSafetyNotice') }}</el-alert>
 
+                <!-- S428：收尾强制过目后台任务开关（关=提醒一次后放行+通知 / 开=坚持收尾也拦，须登记或显式 disown） -->
+                <el-form-item :label="t('bgHandoffGuardHard')" class="form-item-align" label-position="left">
+                  <el-switch v-model="systemSettings.bgHandoffGuardHard" @change="autoSaveSettings"></el-switch>
+                  <div class="form-tip" style="width: 100%;">{{ t('bgHandoffGuardHardHint') }}</div>
+                </el-form-item>
+
                 <!-- S284：灵动岛外联并发竞速开关（默认开；关=回退逐路串行） -->
                 <el-form-item :label="t('islandFetchRace')" class="form-item-align" label-position="left">
                   <el-switch v-model="systemSettings.islandFetchRace" @change="autoSaveSettings"></el-switch>
