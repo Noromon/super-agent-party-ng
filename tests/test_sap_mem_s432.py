@@ -124,6 +124,32 @@ class TestMirror:
         assert sm.get_all()["results"][0]["memory"] == "新文"
 
 
+class TestImportRaw:
+    def test_import_and_dedup(self, tmp_path):
+        sm = make(tmp_path)
+        v = fake_embed(["甲"])[0]
+        mid = sm.import_raw("甲", v, mid="fixed-id", created_at="2026-01-02T03:04:05")
+        assert mid == "fixed-id"
+        assert sm.import_raw("甲 ", v) == ""  # 同文 hash 去重
+        assert sm.count() == 1
+        r = sm.search("甲", limit=1)["results"][0]
+        assert r["memory"] == "甲"
+        row = sm._conn.execute(
+            "SELECT created_at, dims FROM memories m JOIN vec v ON m.id=v.mid "
+            "WHERE m.id='fixed-id'").fetchone()
+        assert str(row[0]).startswith("2026-01-02") and row[1] == len(v)
+        sm.close()
+
+    def test_outer_transaction(self, tmp_path):
+        sm = make(tmp_path)
+        v = fake_embed(["乙"])[0]
+        sm._conn.execute("BEGIN")
+        sm.import_raw("乙", v)
+        assert sm.count() == 1  # 外层事务未提交前本连接可见
+        sm._conn.rollback()
+        assert sm.count() == 0
+
+
 class TestFacadeAndSwitch:
     def _fac(self, tmp_path):
         sm = make(tmp_path)

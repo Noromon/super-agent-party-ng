@@ -125,6 +125,47 @@ class SapMem:
         self._cache = None
         return mid
 
+    def import_raw(self, text: str, vec, mid: str = "", created_at: str = "",
+                   updated_at: str = "", timetamp: str = "",
+                   source: str = "import") -> str:
+        """S432 迁移专用：外部算好的向量直接入库（同 hash 已存在则跳过）。
+
+        批量导入请自管事务（外层 BEGIN/COMMIT）；单条调用自带事务。
+        """
+        text = str(text or "").strip()
+        if not text:
+            return ""
+        h = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if self._conn.execute("SELECT 1 FROM memories WHERE hash=?", (h,)).fetchone():
+            return ""
+        mid = str(mid or _uuid.uuid4())
+        vec = np.asarray(vec, dtype="float32")
+        now = _now_iso()
+        with self._lock:
+            own = not self._conn.in_transaction
+            try:
+                if own:
+                    self._conn.execute("BEGIN")
+                self._conn.execute(
+                    "INSERT INTO memories(id,text,hash,created_at,updated_at,timetamp) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (mid, text, h, _norm_iso(created_at) or now,
+                     _norm_iso(updated_at) or _norm_iso(created_at) or now,
+                     str(timetamp or "")))
+                self._conn.execute("INSERT INTO vec(mid,blob,dims) VALUES(?,?,?)",
+                                   (mid, vec.tobytes(), int(vec.shape[0])))
+                self._conn.execute(
+                    "INSERT INTO audit(mid,event,new_text,source,at) VALUES(?,?,?,?,?)",
+                    (mid, "ADD", text, source, now))
+                if own:
+                    self._conn.commit()
+            except Exception:
+                if own:
+                    self._conn.rollback()
+                raise
+        self._cache = None
+        return mid
+
     def apply_ops(self, ops: list, source: str = "extract") -> dict:
         """S432 提取管线入口：一轮 ADD/UPDATE/DELETE 批量单事务落库。
 
