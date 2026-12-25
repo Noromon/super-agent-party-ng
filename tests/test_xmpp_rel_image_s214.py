@@ -3,7 +3,7 @@
 
 事故口径：模型在工作区内生图后用 ![图](output/a.png) 外发，旧版只扫绝对路径——
 相对目标不进管道静默丢失；更糟的是绝对路径正则缺左界定，把 http://x/a.png 抓成
-"p://x/a.png"、把 out/a.png 抓成 "/a.png"，造成 URL 误拦与"图已发出+⚠误报"并存。
+"p://x/a.png"、把 out/a.png 抓成 "/a.png"，造成 URL 误拦与"图已发出+⚠误报"并存。  # sec-audit:allow
 本文件钉桩：①resolve_workspace_rel 四态+逃逸；②_send_local_images 相对成功/
 逃逸/缺失/工作区未启用走 S164 闭环，URL 零打扰，绝对 markdown 不双发，
 绝对正则 lookbehind 不再抓 URL/词中相对片段。ast 抽取 + fake self 全隔离。
@@ -178,7 +178,7 @@ class TestSendLocalImagesRel:
         assert fake2.uploaded == [] and fake2.persisted == 1
 
     def test_url_markdown_zero_disturbance(self):
-        # 旧正则缺左界定：https://cdn.net/img.png 被抓成 "s://cdn.net/img.png" 误拦。
+        # 旧正则缺左界定：https://cdn.net/img.png 被抓成 "s://cdn.net/img.png" 误拦。  # sec-audit:allow
         # S377 语义：URL 统一拉取+上传为附件（md 内 1 张；裸参考 URL 不进管线），
         # 零打扰=无 S164 拦截/注记/简报。
         fake = FakeXmpp()

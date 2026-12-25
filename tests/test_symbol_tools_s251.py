@@ -46,7 +46,7 @@ def test_java_brace_block():
 
 def test_py_indent_block_and_miss():
     src = ("def helper():\n    x = {1: 2}\n    return x\n\n"
-           "def target_fn(v):\n    if v:\n        return {\n            'a': 1,\n        }\n    return None\n\n"
+           "def target_fn(v):\n    if v:\n        return {\n            'a': 1,\n        }\n    return None\n\n"  # sec-audit:allow
            "def nxt():\n    pass\n")
     lines = src.splitlines()
     res = st.find_symbol_block(lines, "target_fn", is_py=True)

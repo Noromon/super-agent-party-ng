@@ -1404,7 +1404,7 @@ class XmppClient:
     async def _send_local_images(self, chat_jid: str, full_text: str):
         roots = await self._fence_roots()
         blocked = []  # S164：(原因, 路径) 收集——静默拦截会让模型以为图已发出
-        # S214：ASCII lookbehind 断头——旧版会把 http://x/a.png 抓成 "p://x/a.png"、
+        # S214：ASCII lookbehind 断头——旧版会把 http://x/a.png 抓成 "p://x/a.png"、  # sec-audit:allow
         # 把 markdown 相对目标 out/a.png 抓成 "/a.png" 造成误拦与误报；仅允许词首的
         # 真绝对路径（盘符或 / 开头且前面不是 ASCII 词字符/./:/斜杠）进入本管道。
         for m in re.finditer(r"(?<![A-Za-z0-9_.:/\\-])([A-Za-z]:[\\/][^\s|\"'<>\[\]]+|/[^\s|\"'<>\[\]]+)"
