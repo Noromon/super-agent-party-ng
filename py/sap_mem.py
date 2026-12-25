@@ -125,6 +125,86 @@ class SapMem:
         self._cache = None
         return mid
 
+    def apply_ops(self, ops: list, source: str = "extract") -> dict:
+        """S432 提取管线入口：一轮 ADD/UPDATE/DELETE 批量单事务落库。
+
+        op = {"op":"ADD","text":t} | {"op":"UPDATE","id":i,"text":t}
+             | {"op":"DELETE","id":i}。坏 op（缺字段/库中无此 id）跳过并
+        计数，不拖垮整轮。返回 {"applied": n, "skipped": [(op, 原因), ...]}。
+        """
+        ops = [o for o in (ops or []) if isinstance(o, dict)]
+        texts = [t for t in (str(o.get("text") or "").strip() for o in ops
+                             if str(o.get("op") or "").upper() in ("ADD", "UPDATE")) if t]
+        vecs = self._embed(texts) if texts else []
+        now = _now_iso()
+        applied, skipped, vi = 0, [], 0
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN")
+                for o in ops:
+                    kind = str(o.get("op") or "").upper()
+                    mid = str(o.get("id") or "")
+                    text = str(o.get("text") or "").strip()
+                    if kind == "ADD" and text:
+                        new_id = str(o.get("id") or "") or str(_uuid.uuid4())
+                        v = vecs[vi]
+                        vi += 1
+                        self._conn.execute(
+                            "INSERT OR REPLACE INTO memories"
+                            "(id,text,hash,created_at,updated_at,timetamp) "
+                            "VALUES(?,?,?,?,?,?)",
+                            (new_id, text,
+                             hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                             now, now, str(o.get("timetamp") or "")))
+                        self._conn.execute(
+                            "INSERT OR REPLACE INTO vec(mid,blob,dims) VALUES(?,?,?)",
+                            (new_id, np.asarray(v, dtype="float32").tobytes(),
+                             int(len(v))))
+                        self._conn.execute(
+                            "INSERT INTO audit(mid,event,new_text,source,at) "
+                            "VALUES(?,?,?,?,?)", (new_id, "ADD", text, source, now))
+                        applied += 1
+                    elif kind == "UPDATE" and mid and text:
+                        old = self._conn.execute(
+                            "SELECT text FROM memories WHERE id=?", (mid,)).fetchone()
+                        if old is None:
+                            skipped.append((o, "no-such-id"))
+                            continue
+                        v = vecs[vi]
+                        vi += 1
+                        self._conn.execute(
+                            "UPDATE memories SET text=?, hash=?, updated_at=? WHERE id=?",
+                            (text, hashlib.sha256(text.encode("utf-8")).hexdigest(), now, mid))
+                        self._conn.execute(
+                            "INSERT OR REPLACE INTO vec(mid,blob,dims) VALUES(?,?,?)",
+                            (mid, np.asarray(v, dtype="float32").tobytes(), int(len(v))))
+                        self._conn.execute(
+                            "INSERT INTO audit(mid,event,old_text,new_text,source,at) "
+                            "VALUES(?,?,?,?,?,?)", (mid, "UPDATE", old[0], text, source, now))
+                        applied += 1
+                    elif kind == "DELETE" and mid:
+                        old = self._conn.execute(
+                            "SELECT text FROM memories WHERE id=?", (mid,)).fetchone()
+                        if old is None:
+                            skipped.append((o, "no-such-id"))
+                            continue
+                        self._conn.execute("DELETE FROM vec WHERE mid=?", (mid,))
+                        self._conn.execute("DELETE FROM memories WHERE id=?", (mid,))
+                        self._conn.execute(
+                            "INSERT INTO audit(mid,event,old_text,source,at) "
+                            "VALUES(?,?,?,?,?)", (mid, "DELETE", old[0], source, now))
+                        applied += 1
+                    else:
+                        skipped.append((o, "bad-op"))
+                        if kind in ("ADD", "UPDATE") and text:
+                            vi += 1  # 预嵌的向量作废但不串位
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        self._cache = None
+        return {"applied": applied, "skipped": skipped}
+
     def apply_mem0_results(self, res, metadata: dict | None = None) -> int:
         """镜像 mem0 add() 返回的 results：ADD 入库 / UPDATE 改文 / DELETE 删。"""
         items = res.get("results") if isinstance(res, dict) else res
