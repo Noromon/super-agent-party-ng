@@ -1058,6 +1058,11 @@ async def _stream_character_context(request, settings, user_prompt, cur_memory, 
         content_append(request.messages, 'system', "\n\n" + settings["memorySettings"]["genericSystemPrompt"] + "\n\n")
     if m0 and not request.is_sub_agent and getattr(request, "platform", "") != "diary":  # S172: 日记总结自调用跳过记忆检索
         memoryLimit = settings["memorySettings"]["memoryLimit"]
+        from py.mem_debug import (memdbg, preview as _mprev,  # S436
+                                  top_score as _mscore, backend_name as _mbk)
+        import time as _dbgtime
+        _dbg_t0 = _dbgtime.perf_counter()
+        _dbg_q = getattr(request, "recall_query", None) or user_prompt
         try:
             # 【核心修改】：使用 asyncio.to_thread 将同步的 search 方法放入线程池运行
             # 这样主线程（Event Loop）会被释放，可以去处理 /minilm/embeddings 请求，从而避免死锁
@@ -1067,11 +1072,20 @@ async def _stream_character_context(request, settings, user_prompt, cur_memory, 
                 user_id=memoryId, 
                 limit=memoryLimit
             )
+            _res = (relevant_memories.get("results") if isinstance(relevant_memories, dict)
+                    else relevant_memories)
+            memdbg(settings, "search", backend=_mbk(settings), memory_id=memoryId,
+                   limit=memoryLimit, hits=len(_res) if isinstance(_res, list) else 0,
+                   top=_mscore(relevant_memories),
+                   ms=round((_dbgtime.perf_counter() - _dbg_t0) * 1000, 1),
+                   q=_mprev(_dbg_q))
             # S385：召回剥噪（id/hash/score/时间戳模型读不懂）+移尾（每轮变，拼 msg[0]=前缀缓存全灭）
             from py.prompt_builders import append_dynamic_block, format_recall_memories
             slim = format_recall_memories(neutralize_deep(relevant_memories, "recall"))
         except Exception as e:
             logging.getLogger("app").warning(f"m0.search error: {e}")
+            memdbg(settings, "search_error", backend=_mbk(settings),
+                   memory_id=memoryId, err=str(e)[:200], q=_mprev(_dbg_q))
             slim = ""
         if slim:
             logging.getLogger("app").info("添加相关记忆：\n\n" + slim + "\n\n相关结束\n\n")

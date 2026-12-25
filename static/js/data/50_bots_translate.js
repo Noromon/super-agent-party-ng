@@ -231,6 +231,7 @@ Object.assign(vue_data, {
       is_memory: false,
       memoryLimit: 10,
       userName:'user',
+      debug: false,
       genericSystemPrompt: '{{char}}必须使用{{user}}使用的语言与之交流，例如：当{{user}}使用中文时，你也必须尽可能地使用中文！当{{user}}使用英文时，你也必须尽可能地使用英文！包括交代旁白等文字也是同理！',
     },
 

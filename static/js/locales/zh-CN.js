@@ -694,6 +694,7 @@ window.lang_zhCN = {
         'selectMemory': '当前角色卡',
         'availableVoice':'可用角色音色',
         'memoryEnable': '启用角色卡',
+        'memoryDebugLabel': '记忆调试日志',
         'memoryInterface':'角色卡页面',
         'memoryName': '角色卡名称',
         'worldviewSetting': '世界观设定',

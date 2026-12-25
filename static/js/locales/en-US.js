@@ -694,6 +694,7 @@ window.lang_enUS = {
         'selectMemory': 'Current Character Cards',
         'availableVoice':'Available Character Voice',
         'memoryEnable': 'Enable Character Cards',
+        'memoryDebugLabel': 'Memory debug log',
         'memoryInterface':'Character Cards Interface',
         'memoryName': 'Character Cards Name',
         'worldviewSetting': 'Worldview Setting',

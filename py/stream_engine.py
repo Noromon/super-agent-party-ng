@@ -1758,6 +1758,9 @@ async def _stream_finalize_jobs(request, settings, full_content, user_prompt, m0
                 "timetamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
             _m0_job.add(_job_msgs, user_id=_mid, metadata=metadata, infer=infer)
+            from py.mem_debug import memdbg as _mdb, preview as _mp, backend_name as _mb
+            _mdb(settings, "add_done", backend=_mb(settings),
+                 memory_id=_mid, infer=infer, user_text=_mp(user_prompt))
 
         from py.task_anchor import req_key as _req_key  # S334：提取防抖按会话隔离
         llm_gate.submit_memory_job(

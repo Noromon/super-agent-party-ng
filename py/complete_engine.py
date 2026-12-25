@@ -199,6 +199,11 @@ async def _complete_character_context(request, settings, user_prompt, cur_memory
             # S83：日记平台扩大召回×3（下限 6）后随机抽样，主对话行为不变
             is_diary = getattr(request, "platform", "") == "diary"
             search_limit = max(memoryLimit * 3, 6) if is_diary else memoryLimit
+            from py.mem_debug import (memdbg, preview as _mprev,  # S436
+                                      top_score as _mscore, backend_name as _mbk)
+            import time as _dbgtime
+            _dbg_t0 = _dbgtime.perf_counter()
+            _dbg_q = getattr(request, "recall_query", None) or user_prompt
             try:
                 # 【核心修改】：使用 asyncio.to_thread 将同步的 search 方法放入线程池运行
                 # 这样主线程（Event Loop）会被释放，可以去处理 /minilm/embeddings 请求，从而避免死锁
@@ -210,11 +215,21 @@ async def _complete_character_context(request, settings, user_prompt, cur_memory
                 )
                 if is_diary:
                     relevant_memories = _diary_recall_sample(relevant_memories, memoryLimit)
+                _res = (relevant_memories.get("results") if isinstance(relevant_memories, dict)
+                        else relevant_memories)
+                memdbg(settings, "search", backend=_mbk(settings), memory_id=memoryId,
+                       limit=search_limit, diary=is_diary,
+                       hits=len(_res) if isinstance(_res, list) else 0,
+                       top=_mscore(relevant_memories),
+                       ms=round((_dbgtime.perf_counter() - _dbg_t0) * 1000, 1),
+                       q=_mprev(_dbg_q))
                 # S385：召回剥噪+移尾（与 stream 路径同法，见 stream_prep）
                 from py.prompt_builders import append_dynamic_block, format_recall_memories
                 slim = format_recall_memories(neutralize_deep(relevant_memories, "recall"))
             except Exception as e:
                 logging.getLogger("app").warning(f"m0.search error: {e}")
+                memdbg(settings, "search_error", backend=_mbk(settings),
+                       memory_id=memoryId, err=str(e)[:200], q=_mprev(_dbg_q))
                 slim = ""
             if slim:
                 logging.getLogger("app").info("添加相关记忆：\n\n" + slim + "\n\n相关结束\n\n")
@@ -682,6 +697,9 @@ async def _complete_finalize(request, settings, response, m0, memoryId, cur_memo
                 "timetamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
             _m0_job.add(_job_msgs, user_id=_mid, metadata=metadata, infer=infer)
+            from py.mem_debug import memdbg as _mdb, preview as _mp, backend_name as _mb
+            _mdb(settings, "add_done", backend=_mb(settings),
+                 memory_id=_mid, infer=infer, user_text=_mp(user_prompt))
             logging.getLogger("app").info("知识库更新完成")
 
         from py.task_anchor import req_key as _req_key  # S334：提取防抖按会话隔离

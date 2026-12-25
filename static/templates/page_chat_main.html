@@ -1544,6 +1544,13 @@
                   />
                 </el-select>
               </el-form-item>
+              <!-- S436：记忆检索/写入观测日志（[MemDbg] 前缀进后端日志） -->
+              <el-form-item :label="t('memoryDebugLabel')" class="form-item-align" label-position="left">
+                <el-switch
+                  v-model="memorySettings.debug"
+                  @change="autoSaveSettings"
+                ></el-switch>
+              </el-form-item>
             </div>
           </el-dialog>
           <el-dialog destroy-on-close append-to-body
