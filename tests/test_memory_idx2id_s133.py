@@ -117,7 +117,3 @@ class TestRecallQueryWiring:
         assert '"recall_query": recall_seed' in src
         assert "return messages, seed" in src
         assert "messages, recall_seed = await self._build_messages(action)" in src
-
-    def test_script_cli_exists_and_compiles(self):
-        import py_compile
-        py_compile.compile(os.path.join(ROOT, "scripts", "repair_memory_idx2id.py"), doraise=True)

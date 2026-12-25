@@ -182,7 +182,6 @@ class TestWiringPins:
     def test_topic_files_stay_clean(self):
         for rel in [("py", "eos_patrol.py"), ("py", "routers", "eos_guard.py"),
                     ("py", "token_guard.py"), "server.py",
-                    ("scripts", "scrub_special_tokens.py"),
                     ("tests", "test_eos_guard_panel_s160.py"),
                     ("static", "js", "data", "96_eos_guard.js"),
                     ("static", "js", "methods", "96_eos_guard.js"),

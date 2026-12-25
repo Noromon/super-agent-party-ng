@@ -167,7 +167,7 @@ class TestWiring:
         """The guard files themselves must not carry the contamination shape."""
         for rel in [("py", "token_guard.py"), "server.py", ("py", "get_setting.py"),
                     ("py", "diary_system.py"), ("py", "turn_log.py"), ("py", "diary_engine.py"),
-                    ("scripts", "scrub_special_tokens.py"), ("tests", "test_token_guard.py"),
+                    ("tests", "test_token_guard.py"),
                     ("config", "settings_template.json")]:
             src = self._src(*(rel if isinstance(rel, tuple) else (rel,)))
             shapes, names = tg.detect(src)
