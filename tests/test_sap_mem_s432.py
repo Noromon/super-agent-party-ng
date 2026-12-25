@@ -124,6 +124,26 @@ class TestMirror:
         assert sm.get_all()["results"][0]["memory"] == "新文"
 
 
+class TestQueryInstruct:
+    def test_wraps_and_persists(self, tmp_path):
+        seen = []
+
+        def rec(texts):
+            seen.extend(texts)
+            return fake_embed(texts)
+
+        p = os.path.join(str(tmp_path), "qi.db")
+        sm = sap_mem.SapMem(p, rec, "t@x")
+        sm.add_raw("甲")
+        sm.set_query_instruct("INSTRUCT: ")
+        sm.search("甲")
+        assert seen[-1] == "INSTRUCT: 甲"
+        sm.close()
+        sm2 = sap_mem.SapMem(p, rec, "t@x")
+        assert sm2.query_instruct == "INSTRUCT: "
+        sm2.close()
+
+
 class TestImportRaw:
     def test_import_and_dedup(self, tmp_path):
         sm = make(tmp_path)

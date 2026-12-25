@@ -61,6 +61,9 @@ class SapMem:
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._init_schema()
         self._cache = None  # (ids list, M float32 n×d, sq float64 n)
+        row = self._conn.execute(
+            "SELECT value FROM meta WHERE key='query_instruct'").fetchone()
+        self.query_instruct = str(row[0]) if row else ""
 
     def _init_schema(self):
         with self._lock:
@@ -361,7 +364,10 @@ class SapMem:
         ids, M, sq = self._matrix()
         if M is None:
             return {"results": []}
-        q = np.asarray(self._embed([str(query or "")])[0], dtype="float32")
+        qt = str(query or "")
+        if self.query_instruct:
+            qt = self.query_instruct + qt
+        q = np.asarray(self._embed([qt])[0], dtype="float32")
         if q.shape[0] != M.shape[1]:
             raise ValueError(f"sap_mem 维度不符：查询 {q.shape[0]} vs 库 {M.shape[1]}")
         dist2 = sq + float(q @ q) - 2.0 * (M @ q)
@@ -381,6 +387,14 @@ class SapMem:
             out.append({"id": r[0], "memory": r[1], "created_at": r[2],
                         "score": float(np.sqrt(max(dist2[i], 0.0)))})
         return {"results": out}
+
+    def set_query_instruct(self, text: str):
+        """查询侧指令策略（非对称 MRL 用法：只包 query 不包语料）。"""
+        with self._lock:
+            self._conn.execute("INSERT OR REPLACE INTO meta VALUES('query_instruct', ?)",
+                               (str(text or ""),))
+            self._conn.commit()
+        self.query_instruct = str(text or "")
 
     def count(self) -> int:
         with self._lock:
