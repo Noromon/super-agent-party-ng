@@ -230,7 +230,8 @@ class TestGateBlindSpotClosure:
                 "_complete_reasoner_prep", "_complete_drs_step",
                 "_ns_reasoner_pass",
                 "_generate_complete_impl")}  # S303/S304：同 S302a 先例，server 时代从未在闸内
-        markers = ("@llm_gate.gated", "llm_gate.gate()")
+        # S432：同步出口（非协程）以 enter/leave 配对登记也算在闸内
+        markers = ("@llm_gate.gated", "llm_gate.gate()", "llm_gate.enter()")
         bad = []
         for path in sorted((ROOT / "py").glob("*.py")):
             if path.name == "llm_gate.py":
