@@ -719,8 +719,8 @@ def _spiral_drain(request, _st):
 
 async def _approval_precheck_live(tool_name, args_dict, settings):
     """S422c(T2#4 重定向轴)：审批同步预检前解析浏览器页族活动标签**实时** URL 作
-    origin 送审——JS 跳转(location=...)后 _S393_PAGE_URL 粘滞公网值，get_page_markdown/
-    evaluate_script 即按陈旧公网零审批白嫖本机 API。非页族/异常返回 None=回落陈旧跟踪值。
+    origin 送审——JS 跳转(location=...)后 _S393_PAGE_URL 粘滞公网值，get_page_markdown
+    等即按陈旧公网零审批白嫖本机 API。非页族/异常返回 None=回落陈旧跟踪值。
     本函数仅占 _stream_tool_round 一行调用位（巨函数棘轮只准缩，故逻辑外移于此）。"""
     _page = None
     try:

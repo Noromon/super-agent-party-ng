@@ -35,41 +35,16 @@ def _capture(monkeypatch, ret="ok"):
 
 
 # ---------------- P0: evaluate_script 导航写护栏 ----------------
+# S429：evaluate_script 整体移除（裸 JS 执行面=历史滥用实锤点），
+# S230 写护栏随之退役；本段只钉"工具本体与旧吞值话术都不再存在"。
 
-def test_eval_script_reads_location_normally(monkeypatch):
-    calls = _capture(monkeypatch, "http://x/")
-    out = asyncio.run(cdp.evaluate_script(
-        "function(){ return JSON.stringify({url: location.href, ua: navigator.userAgent.slice(0,10)}); }"))
-    assert out == "http://x/"
-    assert calls[0][0] == "executeInActiveWebview"
-    assert "setTimeout" not in calls[0][1][0]  # 不再被误包装成异步吞值
-
-
-def test_eval_script_location_write_scheduled(monkeypatch):
-    calls = _capture(monkeypatch, "scheduled")
-    out = asyncio.run(cdp.evaluate_script("function(){ location.href='https://y.com'; return 1; }"))
-    assert out.startswith("[Navigation scheduled]")
-    assert "setTimeout" in calls[0][1][0]
-
-
-def test_eval_script_submit_scheduled(monkeypatch):
-    calls = _capture(monkeypatch, "scheduled")
-    out = asyncio.run(cdp.evaluate_script("document.getElementById('f').submit()"))
-    assert out.startswith("[Navigation scheduled]")
-    assert "setTimeout" in calls[0][1][0]
-
-
-def test_eval_script_string_replace_not_blocked(monkeypatch):
-    calls = _capture(monkeypatch, "a_b")
-    out = asyncio.run(cdp.evaluate_script("function(){ return 'a b'.replace(' ','_'); }"))
-    assert out == "a_b"
-    assert "setTimeout" not in calls[0][1][0]
-
-
-def test_old_swallow_message_gone():
+def test_eval_script_fully_gone():
     src = _read("py", "cdp_tool.py")
     assert "Command scheduled" not in src
-    assert "[Navigation scheduled]" in src
+    assert "[Navigation scheduled]" not in src
+    assert "async def evaluate_script" not in src
+    assert '"name": "evaluate_script"' not in src
+    assert not hasattr(cdp, "evaluate_script")
 
 
 # ---------------- P1a: navigate_page 等待加载 ----------------

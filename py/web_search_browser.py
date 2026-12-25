@@ -208,7 +208,7 @@ async def _open_or_reuse(url):
     S295：复用前给导航后的标签做 JS 通道存活探测——僵尸标签复用是 55s 总超时
     的隐形毒源（导航"成功"但抽取在死通道上白耗整个预算）；探测失败即关闭
     该标签并改新开，绝不在死标签上烧预算。"""
-    from py.cdp_tool import close_page, evaluate_script, navigate_page, new_page, select_page
+    from py.cdp_tool import _page_exec, close_page, navigate_page, new_page, select_page
     host = url.split("/")[2] if "://" in url else ""
     idx = None
     for p in await _read_pages():
@@ -225,7 +225,7 @@ async def _open_or_reuse(url):
                 alive = False
                 try:
                     probe = await asyncio.wait_for(
-                        evaluate_script("function(){return 1;}"), 6.0)
+                        _page_exec("function(){return 1;}"), 6.0)
                     alive = str(probe).strip() in ("1", "Success")
                 except Exception:
                     alive = False
@@ -246,10 +246,10 @@ async def _open_or_reuse(url):
 
 async def _extract(js, per_engine):
     """轮询 evaluate。返回 (state, data)：ok/anti/empty。"""
-    from py.cdp_tool import evaluate_script
+    from py.cdp_tool import _page_exec
     waited, last = 0.0, None
     while waited < per_engine:
-        r = await evaluate_script(js)
+        r = await _page_exec(js)
         last = r
         if isinstance(r, str) and r.startswith("{"):
             try:

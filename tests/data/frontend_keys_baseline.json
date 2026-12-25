@@ -872,6 +872,7 @@
   "openWakeWindow",
   "openWorkspace",
   "openWorkspaceFile",
+  "pageFetch",
   "paramExistsInFast",
   "paramExistsInMain",
   "paramInherited",

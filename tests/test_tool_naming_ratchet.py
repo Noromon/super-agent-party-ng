@@ -17,7 +17,7 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
 
-_CONFLICT_CAP = 191  # 2026-10-21 S65-A10 上游 youcom_search 移植（*_search 家族契约名，+3 对）；2026-11-24 S315 delete_file_tool_local 入 *_file_tool_local 族 +4 对（语义清晰度优先，按棘轮出口上调实测值）；S356b hook 源改主表（旧扫描只覆盖 approval_exec 副本=盲区，主表多 5 个 S323+ 工具的冲突对一次性入基线，非命名恶化）
+_CONFLICT_CAP = 192  # 2026-10-21 S65-A10 上游 youcom_search 移植（*_search 家族契约名，+3 对）；2026-11-24 S315 delete_file；S429 page_fetch（与 simple_fetch 语义无涉、契约不同源，+1 对；evaluate_script 移除 -0 对）_tool_local 入 *_file_tool_local 族 +4 对（语义清晰度优先，按棘轮出口上调实测值）；S356b hook 源改主表（旧扫描只覆盖 approval_exec 副本=盲区，主表多 5 个 S323+ 工具的冲突对一次性入基线，非命名恶化）
 
 
 def _hook_names():

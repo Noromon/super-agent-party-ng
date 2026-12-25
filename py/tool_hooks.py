@@ -185,7 +185,7 @@ def _build_tool_hooks():
         fill,
         hover,
         press_key,
-        evaluate_script,
+        page_fetch,
         take_screenshot,
         fill_form,
         drag,
@@ -273,7 +273,7 @@ def _build_tool_hooks():
         "take_snapshot": take_snapshot,
         "click": click,
         "fill": fill,
-        "evaluate_script": evaluate_script,
+        "page_fetch": page_fetch,
         "take_screenshot": take_screenshot,
         "hover": hover,
         "press_key": press_key,
@@ -489,10 +489,10 @@ def _s393_approval(tool_name, tool_params, settings, page_url=None):
         if gov_gates.mode_bypasses(settings):
             return None
         _page = ""
-        _need_page = tool_name == "evaluate_script"
+        _need_page = False
         try:
             from py import gov_gates as _gg
-            _need_page = _need_page or tool_name in _gg._BROWSER_TRACKED_TOOLS \
+            _need_page = tool_name in _gg._BROWSER_TRACKED_TOOLS \
                 or tool_name == "webview_cookie"
         except Exception:
             pass

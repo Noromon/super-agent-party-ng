@@ -5,8 +5,9 @@
   1) update_workspace_settings 把 local 权限模式放松到 yolo（[ModeAudit]
      default->yolo，全程零审批）——该工具本是"用户对话遥控设置面板"，
      权限模型强化后从未接审批闸，模型可自提权；
-  2) evaluate_script 在已登录私网 WebUI 页面自由执行 JS，页面上下文里
-     fetch('/sdapi/v1/txt2img')=绕过 skill 抽象的万能钥匙；
+  2) （S429 起该工具已整体移除）原 evaluate_script 在已登录私网 WebUI 页面
+     自由执行 JS，页面上下文里 fetch('/sdapi/v1/txt2img')=绕过 skill 抽象的
+     万能钥匙——收口史 S393(送审)→S429(拔根，同源受限 page_fetch 接替正路)；
   3) 灵动岛状态/隐私工具（番茄钟自启、剪贴板枚举/写入）零确认。
 
 本模块只做纯判定；送审由 tool_hooks._approval_precheck 复用既有
@@ -16,7 +17,6 @@ S150/S172 审批哨兵（批准=直执行）。yolo/cowork/workspace-yolo 下
 
 import ipaddress
 import logging
-import re
 import socket
 from functools import lru_cache
 from urllib.parse import urlsplit
@@ -48,7 +48,6 @@ ISLAND_ASK = frozenset({
     "island_task_create", "island_task_complete", "island_task_delete",
 })
 
-_URL_HOST_RE = re.compile(r"https?://([^/\s'\"\\?#]+)", re.I)
 
 
 def _rank(mode):
@@ -275,10 +274,6 @@ def host_is_private(host):
                 or ip.is_reserved or ip.is_unspecified)
 
 
-def script_hits_private(script_code):
-    return any(host_is_private(h) for h in _URL_HOST_RE.findall(script_code or ""))
-
-
 def _url_host(url):
     """提取 URL 主机(含端口，去 scheme 与 userinfo)：覆盖任意 scheme（http/ws/wss/
     gopher…）与协议相对 //host；供 host_is_private 判定。解析不出主机返回 ""。
@@ -312,26 +307,21 @@ def _browser_param_host(target):
     return _url_host(t)
 
 
-def evaluate_gate(script_code, page_url):
-    """R2（后者方案）：仅当目标涉本机/私网时送审——页面 origin 私网，
-    或脚本字面量含私网 URL（相对 fetch 随 origin 判定）。"""
-    h = _url_host(page_url)
-    if h and host_is_private(h):
-        return True
-    return script_hits_private(script_code)
-
-
-# S394b(V15)：浏览器工具族的私网 origin 闸（S393 只收口 evaluate_script 字面量，
+# S394b(V15)：浏览器工具族的私网 origin 闸（S393 曾只收口已移除的
+# evaluate_script 字面量，
 # 私网 origin 的导航/表单/点击/快照/网络监听/cookie 整族曾零审批）。
 # URL 参数族=目标直接判定；操作族=最近跟踪导航 URL 近似（过拦方向，见 cdp_tool 注释）。
 _BROWSER_URL_PARAM_TOOLS = {"navigate_page": "url", "new_page": "url",
-                            "web_render": "original_url"}
+                            "web_render": "original_url",
+                            # S429：登录态同源 GET（evaluate_script 移除后的正路
+                            # 接替；送审/host grant/file:// fail-closed 全随本族口径）
+                            "page_fetch": "url"}
 _BROWSER_TRACKED_TOOLS = frozenset({
     "fill_form", "click", "take_snapshot", "network_watch",
     # S407(V15 补全)：读页/操作页全族一律按跟踪页 origin 判定——原仅拦少数工具，
     # 用 get_page_markdown/take_screenshot/collect_list 替代被拦的 take_snapshot
     # 即可零审批白嫖私网页内容。仅当跟踪页为私网才触发（公网页 browser_gate=False
-    # 照常放行，无额外打扰）。URL 参数族走 _BROWSER_URL_PARAM_TOOLS，evaluate_script 走 evaluate_gate。
+    # 照常放行，无额外打扰）。URL 参数族走 _BROWSER_URL_PARAM_TOOLS。
     "get_page_markdown", "take_screenshot", "scroll_and_find", "collect_list",
     "press_key", "remove_element", "clean_dom", "check_redirect",
     "fill", "hover", "drag", "handle_dialog", "wait_for",
@@ -424,11 +414,8 @@ def s393_gate(tool_name, tool_params, settings, page_url=""):
         if d2:
             return "模型请求变更执行治理面：" + "; ".join(d2)
         return None
-    if tool_name == "evaluate_script":
-        if evaluate_gate(tp.get("script_code", ""), page_url):
-            return "页面脚本指向本机/私网（登录态浏览器=任意本机 API）"
-        return None
     # S394b(V15)：浏览器 DOM/网络/cookie 族私网 origin 送审
+    #（S429：evaluate_script 已移除；其原专支下线，page_fetch 走本族 URL 参数口径）
     if tool_name in _BROWSER_URL_PARAM_TOOLS or tool_name in _BROWSER_TRACKED_TOOLS \
             or tool_name == "webview_cookie":
         if browser_gate(tool_name, tp, page_url):
@@ -505,7 +492,7 @@ def _registered_covered(name):
         return True
     if name in _BROWSER_URL_PARAM_TOOLS or name in _BROWSER_TRACKED_TOOLS:
         return True
-    if name in ("webview_cookie", "evaluate_script", "update_workspace_settings"):
+    if name in ("webview_cookie", "update_workspace_settings"):
         return True
     return bool(perm_cap(name))
 
@@ -580,8 +567,6 @@ def always_downgrade(tool_name, tool_params, settings):
         # S394b：engine/cli_enabled 同族（治理面不允许"总是允许"）
         return (any(k in (tool_params or {}) for k, _ in _MODE_ARG_KEYS)
                 or "engine" in (tool_params or {}) or "cli_enabled" in (tool_params or {}))
-    if tool_name == "evaluate_script":
-        return True
     return island_ask(tool_name)
 
 

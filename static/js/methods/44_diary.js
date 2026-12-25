@@ -13,7 +13,7 @@ const DIARY_TOOL_OPTIONS = [
   "query_knowledge_base",
   "query_diary", "list_diary_books",
   "list_pages", "new_page", "close_page", "select_page",
-  "navigate_page", "take_snapshot", "click", "fill", "evaluate_script",
+  "navigate_page", "take_snapshot", "click", "fill",
   "take_screenshot", "hover", "press_key", "wait_for", "fill_form",
   "drag", "handle_dialog",
   "web_render", "get_page_markdown", "scroll_and_find", "collect_list",

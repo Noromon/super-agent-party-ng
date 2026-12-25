@@ -40,7 +40,7 @@ _CATEGORIES: Dict[str, tuple] = {
     }),
     "browse": ("browser control", {
         "list_pages", "new_page", "close_page", "select_page", "navigate_page",
-        "take_snapshot", "click", "fill", "evaluate_script", "take_screenshot",
+        "take_snapshot", "click", "fill", "page_fetch", "take_screenshot",
         "hover", "press_key", "wait_for", "fill_form", "drag", "handle_dialog",
         "get_image_content",
         # S369：网页阅读族（S255/S269 注册；日记低权限白名单扩容同批入类，

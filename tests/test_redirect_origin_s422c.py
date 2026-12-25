@@ -74,7 +74,7 @@ class TestLivePageUrl:
 class TestNeedsPage:
     def test_membership(self):
         assert cdp.s393_needs_page("get_page_markdown") is True   # 操作族
-        assert cdp.s393_needs_page("evaluate_script") is True
+        assert cdp.s393_needs_page("page_fetch") is False  # S429：URL 参数族按参数判（evaluate_script 已移除）
         assert cdp.s393_needs_page("webview_cookie") is True
         assert cdp.s393_needs_page("navigate_page") is False      # URL 参数族按参数判
         assert cdp.s393_needs_page("read_file_tool") is False

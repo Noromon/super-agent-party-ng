@@ -307,7 +307,7 @@ Object.assign(vue_methods, {
             const hit = await this._wvExec(wv, probe);
             const _ch = _captchaHostOf(wv);
             if (hit === true && _ch) _captchaFrozen.add(_ch);
-            if (hit === true) captchaNote = '\n[page-meta] captcha_detected=true —— 检测到验证码/安全验证页：需人工处理，该域交互已熔断（click/fill/press_key 会直接被拒）。请提示用户在内置浏览器标签中手动完成验证（移动端视口裁剪与坐标已修复，可直接点击），勿用 evaluate_script 硬解，通过后再 take_snapshot（captcha 消失即解除熔断）。';
+            if (hit === true) captchaNote = '\n[page-meta] captcha_detected=true —— 检测到验证码/安全验证页：需人工处理，该域交互已熔断（click/fill/press_key 会直接被拒）。请提示用户在内置浏览器标签中手动完成验证（移动端视口裁剪与坐标已修复，可直接点击），勿以页面脚本硬解，通过后再 take_snapshot（captcha 消失即解除熔断）。';
             else if (_ch && _captchaFrozen.has(_ch)) {
                 _captchaFrozen.delete(_ch);
                 captchaNote = '\n[page-meta] captcha_cleared=true —— ' + _ch + ' 验证码已消失，交互熔断已解除。';
@@ -832,6 +832,32 @@ Object.assign(vue_methods, {
         } catch (e) {
             return "JS Execution Error: " + e.message;
         }
+    },
+
+    // --- 12a2. S429：page_fetch——同源只读 GET（evaluate_script 移除后的登录态取数正路）---
+    // 页面内复核同源（协议+host+端口）+ 仅 GET + credentials:include + 超时中断 +
+    // 50KB 截断；回传走 'S429F|status|ctypeURIEncoded|body' 单串协议（同 S246 先例，
+    // 免 JSON 转义膨胀触发 _wvExec cap）。Python 侧另有 origin 比对与送审双保险。
+    async pageFetch(url = "", timeout = 15) {
+        const wv = this.getWebview();
+        if (!wv) return "Error: No active webview";
+        const u = String(url || "").trim();
+        if (!/^https?:\/\//i.test(u)) return "S429E|仅支持 http(s) 绝对 URL";
+        const ms = Math.min(60000, Math.max(1000, (parseInt(timeout, 10) || 15) * 1000));
+        const script = '(async function(){var tm=null;try{'
+            + 'var u=' + JSON.stringify(u) + ';'
+            + 'var t;try{t=new URL(u,location.href);}catch(e){return "S429E|URL 解析失败";}'
+            + 'if(t.protocol!=="http:"&&t.protocol!=="https:")return "S429E|仅支持 http(s)";'
+            + 'if(t.origin!==location.origin)return "S429E|cross-origin: target "+t.origin+" != page "+location.origin;'
+            + 'var ctrl=new AbortController();tm=setTimeout(function(){ctrl.abort();},' + ms + ');'
+            + 'var r=await fetch(t.href,{method:"GET",credentials:"include",signal:ctrl.signal});'
+            + 'if(tm){clearTimeout(tm);tm=null;}'
+            + 'var cap=50000;var txt=await r.text();if(txt.length>cap)txt=txt.slice(0,cap)+"\\n[truncated 50KB cap]";'
+            + 'return "S429F|"+r.status+"|"+encodeURIComponent(r.headers.get("content-type")||"")+"|"+txt;'
+            + '}catch(e){if(tm)clearTimeout(tm);return "S429E|"+String((e&&e.message)||e);}})()';
+        const result = await this._wvExec(wv, script, 61500);
+        await this._humanDelay();
+        return result === undefined || result === null ? "S429E|no result" : String(result);
     },
 
     // --- 12b. S227：反弹窗/广告注入（CSS 实时隐藏 + 立即移除匹配节点；force=激进档）---

@@ -29,9 +29,9 @@ def test_trips_once_then_escalates():
     assert hints[0] is None and hints[1] is None
     assert hints[2] and "绕圈检测" in hints[2]
     assert hints[3] is None, "同签名只炸一次"
-    more = [w.observe("evaluate_script", {"script_code": f"function(){{scan({i})}}"}) for i in range(2)]
+    more = [w.observe("page_fetch", {"url": f"https://x.test/api?i={i}"}) for i in range(2)]
     assert more[1] is None
-    trig2 = w.observe("evaluate_script", {"script_code": "function(){scan(99999)}"})
+    trig2 = w.observe("page_fetch", {"url": "https://x.test/api?i=99999"})
     assert trig2 and "最后提醒" in trig2, "第二签名应出升级文案"
 
 

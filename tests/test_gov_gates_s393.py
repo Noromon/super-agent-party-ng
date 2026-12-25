@@ -1,4 +1,4 @@
-# S393：治理闸（自提权送审 / evaluate_script 私网 / 灵动岛状态族 / 日志脱敏 / S319 钉）
+# S393：治理闸（自提权送审 / 浏览器私网[S429: evaluate_script 已移除→page_fetch] / 灵动岛状态族 / 日志脱敏 / S319 钉）
 import json
 import os
 import sys
@@ -58,7 +58,7 @@ def test_tighten_passes():
                           {"local_permission_mode": "plan"}, _settings("yolo")) is None
 
 
-# ---------- R2 evaluate_script 私网 ----------
+# ---------- R2 浏览器私网（S429：evaluate_script 已移除，page_fetch 走 URL 参数族口径） ----------
 
 def test_host_is_private():
     for h in ("127.0.0.1", "localhost", "10.1.2.3", "192.168.0.9", "172.20.5.6",
@@ -68,22 +68,18 @@ def test_host_is_private():
         assert not gov_gates.host_is_private(h), h
 
 
-def test_evaluate_gate():
-    assert gov_gates.evaluate_gate("function(){return fetch('/sdapi/v1/txt2img')}",
-                                   "http://127.0.0.1:7860/") is True   # 相对 fetch 随 origin
-    assert gov_gates.evaluate_gate("fetch('http://127.0.0.1:3456/upload')",
-                                   "https://example.com/") is True     # 公网页打本机
-    assert gov_gates.evaluate_gate("document.title", "https://example.com/") is False
-    assert gov_gates.evaluate_gate("document.title", "") is False
+def test_page_fetch_gate():
+    # S429：page_fetch=URL 参数族——私网/畸形 origin 送审，公网放行
+    assert gov_gates.browser_gate("page_fetch", {"url": "http://127.0.0.1:3456/api"}, "") is True
+    assert gov_gates.browser_gate("page_fetch", {"url": "file:///etc/passwd"}, "") is True  # fail-closed
+    assert gov_gates.browser_gate("page_fetch", {"url": "https://example.com/api"}, "") is False
+    assert not hasattr(gov_gates, "evaluate_gate")  # S429：专支与闸已随工具拔除
 
 
-def test_precheck_gate_evaluate(monkeypatch):
-    from py import cdp_tool
-    monkeypatch.setitem(cdp_tool._S393_PAGE_URL, "url", "http://127.0.0.1:7860/")
-    s = _s393_approval("evaluate_script", {"script_code": "function(){fetch('/x')}"}, _settings())
-    assert _sent(s) and json.loads(s)["tool_name"] == "evaluate_script"
-    monkeypatch.setitem(cdp_tool._S393_PAGE_URL, "url", "https://example.com/")
-    assert _s393_approval("evaluate_script", {"script_code": "document.title"}, _settings()) is None
+def test_precheck_gate_page_fetch():
+    s = _s393_approval("page_fetch", {"url": "http://127.0.0.1:7860/x"}, _settings())
+    assert _sent(s) and json.loads(s)["tool_name"] == "page_fetch"
+    assert _s393_approval("page_fetch", {"url": "https://example.com/x"}, _settings()) is None
 
 
 def test_cdp_url_track():
@@ -124,7 +120,7 @@ def test_always_downgrade():
                                       {"engine": "ds"}, _settings())
     assert gov_gates.always_downgrade("update_workspace_settings",
                                       {"cli_enabled": True}, _settings())
-    assert gov_gates.always_downgrade("evaluate_script", {}, _settings())
+    assert not gov_gates.always_downgrade("page_fetch", {"url": "http://x/"}, _settings())  # S429：同 navigate_page，host grant 会话限幅
     assert gov_gates.always_downgrade("dynamic_island_island_clipboard_write", {}, _settings())
     assert not gov_gates.always_downgrade("shell_docker", {"command": "ls"}, _settings())
 

@@ -81,7 +81,7 @@ class BrowserLoopWatch:
 
     DOM_FAMILY = frozenset({
         "take_snapshot", "get_page_markdown", "scroll_and_find",
-        "collect_list", "evaluate_script",
+        "collect_list", "page_fetch",
     })
 
     _HINT1 = ("[系统·浏览器循环] 本轮已第 {n} 次用 DOM 族工具读页面，却始终未用 network_watch。"

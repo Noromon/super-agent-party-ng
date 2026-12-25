@@ -1365,7 +1365,6 @@ def _stream_filter_tools(request, tools):
                 # 阻止高风险的浏览器操作
                 "new_page",
                 "close_page",
-                "evaluate_script",
                             
                 # 阻止子智能体使用 Agent 调用（防止复杂的嵌套）
                 "agent_tool_call",

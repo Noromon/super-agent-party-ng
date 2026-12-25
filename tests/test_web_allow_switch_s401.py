@@ -121,9 +121,10 @@ class TestPrivateLiteralHardening:
         r = gov_gates.s393_gate("navigate_page", {"url": "http://[::1]:7860/"}, _settings())
         assert r and "私网" in r
 
-    def test_script_ipv6_literal_hits_private(self):
-        # evaluate_script 字面量含 [::1] 亦识别私网
-        assert gov_gates.script_hits_private("fetch('http://[::1]:8188/sdapi/v1/txt2img')")
+    def test_page_fetch_ipv6_hits_private(self):
+        # S429：evaluate_script 已移除；page_fetch url 含 [::1] 走 URL 参数族口径识别私网
+        r = gov_gates.s393_gate("page_fetch", {"url": "http://[::1]:8188/sdapi/v1/txt2img"}, _settings())
+        assert r and "私网" in r
 
 
 # ---------- S407(V15 补全)：读页/操作页全族按跟踪页私网送审 ----------

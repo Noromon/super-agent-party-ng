@@ -38,7 +38,7 @@ class TestBrowserLoopWatch:
     def test_dom_family_accumulation_trips(self):
         w = BrowserLoopWatch(threshold=6)
         names = ["take_snapshot", "get_page_markdown", "scroll_and_find",
-                 "evaluate_script", "take_snapshot", "collect_list"]
+                 "page_fetch", "take_snapshot", "collect_list"]
         assert all(w.observe(n, {}) is None for n in names[:5])
         h = w.observe(names[5], {})
         assert h and "network_watch" in h and "trigger_scrolls=2" in h

@@ -47,7 +47,7 @@ DIARY_ALLOWED_TOOLS = [
     "query_diary", "list_diary_books",
     # 浏览器控制（内部 CDP 工具）
     "list_pages", "new_page", "close_page", "select_page",
-    "navigate_page", "take_snapshot", "click", "fill", "evaluate_script",
+    "navigate_page", "take_snapshot", "click", "fill",
     "take_screenshot", "hover", "press_key", "wait_for", "fill_form",
     "drag", "handle_dialog",
     # S369：网页阅读族（S255/S269 注册过的只读工具，联网查资料的读页链路）

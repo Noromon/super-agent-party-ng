@@ -8,6 +8,7 @@ import uuid
 import requests
 import asyncio
 import websockets
+from urllib.parse import unquote, urlsplit
 from py import html_to_md
 from py.get_setting import UPLOAD_FILES_DIR, LOG_DIR, get_port, load_settings
 from py.proxy_util import tool_egress
@@ -345,7 +346,7 @@ async def _resolve_tab_index(tab_id):
 
 # S393：最近一次显式导航 URL 同步记录（new_page/navigate_page 更新；
 # reload/select 不更新=保守沿用）。precheck 是同步点拿不到 CDP 实时页表，
-# evaluate_script 的 origin 私网判定用这个近似值。
+# 浏览族 origin 私网判定用这个近似值。
 _S393_PAGE_URL = {"url": ""}
 
 
@@ -359,13 +360,12 @@ def s393_last_page_url():
 
 
 def s393_needs_page(tool_name):
-    """S422c：本工具送审是否需要「当前页 origin」——evaluate_script 相对 fetch、
-    浏览器操作族、webview_cookie 取页面 origin 判定；URL 参数族按参数判定不需。
+    """S422c：本工具送审是否需要「当前页 origin」——浏览器操作族、
+    webview_cookie 取页面 origin 判定；URL 参数族按参数判定不需。
     与 _s393_approval 内 _need_page 同口径（单一来源在此）。"""
     try:
         from py import gov_gates as _gg
-        return (tool_name == "evaluate_script"
-                or tool_name in _gg._BROWSER_TRACKED_TOOLS
+        return (tool_name in _gg._BROWSER_TRACKED_TOOLS
                 or tool_name == "webview_cookie")
     except Exception:  # noqa: BLE001
         return False
@@ -375,7 +375,7 @@ async def s393_live_page_url(params=None):
     """S422c(T2#4 重定向轴)：取**当前活动标签**(或 params.tab_id 指定标签)的**实时
     URL**，供 origin 送审。JS 跳转(location=...)只改 webview 真实 URL、不改
     _S393_PAGE_URL(仅显式 navigate/select 更新)——「公网页 JS 跳到 127.0.0.1」后
-    旧跟踪值仍报公网，get_page_markdown/evaluate_script 即零审批白嫖本机 API。
+    旧跟踪值仍报公网，get_page_markdown 等即零审批白嫖本机 API。
     读法：getPagesInfo 取 active 标签(或 tab_id 命中)的 url。
     返回：str=解析成功(无匹配/空标签返回 "")；None=IPC/解析异常(调用方回落陈旧值)。"""
     try:
@@ -720,37 +720,49 @@ async def wait_for(text=None, selector=None, js=None, timeout=1000):
 # Debugging Tools
 # ------------------------------------------
 
-async def evaluate_script(script_code, args=None):
-    """执行 JS (极强容错版)"""
-    
-    # 1. 清理字符串前后的空白和反引号（AI有时候会自作聪明加上 ```javascript 的Markdown代码块）
-    clean_code = script_code.strip().strip('`')
-    if clean_code.startswith('javascript'):
-        clean_code = clean_code[10:].strip()
+# S429：evaluate_script（agent 裸 JS 执行面）已移除——历史上它是
+# "登录态浏览器当本机 API 代理 / file:// 读本地数据"的实锤路径。正路分工：
+# 结构化读取=network_watch/collect_list/get_page_markdown，条件等待=
+# wait_for(js=...)，cookie=webview_cookie，登录态同源取数=下面的 page_fetch。
+# Vue 桥 executeInActiveWebview 保留，仅供 Python 内部经 _page_exec 使用。
+async def _page_exec(script_code, args=None):
+    """内部页 JS 桥（web_search_browser 探测/抽取用；非 agent 工具、无 schema）。"""
+    return await call_vue_method('executeInActiveWebview', [script_code, args or []])
 
-    # 2. 兜底容错：如果 AI 还是只输出了函数体（比如包含 return 但没写 function）
-    if not clean_code.startswith("function") and not clean_code.startswith("() =>") and not clean_code.startswith("async function"):
-        logging.getLogger("app").info(f"[Agent Warning] AI forgot to wrap function, auto-wrapping it...")
-        # 帮它包一层标准函数
-        clean_code = f"function() {{\n{clean_code}\n}}"
-        
-    # 3. S230 导航写护栏：只拦"真会换页/提交表单"的写操作（location 赋值/assign/replace/reload、submit()），
-    #    避免把 location.href 之类的纯读取脚本误判为导航而吞掉返回值。写操作仍异步调度（防上下文丢失断连）。
-    if re.search(r"(location\s*\.\s*(href|assign|replace|reload)\s*[=(]|location\s*=[^=]|submit\s*\()", clean_code):
-        safe_code = f"""
-        function() {{
-            setTimeout(function() {{
-                ({clean_code})();
-            }}, 100);
-            return 'scheduled';
-        }}
-        """
-        await call_vue_method('executeInActiveWebview', [safe_code, args or []])
-        return ('[Navigation scheduled] 导航/提交脚本已异步调度执行；页面上下文将被替换，本次调用拿不到返回值。'
-                '请等待导航完成后重新调用 take_snapshot / get_page_markdown / evaluate_script 读取结果。')
-    
-    # 4. 正常执行
-    return await call_vue_method('executeInActiveWebview', [clean_code, args or []])
+
+async def page_fetch(url, timeout=15):
+    """S429：以当前页面登录态发同源只读 GET。双重同源校验（Python 侧比对
+    活动标签实时 origin + 页面内复核），无自定义 header，回传 60KB 截断。
+    私网目标走浏览器族送审（URL 参数族注册），公网静默。"""
+    u = str(url or "").strip()
+    if not re.match(r"^https?://", u, re.I):
+        return "[Error] page_fetch: 仅支持 http(s) 绝对 URL（file:// 等走文件工具）。"
+    live = await s393_live_page_url()
+    if live is None:
+        live = s393_last_page_url()
+    try:
+        cur, tgt = urlsplit(live or ""), urlsplit(u)
+    except ValueError:
+        return "[Error] page_fetch: 目标 URL 解析失败。"
+    if not cur.scheme or not cur.netloc:
+        return "[Error] page_fetch: 无法确定当前页面（无活动标签？），同源校验不成立。"
+    if (cur.scheme.lower(), cur.netloc.lower()) != (tgt.scheme.lower(), tgt.netloc.lower()):
+        return (f"[Error] page_fetch: 目标与当前页不同源（当前页 origin={cur.scheme}://{cur.netloc}）。"
+                "换 host 请先 navigate_page 过去；无登录态抓取用 web_render。")
+    try:
+        t = max(1, min(int(timeout or 15), 60))
+    except (TypeError, ValueError):
+        t = 15
+    raw = await call_vue_method('pageFetch', [u, t], timeout=t + 5)
+    s = raw if isinstance(raw, str) else json.dumps(raw or {}, ensure_ascii=False)
+    if s.startswith("S429E|"):
+        return f"[Error] page_fetch: {s[6:306]}"
+    if not s.startswith("S429F|"):
+        return f"[Error] page_fetch: 页面返回异常: {s[:200]}"
+    parts = s.split("|", 3)
+    ctype = unquote(parts[2]) if len(parts) > 2 else ""
+    body = parts[3] if len(parts) > 3 else ""
+    return f"[page_fetch] HTTP {parts[1] if len(parts) > 1 else '?'} ctype={ctype[:80]}\n{body}"
 
 async def take_screenshot(fullPage=False, uid=None):
     """
@@ -994,7 +1006,7 @@ def _wall_hint(wall: bool, captcha: bool = False) -> str:
 _CAPTCHA_PAT = re.compile(r"(安全验证|拖动滑块|滑动验证|完成验证|点击按钮开始验证|输入验证码后|请完成下方验证"
                           r"|bfe_punish|verifycode|bdverify)")
 _CAPTCHA_HINT = (" —— 检测到验证码/安全验证页：需人工处理。请提示用户在内置浏览器标签中手动完成验证"
-                 "（移动端视口裁剪与坐标已修复，可直接点击），暂停交互、勿用 evaluate_script 硬解，通过后再重试。")
+                 "（移动端视口裁剪与坐标已修复，可直接点击），暂停交互、勿以页面脚本硬解，通过后再重试。")
 
 
 # S248：骨架屏/异步未加载完关键词（md 文本级兜底，配合 Vue 侧 isStalled）
@@ -1193,7 +1205,7 @@ all_cdp_tools = [
         "type": "function",
         "function": {
             "name": "take_snapshot",
-            "description": "Get the accessibility tree of the current page to find UIDs for interaction. Besides interactive elements it also lists content images/canvas with UIDs (alt/size/loaded/offscreen and their source `url=` — pass those urls to view_images to actually SEE the images first-hand), so you can target them with take_screenshot(uid) or remove_element(uid). Image `url=` resolves lazy-loading placeholders: real addresses from `_src`/`data-src`/`data-actualsrc` attrs win over the placeholder `src`; S259: in-page-only sources (blob:/data:) deliberately show '[已渲染但无外部URL：用 take_screenshot(uid) 查看]' instead of a URL — feed such uids to take_screenshot (pixel capture, no URL needed) and do NOT hand blob:/data: links to view_images, they are unreachable outside the page. If the page is still loading it waits up to ~3s; if still not done it returns a possibly-PARTIAL snapshot ending with '(note: page still loading...)'. Tip: call right after navigate_page, which already waits for load by default. UID_EXPIRED / 'Element not found' after an interaction means the page DOM rebuilt and old UIDs died — just re-take_snapshot. If the snapshot ends with '[page-meta] captcha_detected=true' the page is a CAPTCHA/security-check: STOP automating it, ask the user to complete the check manually in the built-in browser tab (mouse clicks work there now), then resume — do not try to solve it via evaluate_script. SPA virtual-list sites (tieba/weibo feeds) often have NO hrefs on cards (click-only routing, cards unmount off-screen): use scroll_and_find(match=title, action='click') instead of scraping links from static DOM, and network_watch to grab list-API JSON if rendering won't cooperate; do NOT hammer site search APIs (they trigger risk-control CAPTCHAs).",
+            "description": "Get the accessibility tree of the current page to find UIDs for interaction. Besides interactive elements it also lists content images/canvas with UIDs (alt/size/loaded/offscreen and their source `url=` — pass those urls to view_images to actually SEE the images first-hand), so you can target them with take_screenshot(uid) or remove_element(uid). Image `url=` resolves lazy-loading placeholders: real addresses from `_src`/`data-src`/`data-actualsrc` attrs win over the placeholder `src`; S259: in-page-only sources (blob:/data:) deliberately show '[已渲染但无外部URL：用 take_screenshot(uid) 查看]' instead of a URL — feed such uids to take_screenshot (pixel capture, no URL needed) and do NOT hand blob:/data: links to view_images, they are unreachable outside the page. If the page is still loading it waits up to ~3s; if still not done it returns a possibly-PARTIAL snapshot ending with '(note: page still loading...)'. Tip: call right after navigate_page, which already waits for load by default. UID_EXPIRED / 'Element not found' after an interaction means the page DOM rebuilt and old UIDs died — just re-take_snapshot. If the snapshot ends with '[page-meta] captcha_detected=true' the page is a CAPTCHA/security-check: STOP automating it, ask the user to complete the check manually in the built-in browser tab (mouse clicks work there now), then resume — do not try to solve it via raw page JS. SPA virtual-list sites (tieba/weibo feeds) often have NO hrefs on cards (click-only routing, cards unmount off-screen): use scroll_and_find(match=title, action='click') instead of scraping links from static DOM, and network_watch to grab list-API JSON if rendering won't cooperate; do NOT hammer site search APIs (they trigger risk-control CAPTCHAs).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -1236,22 +1248,21 @@ all_cdp_tools = [
     {
         "type": "function",
         "function": {
-            "name": "evaluate_script",
-            "description": "Run JS in the current page. You MUST wrap your code in a valid Javascript function expression.\n\nGOOD Example:\n`function() { return document.title; }`\n\nBAD Example (DO NOT DO THIS):\n`return document.title;`",
+            "name": "page_fetch",
+            "description": (
+                "以当前页面的登录态发同源只读 GET 请求，返回状态码+响应体（60KB 截断）。\n"
+                "硬约束：目标必须与当前页**同源**（协议+host+端口全等，双重校验，不同源直接拒绝）；"
+                "仅 http(s)；无自定义 header。用途：页面依赖的同源 JSON 接口直读，无需渲染整页。\n"
+                "换 host 先 navigate_page 过去或用 web_render 无登录态抓取；列表/DOM 结构化读取用 "
+                "network_watch / collect_list。私网目标按浏览器族规则送审。"),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "script_code": {
-                        "type": "string", 
-                        "description": "The complete JS function expression to execute."
-                    },
-                    "args": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "Arguments to pass into the function."
-                    }
+                    "url": {"type": "string",
+                            "description": "绝对 http(s) URL，必须与当前页同源。"},
+                    "timeout": {"type": "integer", "description": "超时秒数（1-60），默认 15。"},
                 },
-                "required": ["script_code"]
+                "required": ["url"]
             }
         }
     },
@@ -1338,7 +1349,7 @@ all_cdp_tools = [
             "name": "collect_list",
             "description": ("S269: 虚拟列表『收割』原语——针对贴吧吧列表/微博热搜/信息流等 SPA 虚拟滚动列表，"
                             "一次调用完成整个『滚动→等新卡片挂载→按选择器批量抽取→去重』循环（替代逐屏 take_snapshot+人工去重的 N 次往返）。"
-                            "item=卡片根选择器（先 take_snapshot 或 evaluate_script 看清 DOM 结构再定，如贴吧 '.thread-card-wrapper'）；"
+                            "item=卡片根选择器（先 take_snapshot 看清 DOM 结构再定，如贴吧 '.thread-card-wrapper'）；"
                             "fields={输出字段名: 卡片内选择器}，要属性就在末尾拼 @属性名（如 'a@href'、'time@datetime'，最多 8 个字段）；"
                             "直到 until 条件才返回：够 max_items 条(stop_reason=max_items)/连续 no_new_rounds 屏无新卡/新采条目时间早于 older_than"
                             "（配合 date_field，抓『今天/最近』类需求利器——如 older_than 给昨日日期抓到跨天即停）/滚到底/达 max_scrolls。"
@@ -1349,7 +1360,7 @@ all_cdp_tools = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "item": {"type": "string", "description": "卡片根 CSS 选择器（每张卡一个匹配节点）。先用快照/evaluate_script 确认结构。"},
+                    "item": {"type": "string", "description": "卡片根 CSS 选择器（每张卡一个匹配节点）。先用 take_snapshot 确认结构。"},
                     "fields": {"type": "object", "description": "字段名→卡片内选择器；取属性拼 '@属性名'（如 'a@href'）。选择器空串=取卡片根文本。最多 8 项。",
                                "additionalProperties": {"type": "string"}},
                     "key": {"type": "string", "description": "去重依据的字段名（如 'href'）；省略则整条内容去重。"},
@@ -1654,7 +1665,7 @@ COOKIE_TOOL = {
         "name": "webview_cookie",
         "description": (
             "读写内置浏览器 webview 所属分区的 Cookie（浏览器内核级，含 httpOnly——"
-            "evaluate_script 里 document.cookie 看不见也写不了 httpOnly，本工具可以）。"
+            "页面 JS 的 document.cookie 看不见也写不了 httpOnly，本工具可以）。"
             "Cookie 属分区不属标签：作用于目标标签所在 session，同分区标签与 web_render "
             "共享登录态。需用户在设置开启「允许 agent 读写浏览器 Cookie」。"
             "set：给 url 上下文写一条 cookie（name+value 必填，可选 domain/path/secure/"

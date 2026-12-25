@@ -42,7 +42,7 @@ def test_captcha_pat_hits_and_misses():
 
 def test_wall_hint_captcha_supersedes_completeness():
     out = cdp._wall_hint(False, True)
-    assert "captcha_detected=true" in out and "勿用 evaluate_script 硬解" in out
+    assert "captcha_detected=true" in out and "勿以页面脚本硬解" in out
     assert "完整正文" not in out
     assert "应为完整正文" in cdp._wall_hint(False)
 

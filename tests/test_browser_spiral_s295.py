@@ -65,7 +65,7 @@ def test_reuse_probe_and_newtab_fallback(monkeypatch):
             return "Navigating (loaded)"
 
         @staticmethod
-        async def evaluate_script(js):
+        async def _page_exec(js):
             calls.append(("eval", "probe"))
             return "Error: No active webview"  # 死通道
 
@@ -80,7 +80,7 @@ def test_reuse_probe_and_newtab_fallback(monkeypatch):
 
     import types
     mod = types.ModuleType("py.cdp_tool")
-    for k in ("select_page", "navigate_page", "evaluate_script", "close_page", "new_page"):
+    for k in ("select_page", "navigate_page", "_page_exec", "close_page", "new_page"):
         setattr(mod, k, getattr(FakeCdp, k))
     monkeypatch.setitem(sys.modules, "py.cdp_tool", mod)
     monkeypatch.setattr(w, "_read_pages", fake_pages)
