@@ -11,28 +11,20 @@
 - 五方法门面（add/get_all/update/delete/search）对齐 mem0 返回形状，
   routers/transfer/前端零改动。
 
-阶段 1 只做影子：env SAP_SHADOW_MEM=1 时经 wire() 包住 mem0 实例方法，
-把 add/update/delete 的结果镜像进来、把 search 的 id 序差异记 JSONL。
-影子永远不许弄坏主路（一切异常吞掉记日志）。
+S432-4：阶段 1 影子接线（wire/SAP_SHADOW_MEM/shadow_diff）已退役——
+sap_mem 转正为生产主路后镜像对比不再需要；mem0 结果导入仍走
+apply_mem0_results（迁移工具用）。
 """
 import hashlib
-import json
-import logging
 import os
 import sqlite3
 import threading
-import time
 import uuid as _uuid
 from datetime import datetime, timezone
 
 import numpy as np
 
 SCHEMA_VERSION = 1
-_ENV_SHADOW = "SAP_SHADOW_MEM"
-
-
-def shadow_enabled() -> bool:
-    return os.environ.get(_ENV_SHADOW, "") == "1"
 
 
 def _now_iso() -> str:
@@ -544,94 +536,3 @@ class SapMemFacade:
 
     def search(self, query: str, *, user_id: str = "", limit: int = 10, **kw) -> dict:
         return self.sm.search(query, limit=limit)
-
-
-# ---------- mem0 实例影子接线（llm_gate 构建时调用） ----------
-
-
-def wire(m0, memory_id: str, card: dict, settings: dict | None = None):
-    """包 mem0 实例 add/update/delete/search：镜像写 + 对比读。
-
-    每次调用时检查 env——实例缓存期间开关可热切换；任何影子异常只记日志，
-    绝不影响 mem0 主路。
-    """
-    orig_add, orig_update = m0.add, m0.update
-    orig_delete, orig_search = m0.delete, m0.search
-    tag = f"[SapShadow {memory_id[:8]}]"
-
-    def _sm():
-        try:
-            return get_sapmem(memory_id, card, settings)
-        except Exception as e:  # noqa: BLE001
-            logging.getLogger("app").warning(f"{tag} 影子库构建失败: {e}")
-            return None
-
-    def add(*a, **kw):
-        res = orig_add(*a, **kw)
-        if shadow_enabled():
-            try:
-                sm = _sm()
-                if sm is not None:
-                    kw_meta = kw.get("metadata") if isinstance(kw.get("metadata"), dict) else {}
-                    n = sm.apply_mem0_results(res, metadata=kw_meta)
-                    if n:
-                        logging.getLogger("app").info(f"{tag} 镜像 add {n} 事件")
-            except Exception as e:  # noqa: BLE001
-                logging.getLogger("app").warning(f"{tag} 镜像 add 失败: {e}")
-        return res
-
-    def update(memory_id=None, data=None, **kw):  # noqa: ANN001
-        res = orig_update(memory_id=memory_id, data=data, **kw)
-        if shadow_enabled() and memory_id and data:
-            try:
-                sm = _sm()
-                if sm is not None and not sm.update(str(memory_id), str(data), source="mirror"):
-                    logging.getLogger("app").info(f"{tag} update 镜像未命中(库里无此 id): {memory_id}")
-            except Exception as e:  # noqa: BLE001
-                logging.getLogger("app").warning(f"{tag} 镜像 update 失败: {e}")
-        return res
-
-    def delete(memory_id=None, **kw):  # noqa: ANN001
-        res = orig_delete(memory_id=memory_id, **kw)
-        if shadow_enabled() and memory_id:
-            try:
-                sm = _sm()
-                if sm is not None:
-                    sm.delete(str(memory_id), source="mirror")
-            except Exception as e:  # noqa: BLE001
-                logging.getLogger("app").warning(f"{tag} 镜像 delete 失败: {e}")
-        return res
-
-    def search(query, **kw):
-        res = orig_search(query, **kw)
-        if shadow_enabled():
-            try:
-                sm = _sm()
-                if sm is not None:
-                    _diff_search(tag, sm, query, kw, res)
-            except Exception as e:  # noqa: BLE001
-                logging.getLogger("app").warning(f"{tag} 影子 search 失败: {e}")
-        return res
-
-    m0.add, m0.update, m0.delete, m0.search = add, update, delete, search
-    return m0
-
-
-def _diff_search(tag: str, sm: SapMem, query, kw: dict, res) -> None:
-    def _ids(obj):
-        items = obj.get("results") if isinstance(obj, dict) else obj
-        return [str(it.get("id")) for it in items if isinstance(it, dict)]
-
-    sap = sm.search(query, limit=int(kw.get("limit") or 10))
-    a, b = _ids(res), _ids(sap)
-    if a == b:
-        return
-    rec = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "query": str(query)[:120],
-           "mem0": a, "sap": b}
-    try:
-        with open(sm.db_path.replace("sapmem.db", "shadow_diff.jsonl"), "a",
-                  encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    except Exception:  # noqa: BLE001
-        pass
-    logging.getLogger("app").info(f"{tag} 召回差异 mem0={len(a)} sap={len(b)}（详情 shadow_diff.jsonl）")

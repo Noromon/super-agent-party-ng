@@ -409,7 +409,6 @@ def get_mem0_instance(memory_id, cur_memory, settings):
     ensure_pkl_compatible(memory_id)
     m0 = Memory.from_config(config)
     _patch_vs_delete_tombstone(m0)
-    _wire_sap_shadow(m0, memory_id, cur_memory)
     _idx2id_guard_warning(m0, memory_id)
     with _m0_lock:
         _m0_cache[memory_id] = (key, m0)
@@ -436,19 +435,6 @@ def invalidate_memory_cache(memory_id):
         drop_sapmem(memory_id)
     except Exception:
         pass
-
-
-def _wire_sap_shadow(m0, memory_id: str, cur_memory: dict):
-    """S432 阶段1：sap_mem 影子接线（env SAP_SHADOW_MEM=1 时生效）。
-
-    包住 mem0 实例 add/update/delete/search——镜像写进 sap_mem、召回 id 序
-    差异记 shadow_diff.jsonl。影子失败绝不影响主路（wire 内部逐调用吞错）。
-    """
-    try:
-        from py.sap_mem import wire
-        wire(m0, memory_id, cur_memory)
-    except Exception as e:  # noqa: BLE001
-        logging.debug(f"[SapMem] 影子接线跳过: {e}")
 
 
 def _patch_vs_delete_tombstone(m0):

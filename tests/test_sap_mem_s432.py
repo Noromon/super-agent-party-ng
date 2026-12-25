@@ -211,99 +211,20 @@ class TestFacadeAndSwitch:
         assert "shutil.rmtree(memory_dir)\n            llm_gate.invalidate_memory_cache" in src
 
 
-class _FakeSM:
-    def __init__(self):
-        self.calls = []
-        self.db_path = ""
+class TestShadowRetired:
+    """S432-4：影子接线（SAP_SHADOW_MEM/wire/_diff_search）已退役——
+    sap_mem 即主路，镜像对比机制不再保留。"""
 
-    def apply_mem0_results(self, res, metadata=None):
-        self.calls.append(("add", res))
-        return 3
+    def test_wire_and_env_removed(self):
+        src = open(os.path.join(ROOT, "py", "sap_mem.py"), encoding="utf-8").read()
+        assert "_ENV_SHADOW" not in src
+        assert "shadow_enabled" not in src
+        assert "_diff_search" not in src
+        assert "\ndef wire(" not in src
 
-    def update(self, mid, text, source=""):
-        self.calls.append(("update", mid, text))
-        return True
-
-    def delete(self, mid, source=""):
-        self.calls.append(("delete", mid))
-        return True
-
-    def search(self, q, limit=10):
-        return {"results": [{"id": "b"}, {"id": "a"}]}
-
-
-class _FakeM0:
-    def __init__(self):
-        self.search_ret = {"results": [{"id": "a"}, {"id": "b"}]}
-
-    def add(self, *a, **kw):
-        return {"results": [{"id": "z1", "memory": "m", "event": "ADD"}]}
-
-    def update(self, memory_id=None, data=None, **kw):
-        return {"ok": 1}
-
-    def delete(self, memory_id=None, **kw):
-        return {"ok": 1}
-
-    def search(self, query, **kw):
-        return self.search_ret
-
-
-def _wire_fake(monkeypatch, tmp_path, fake_sm, env="1"):
-    monkeypatch.setenv("SAP_SHADOW_MEM", env)
-    monkeypatch.setattr(sap_mem, "get_sapmem", lambda *a, **k: fake_sm)
-    m0 = _FakeM0()
-    sap_mem.wire(m0, "x" * 20, {"model": "t", "base_url": "u"})
-    return m0
-
-
-class TestWire:
-    def test_env_off_passthrough_no_side_effects(self, monkeypatch, tmp_path):
-        monkeypatch.delenv("SAP_SHADOW_MEM", raising=False)
-        m0 = _FakeM0()
-        monkeypatch.setattr(sap_mem, "get_sapmem",
-                            lambda *a, **k: pytest.fail("影子关闭却构建了 sap_mem"))
-        sap_mem.wire(m0, "x" * 20, {})
-        assert m0.add("m")["results"][0]["id"] == "z1"
-        assert m0.update(memory_id="i", data="d") == {"ok": 1}
-        assert m0.delete(memory_id="i") == {"ok": 1}
-        assert m0.search("q") is m0.search_ret
-
-    def test_env_on_mirrors_all_ops(self, monkeypatch, tmp_path):
-        fake = _FakeSM()
-        m0 = _wire_fake(monkeypatch, tmp_path, fake)
-        assert m0.add("msgs", user_id="u")["results"]
-        assert fake.calls[-1][0] == "add"
-        m0.update(memory_id="i7", data="新文")
-        assert ("update", "i7", "新文") in fake.calls
-        m0.delete(memory_id="i7")
-        assert ("delete", "i7") in fake.calls
-
-    def test_search_diff_written_and_never_breaks(self, monkeypatch, tmp_path):
-        fake = _FakeSM()
-        fake.db_path = str(tmp_path / "sapmem.db")
-        fake.search_ret = None
-        m0 = _wire_fake(monkeypatch, tmp_path, fake)
-        m0.search_ret = {"results": [{"id": "a"}]}  # 与 fake 的 [b,a] 序不同
-        res = m0.search("查询")
-        assert res == {"results": [{"id": "a"}]}
-        p = tmp_path / "shadow_diff.jsonl"
-        assert p.exists() and "query" in p.read_text(encoding="utf-8")
-
-    def test_shadow_exception_never_breaks_main(self, monkeypatch, tmp_path):
-        class Bad(_FakeSM):
-            def apply_mem0_results(self, res, metadata=None):
-                raise RuntimeError("sap down")
-
-        monkeypatch.setenv("SAP_SHADOW_MEM", "1")
-        monkeypatch.setattr(sap_mem, "get_sapmem", lambda *a, **k: Bad())
-        m0 = _FakeM0()
-        sap_mem.wire(m0, "x" * 20, {})
-        assert m0.add("m")["results"][0]["id"] == "z1"
-
-    def test_build_path_wires_shadow(self):
+    def test_llm_gate_no_shadow_hook(self):
         src = open(os.path.join(ROOT, "py", "llm_gate.py"), encoding="utf-8").read()
-        assert "_wire_sap_shadow(m0, memory_id, cur_memory)" in src
+        assert "_wire_sap_shadow" not in src
 
 
 if __name__ == "__main__":
