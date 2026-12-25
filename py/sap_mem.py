@@ -365,17 +365,50 @@ _instances: dict = {}
 _inst_lock = threading.Lock()
 
 
-def openai_embed_fn(model: str, base_url: str, api_key: str):
-    from openai import OpenAI
-    client = OpenAI(base_url=base_url, api_key=api_key or "x", timeout=60)
+_AUTH_MODE: dict = {}  # base_url -> "xkey" | "bearer"（401 自动协商，进程内记住）
 
+
+def _auth_hook(key: str, mode: str):
+    def hook(request):
+        if mode == "xkey":
+            # 本地端点实测：无效 Bearer 头本身即触发 401，必须摘除
+            # （2026-12-25）；经典 OpenAI 端点走 bearer 模式不受影响。
+            request.headers.pop("Authorization", None)
+            request.headers["x-api-key"] = key
+    return hook
+
+
+def openai_client(base_url: str, api_key: str, timeout: float = 60):
+    """x-api-key 优先的 OpenAI 客户端；AuthenticationError 即降级 Bearer 重试。"""
+    import httpx
+    from openai import OpenAI
+    key = api_key or "x"
+    mode = _AUTH_MODE.get(base_url, "xkey")
+    return OpenAI(base_url=base_url, api_key=key, timeout=timeout,
+                  http_client=httpx.Client(event_hooks={"request": [_auth_hook(key, mode)]}))
+
+
+def call_with_auth_fallback(base_url: str, api_key: str, do_call, timeout: float = 60):
+    from openai import AuthenticationError
+    try:
+        return do_call(openai_client(base_url, api_key, timeout))
+    except AuthenticationError:
+        if _AUTH_MODE.get(base_url, "xkey") == "xkey":
+            _AUTH_MODE[base_url] = "bearer"
+            return do_call(openai_client(base_url, api_key, timeout))
+        raise
+
+
+def openai_embed_fn(model: str, base_url: str, api_key: str):
     def fn(texts):
         # S432：同步 LLM 出口按 T-5 语义登记在飞量（enter/leave 纯计数器，
         # 重入安全）——与 @llm_gate.gated/gate() 同效，wait_chat_idle 可感知。
         from py import llm_gate
         llm_gate.enter()
         try:
-            resp = client.embeddings.create(model=model, input=list(texts))
+            resp = call_with_auth_fallback(
+                base_url, api_key,
+                lambda c: c.embeddings.create(model=model, input=list(texts)))
         finally:
             llm_gate.leave()
         return [np.asarray(item.embedding, dtype="float32") for item in resp.data]

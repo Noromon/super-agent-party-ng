@@ -119,18 +119,19 @@ def parse_ops(raw: str) -> list:
 
 
 def default_llm_fn(settings: dict):
-    """全局聊天模型（与 mem0 主路同源）；同步出口按 T-5 登记在飞量。"""
-    from openai import OpenAI
-    client = OpenAI(base_url=settings.get("base_url"),
-                    api_key=settings.get("api_key") or "x", timeout=120)
+    """全局聊天模型（与 mem0 主路同源）；同步出口按 T-5 登记在飞量，
+    认证走 sap_mem 的 x-api-key↔Bearer 协商客户端（T-5/parity 标记同源）。"""
+    from py import llm_gate, sap_mem
 
     def fn(prompt: str) -> str:
-        from py import llm_gate
         llm_gate.enter()
         try:
-            resp = client.chat.completions.create(
-                model=settings.get("model"), temperature=0.1, max_tokens=1200,
-                messages=[{"role": "user", "content": prompt}])
+            resp = sap_mem.call_with_auth_fallback(
+                settings.get("base_url"), settings.get("api_key"),
+                lambda c: c.chat.completions.create(
+                    model=settings.get("model"), temperature=0.1, max_tokens=1200,
+                    messages=[{"role": "user", "content": prompt}]),
+                timeout=120)
             return str(resp.choices[0].message.content or "")
         finally:
             llm_gate.leave()
