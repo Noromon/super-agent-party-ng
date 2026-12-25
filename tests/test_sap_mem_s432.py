@@ -124,6 +124,47 @@ class TestMirror:
         assert sm.get_all()["results"][0]["memory"] == "新文"
 
 
+class TestFacadeAndSwitch:
+    def _fac(self, tmp_path):
+        sm = make(tmp_path)
+        return sap_mem.SapMemFacade(sm, {"model": "m", "base_url": "u"}, {}), sm
+
+    def test_add_infer_false(self, tmp_path):
+        f, sm = self._fac(tmp_path)
+        res = f.add("用户喜欢茶", user_id="u", metadata={"timetamp": "tt"}, infer=False)
+        assert res["results"][0]["event"] == "ADD"
+        assert sm.get_all()["results"][0]["memory"] == "用户喜欢茶"
+
+    def test_add_infer_true_uses_extract_pipeline(self, tmp_path, monkeypatch):
+        from py import sap_extract
+        monkeypatch.setattr(sap_extract, "default_llm_fn",
+                            lambda s: (lambda p: "用户爱喝咖啡" if "记忆提取器" in p
+                                       else "ADD|用户爱喝咖啡"))
+        f, sm = self._fac(tmp_path)
+        out = f.add([{"role": "user", "content": "我爱咖啡"},
+                     {"role": "assistant", "content": "记住"}], infer=True)
+        assert out["applied"] == 1
+        assert sm.get_all()["results"][0]["memory"] == "用户爱喝咖啡"
+
+    def test_backend_selector(self, tmp_path, monkeypatch):
+        from py import llm_gate
+        sm = make(tmp_path)
+        monkeypatch.setattr(sap_mem, "get_sapmem", lambda *a, **k: sm)
+        fac = llm_gate.get_memory_backend("m" * 20, {}, {"memorySettings": {"backend": "sap_mem"}})
+        assert isinstance(fac, sap_mem.SapMemFacade)
+
+    def test_invalidate_clears_sap_instances(self, monkeypatch):
+        from py import llm_gate
+        key = ("gone-id", "m", "u")
+        sap_mem._instances[key] = "dummy"
+        llm_gate.invalidate_memory_cache("gone-id")
+        assert key not in sap_mem._instances
+
+    def test_remove_memory_invalidates(self):
+        src = open(os.path.join(ROOT, "py", "routers", "memories.py"), encoding="utf-8").read()
+        assert "shutil.rmtree(memory_dir)\n            llm_gate.invalidate_memory_cache" in src
+
+
 class _FakeSM:
     def __init__(self):
         self.calls = []

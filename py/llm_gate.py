@@ -416,11 +416,26 @@ def get_mem0_instance(memory_id, cur_memory, settings):
     return m0
 
 
+def get_memory_backend(memory_id, cur_memory, settings):
+    """S432：记忆后端选择器。settings.memorySettings.backend=="sap_mem"
+    时返回自研门面（SQLite 单库+自提取管线），否则维持 mem0 原路。"""
+    if (settings.get("memorySettings") or {}).get("backend") == "sap_mem":
+        from py.sap_mem import SapMemFacade, get_sapmem
+        return SapMemFacade(get_sapmem(memory_id, cur_memory, settings),
+                            cur_memory, settings)
+    return get_mem0_instance(memory_id, cur_memory, settings)
+
+
 def invalidate_memory_cache(memory_id):
     """S161：清除缓存的 mem0 实例（覆盖式导入删库后必须调用，否则旧实例
     内存态会被下次写回盘）。应在 submit_memory_job 锁内调用。"""
     with _m0_lock:
         _m0_cache.pop(memory_id, None)
+    try:  # S432：sap_mem 实例同源失效（两后端同删）
+        from py.sap_mem import drop_sapmem
+        drop_sapmem(memory_id)
+    except Exception:
+        pass
 
 
 def _wire_sap_shadow(m0, memory_id: str, cur_memory: dict):

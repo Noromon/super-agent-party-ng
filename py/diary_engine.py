@@ -179,8 +179,8 @@ async def _fetch_today_new_memories(limit: int = 5):
     cur = next((m for m in (settings.get("memories") or []) if m.get("id") == memory_id), None)
     if not cur:
         return []
-    from py.llm_gate import get_mem0_instance
-    m0 = get_mem0_instance(memory_id, cur, settings)
+    from py.llm_gate import get_memory_backend
+    m0 = get_memory_backend(memory_id, cur, settings)
     if not m0:
         return []
     today = datetime.date.today().strftime("%Y-%m-%d")

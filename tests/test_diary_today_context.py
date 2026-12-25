@@ -157,7 +157,7 @@ def test_fetch_today_memories_filters_by_created_at(monkeypatch):
 
     monkeypatch.setattr(de, "load_settings", fake_load)
     monkeypatch.setitem(sys.modules, "py.llm_gate",
-                        __import__("types").SimpleNamespace(get_mem0_instance=fake_inst))
+                        __import__("types").SimpleNamespace(get_memory_backend=fake_inst))
     out = asyncio.run(de._fetch_today_new_memories())
     assert "今天发生的事" in out and "走 metadata 时间戳" in out
     assert "昨天的旧事" not in out

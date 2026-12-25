@@ -83,7 +83,7 @@ async def transfer_export(scope: str = "all", card_id: str = ""):
             try:
                 def _read(_mid=mid, _mem=mem):
                     with _m0_crud_lock:
-                        m0 = llm_gate.get_mem0_instance(_mid, _mem, settings)
+                        m0 = llm_gate.get_memory_backend(_mid, _mem, settings)
                         return m0.get_all(user_id=_mid, limit=10000)
                 results = await asyncio.to_thread(_read)
                 raw = results.get("results", []) if isinstance(results, dict) else (results or [])
@@ -125,7 +125,7 @@ async def transfer_target_stats(card_id: str):
 
             def _read():
                 with _m0_crud_lock:
-                    m0 = llm_gate.get_mem0_instance(card_id, mem, settings)
+                    m0 = llm_gate.get_memory_backend(card_id, mem, settings)
                     return m0.get_all(user_id=card_id, limit=10000)
             results = await asyncio.to_thread(_read)
             raw = results.get("results", []) if isinstance(results, dict) else (results or [])
@@ -237,7 +237,7 @@ async def transfer_import(req: ImportReq):
 
             def _existing():
                 with _m0_crud_lock:
-                    m0 = llm_gate.get_mem0_instance(req.target_card, target, settings)
+                    m0 = llm_gate.get_memory_backend(req.target_card, target, settings)
                     return m0.get_all(user_id=req.target_card, limit=10000)
             try:
                 results = await asyncio.to_thread(_existing)
@@ -263,7 +263,7 @@ async def transfer_import(req: ImportReq):
                         d = os.path.join(MEMORY_CACHE_DIR, _card)
                         if os.path.commonpath([MEMORY_CACHE_DIR, d]) == MEMORY_CACHE_DIR:
                             shutil.rmtree(d, ignore_errors=True)
-                    m0 = llm_gate.get_mem0_instance(_card, _mem, _st)
+                    m0 = llm_gate.get_memory_backend(_card, _mem, _st)
                     for t in _texts:
                         try:
                             m0.add(t, user_id=_card, infer=False)

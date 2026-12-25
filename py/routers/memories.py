@@ -167,6 +167,7 @@ async def remove_memory_endpoint(request: Request):
             if not sap_auth.path_under(memory_dir, [MEMORY_CACHE_DIR]):
                 return JSONResponse({"success": False, "message": "invalid memoryId"}, status_code=400)
             shutil.rmtree(memory_dir)
+            llm_gate.invalidate_memory_cache(str(memory_id))  # S432：旧实例必须同源失效，防写回死数据
             return JSONResponse({"success": True, "message": "Memory removed"})
         except Exception as e:
             return JSONResponse({"success": False, "message": str(e)})
@@ -228,7 +229,7 @@ async def _memory_cfg_or_404(memory_id: str):
 
 def _m0_session(memory_id, cur_memory, cur_settings):
     # dims 护栏 + pkl 迁移都在 llm_gate.get_mem0_instance 单点内完成
-    return llm_gate.get_mem0_instance(memory_id, cur_memory, cur_settings)
+    return llm_gate.get_memory_backend(memory_id, cur_memory, cur_settings)
 
 
 @router.get("/memory/{memory_id}")

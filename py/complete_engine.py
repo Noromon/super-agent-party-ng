@@ -869,7 +869,7 @@ async def _generate_complete_impl(client,reasoner_client, request: ChatRequest, 
                 break
         if cur_memory and cur_memory["providerId"]:
             logging.getLogger("app").info("长期记忆启用")
-            m0 = llm_gate.get_mem0_instance(memoryId, cur_memory, settings)
+            m0 = llm_gate.get_memory_backend(memoryId, cur_memory, settings)
     images = await images_in_messages(request.messages,fastapi_base_url)
     request.messages = await message_without_images(request.messages)
     open_tag = "<think>"

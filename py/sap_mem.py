@@ -441,6 +441,56 @@ def drop_sapmem(memory_id: str):
                 pass
 
 
+# ---------- 主路门面（settings.memorySettings.backend == "sap_mem" 时） ----------
+
+
+class SapMemFacade:
+    """mem0 兼容门面：现有调用方（两引擎/CRUD/transfer/stream_prep）零改动。
+
+    仅实现 SAP 实际用到的 5 个方法；infer=True 时走 sap_extract 自研提取
+    管线（两阶段 LLM），infer=False 原文入库。返回形状对齐 mem0 消费现场。
+    """
+
+    def __init__(self, sm: SapMem, card: dict, settings: dict | None = None):
+        self.sm = sm
+        self.card = card
+        self.settings = settings or {}
+
+    def add(self, messages, *, user_id: str = "", metadata: dict | None = None,
+            infer: bool = True, **kw) -> dict:
+        if infer:
+            from py.sap_extract import default_llm_fn, run_round
+            user, reply = "", ""
+            for m in messages or []:
+                if not isinstance(m, dict):
+                    continue
+                if m.get("role") == "user":
+                    user = str(m.get("content") or "")
+                elif m.get("role") == "assistant":
+                    reply = str(m.get("content") or "")
+            r = run_round(self.sm, user, reply, llm_fn=default_llm_fn(self.settings))
+            return {"results": [], **r}
+        text = messages if isinstance(messages, str) else str(
+            (messages or [{}])[0].get("content") or "")
+        mid = self.sm.add_raw(text, timetamp=(metadata or {}).get("timetamp", ""),
+                              source="api")
+        return {"results": [{"id": mid, "memory": text, "event": "ADD"}]}
+
+    def get_all(self, *, user_id: str = "", limit: int = 10000) -> dict:
+        return self.sm.get_all(user_id=user_id, limit=limit)
+
+    def update(self, memory_id: str = "", data: str = "", **kw) -> dict:
+        ok = self.sm.update(str(memory_id), str(data))
+        return {"results": [{"id": memory_id, "event": "UPDATE" if ok else "NONE"}]}
+
+    def delete(self, memory_id: str = "", **kw) -> dict:
+        ok = self.sm.delete(str(memory_id))
+        return {"message": "deleted" if ok else "not-found"}
+
+    def search(self, query: str, *, user_id: str = "", limit: int = 10, **kw) -> dict:
+        return self.sm.search(query, limit=limit)
+
+
 # ---------- mem0 实例影子接线（llm_gate 构建时调用） ----------
 
 

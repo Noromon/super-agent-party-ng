@@ -458,7 +458,7 @@ async def generate_stream_response(client, reasoner_client, request: ChatRequest
                     break
             if cur_memory and cur_memory["providerId"]:
                 logging.getLogger("app").info("长期记忆启用")
-                m0 = llm_gate.get_mem0_instance(memoryId, cur_memory, settings)
+                m0 = llm_gate.get_memory_backend(memoryId, cur_memory, settings)
                 logging.getLogger("app").info("长期记忆配置加载完成")
         open_tag = "<think>"
         close_tag = "</think>"
