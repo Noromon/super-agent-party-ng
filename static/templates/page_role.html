@@ -257,6 +257,20 @@
                             </template>
                           </el-table-column>
                         </el-table>
+                        <!-- S437: 搜索+分页条（服务端 limit/offset/q，页大小 50） -->
+                        <div style="display:flex;align-items:center;gap:8px;margin-top:10px;">
+                          <el-input v-model="vectorQuery" :placeholder="t('memorySearchPlaceholder')"
+                            clearable style="width:240px"
+                            @keyup.enter="vectorDoSearch" @clear="vectorDoSearch"></el-input>
+                          <el-button :disabled="vectorPage<=0" @click="vectorGoPage(vectorPage-1)">
+                            <i class="fa-solid fa-chevron-left"></i>
+                          </el-button>
+                          <span style="min-width:140px;text-align:center;font-size:13px;">{{ vectorPageInfo() }}</span>
+                          <el-button :disabled="(vectorPage+1)*vectorPageLimit>=vectorTotal"
+                            @click="vectorGoPage(vectorPage+1)">
+                            <i class="fa-solid fa-chevron-right"></i>
+                          </el-button>
+                        </div>
                       </div>
 
                       <!-- 底部统一关闭 -->

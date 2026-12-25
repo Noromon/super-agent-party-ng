@@ -173,6 +173,11 @@ main();`,
 
     newVectorText: '',     // S77: 新增记忆条目输入（此前未声明=Vue3 非响应隐患）,
 
+    vectorPage: 0,         // S437: 当前页（0 基）,
+    vectorPageLimit: 50,   // S437: 每页条数,
+    vectorTotal: 0,        // S437: 过滤后总条数,
+    vectorQuery: '',       // S437: 文本搜索词,
+
     editRowUuid: '',       // 当前编辑行的 mem0 uuid（S77，原 editRowIdx）,
 
     editRowText: "",     // 当前编辑的文本,

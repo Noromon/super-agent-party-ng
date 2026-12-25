@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse
 from py import llm_gate
 from py.get_setting import MEMORY_CACHE_DIR, load_settings, save_settings
 from pydantic import BaseModel
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Optional, Union
 from fastapi import APIRouter
 
 class ClearGroupMemoryRequest(BaseModel):
@@ -233,7 +233,10 @@ def _m0_session(memory_id, cur_memory, cur_settings):
 
 
 @router.get("/memory/{memory_id}")
-async def read_memory(memory_id: str) -> List[Dict[str, Any]]:
+async def read_memory(memory_id: str, limit: Optional[int] = None,
+                      offset: int = 0, q: str = "") -> Any:
+    # S437: 可选 limit/offset/q 分页查询（三参全无=旧全量 List 契约不变；
+    # 任一存在=返回 {results,total,offset,limit,query}，total=过滤后总数）。
     cur_memory, cur_settings = await _memory_cfg_or_404(memory_id)
     try:
         def _op():
@@ -246,14 +249,26 @@ async def read_memory(memory_id: str) -> List[Dict[str, Any]]:
         flat = []
         for item in items:
             flat.append({
-                "idx": len(flat),
                 "uuid": item.get("id", ""),
                 "text": item.get("memory", ""),
                 "created_at": fmt_iso8605_to_local(item.get("created_at", "")),
                 "timetamp": fmt_iso8605_to_local(item.get("updated_at")
                                                  or item.get("created_at", "")),
             })
-        return flat
+        if q:
+            ql = q.lower()
+            flat = [r for r in flat if ql in r["text"].lower()]
+        if limit is None and not offset and not q:
+            for i, r in enumerate(flat):
+                r["idx"] = i
+            return flat
+        lim = 100 if limit is None else max(0, min(int(limit), 1000))
+        off = max(0, int(offset))
+        page = flat[off:off + lim]
+        for i, r in enumerate(page):
+            r["idx"] = off + i
+        return {"results": page, "total": len(flat), "offset": off,
+                "limit": lim, "query": q}
     except HTTPException:
         raise
     except Exception as e:
