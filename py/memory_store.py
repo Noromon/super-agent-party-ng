@@ -115,6 +115,17 @@ def pad_idx2id(mapping: dict, ntotal: int) -> int:
     return padded
 
 
+def invisible_count(docstore, mapping: dict) -> int:
+    """S431：有文本但检索永不可达的记忆数（uuid 不在 idx2id 真实映射里）。
+
+    idx2id_health 只看数量不变式（补齐后恒 ok），对「docstore 条目的 uuid
+    根本没出现在 values」这种隐形失明盲区——实测活库 38% 隐形、近两月
+    新记忆 8 成失明而 ok 仍为 True。guard 与重建脚本以此为告警/分母。
+    """
+    mapped = {v for v in mapping.values() if not str(v).startswith("s134-orphan-")}
+    return len(set(docstore) - mapped)
+
+
 def repair_loose_json(text: str):
     """S134：本地小模型产出的坏 JSON 保守修复（纯函数）。
 

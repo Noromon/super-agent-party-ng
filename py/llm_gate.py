@@ -408,6 +408,7 @@ def get_mem0_instance(memory_id, cur_memory, settings):
     config["custom_update_memory_prompt"] = _MEM0_UPDATE_PROMPT
     ensure_pkl_compatible(memory_id)
     m0 = Memory.from_config(config)
+    _patch_vs_delete_tombstone(m0)
     _idx2id_guard_warning(m0, memory_id)
     with _m0_lock:
         _m0_cache[memory_id] = (key, m0)
@@ -419,6 +420,37 @@ def invalidate_memory_cache(memory_id):
     内存态会被下次写回盘）。应在 submit_memory_job 锁内调用。"""
     with _m0_lock:
         _m0_cache.pop(memory_id, None)
+
+
+def _patch_vs_delete_tombstone(m0):
+    """S431：vs.delete 洞眼墓碑化——防活会话内 delete→add 覆盖性损坏。
+
+    mem0 faiss provider 的 delete 把 idx2id 弹出挖洞不回填，而 insert 以
+    starting_idx=len(idx2id) 分配 int id：活会话里 mem0 update 阶段每轮
+    都在 delete→add，洞一出现后续写入即踩回已有位置——覆盖旧映射（旧记忆
+    隐形）+旧向量指向新文本（张冠李戴）。S134 构建时 pad 只是死后收尸，
+    本补丁在删除瞬间原位填占位墓碑，使 len==ntotal 不变量实时成立。
+    """
+    try:
+        vs = getattr(m0, "vector_store", None)
+        if not (vs is not None and hasattr(vs, "index_to_id")
+                and callable(getattr(vs, "delete", None))
+                and not getattr(vs, "_s431_delete_patched", False)):
+            return
+        orig_delete = vs.delete
+
+        def delete(vector_id):
+            pos = next((p for p, v in vs.index_to_id.items() if v == vector_id), None)
+            orig_delete(vector_id)
+            if pos is not None and pos not in vs.index_to_id:
+                vs.index_to_id[pos] = f"s134-orphan-{pos}"
+                if hasattr(vs, "_save"):
+                    vs._save()
+
+        vs.delete = delete
+        vs._s431_delete_patched = True
+    except Exception as e:  # noqa: BLE001
+        logging.debug(f"[MemGuard] delete 墓碑补丁跳过: {e}")
 
 
 def _idx2id_guard_warning(m0, memory_id: str):
@@ -435,7 +467,7 @@ def _idx2id_guard_warning(m0, memory_id: str):
         vs = getattr(m0, "vector_store", None)
         if not (vs is not None and hasattr(vs, "index_to_id") and getattr(vs, "index", None) is not None):
             return
-        from py.memory_store import idx2id_health, pad_idx2id
+        from py.memory_store import idx2id_health, invisible_count, pad_idx2id
         h = idx2id_health(int(vs.index.ntotal), len(getattr(vs, "docstore", {}) or {}), len(vs.index_to_id or {}))
         try:
             padded = pad_idx2id(vs.index_to_id, h["ntotal"])
@@ -449,5 +481,10 @@ def _idx2id_guard_warning(m0, memory_id: str):
             logging.getLogger("app").warning(
                 f"[MemGuard] {memory_id[:8]} 索引/映射漂移 ntotal={h['ntotal']} "
                 f"mapped={h['mapped']} orphan={h['orphan']} → 运行 scripts/repair_memory_idx2id.py --card {memory_id[:8]}")
+        inv = invisible_count(getattr(vs, "docstore", {}) or {}, vs.index_to_id or {})
+        if inv > 64:
+            logging.getLogger("app").warning(
+                f"[MemGuard] {memory_id[:8]} 隐形记忆 {inv} 条（有文本无映射，召回不可达）"
+                f" → 运行 scripts/rebuild_memory_index_s431.py --card {memory_id[:8]}")
     except Exception as e:
         logging.debug(f"[MemGuard] 自检跳过: {e}")
