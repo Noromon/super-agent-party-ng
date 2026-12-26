@@ -1508,8 +1508,8 @@
                 />
               </el-form-item>
               <el-form-item :label="t('selectMemory')">
-                <el-select :persistent="false" 
-                  v-model="memorySettings.selectedMemory" 
+                <el-select :persistent="false"
+                  v-model="memorySettings.selectedMemory"
                   filterable
                   :placeholder="t('selectMemoryPlaceholder')"
                   class="full-width-input"
@@ -1522,6 +1522,13 @@
                     :value="memory.id"
                   />
                 </el-select>
+              </el-form-item>
+              <!-- S442：与 chat 版弹窗对齐的记忆观测开关（[MemDbg] 检索/写入/提取日志） -->
+              <el-form-item :label="t('memoryDebugLabel')" class="form-item-align" label-position="left">
+                <el-switch
+                  v-model="memorySettings.debug"
+                  @change="autoSaveSettings"
+                ></el-switch>
               </el-form-item>
             </div>
           </el-dialog>

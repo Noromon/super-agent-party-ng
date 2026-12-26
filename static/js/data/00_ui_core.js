@@ -229,6 +229,8 @@ Object.assign(vue_data, {
 
     showModelDialog: false,
 
+    modelDialogQuery: '',  // S442：选模型弹窗搜索词
+
     showLogoDialog: false,
 
     deletingConversationId: null, // 正在被删除的对话ID,

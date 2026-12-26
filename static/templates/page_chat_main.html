@@ -1545,7 +1545,7 @@
                   />
                 </el-select>
               </el-form-item>
-              <!-- S436：记忆检索/写入观测日志（[MemDbg] 前缀进后端日志） -->
+              <!-- S436/S442：记忆检索/写入/提取观测日志（[MemDbg] 前缀进后端日志；全局正控在系统设置页） -->
               <el-form-item :label="t('memoryDebugLabel')" class="form-item-align" label-position="left">
                 <el-switch
                   v-model="memorySettings.debug"

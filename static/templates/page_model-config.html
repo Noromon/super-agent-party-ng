@@ -40,10 +40,24 @@
                     </div>
                   </div>
                 </div>
+                <!-- S442：按 服务名/模型/厂商 过滤磁贴显隐 -->
+                <div style="margin: 12px 0 4px;">
+                  <el-input
+                    v-model="providerCardQuery"
+                    :placeholder="t('searchModelFilter')"
+                    clearable
+                    style="max-width: 360px;"
+                  >
+                    <template #prefix><i class="fa-solid fa-magnifying-glass"></i></template>
+                  </el-input>
+                </div>
+                <div v-if="providerCardNoMatch()" style="color: #909399; font-size: 12px; margin: 2px 0 8px;">
+                  {{ t('searchModelNoMatch') }}
+                </div>
                 <!-- 磁贴网格 -->
                 <div class="provider-grid">
                   <!-- 已有供应商磁贴 -->
-                  <div class="provider-card" v-for="(provider, index) in modelProviders" :key="provider.id">
+                  <div class="provider-card" v-for="(provider, index) in modelProviders" v-show="providerMatchesQuery(provider)" :key="provider.id">
                     <div class="card-header">
                       <img 
                         :src="getVendorLogo(provider.vendor)" 

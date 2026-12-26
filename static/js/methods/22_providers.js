@@ -62,6 +62,26 @@ Object.assign(vue_methods, {
       }
     },
 
+    // S442：选模型弹窗与模型服务页搜索。弹窗=过滤列表；卡片网格=v-show 显隐
+    //（保留原数组 index，removeProvider/copyProvider 语义不变）。
+    providerMatchesQuery(p) {
+      const q = (this.providerCardQuery || '').trim().toLowerCase();
+      if (!q) return true;
+      return [p && p.name, p && p.modelId, p && p.vendor]
+        .some((f) => String(f || '').toLowerCase().includes(q));
+    },
+    providerCardNoMatch() {
+      const q = (this.providerCardQuery || '').trim();
+      return !!q && !this.modelProviders.some((p) => this.providerMatchesQuery(p));
+    },
+    filteredModelDialogProviders() {
+      const q = (this.modelDialogQuery || '').trim().toLowerCase();
+      const list = this.modelProviders || [];
+      if (!q) return list;
+      return list.filter((p) => [p.name, p.modelId, p.vendor]
+        .some((f) => String(f || '').toLowerCase().includes(q)));
+    },
+
     // 找到原有的 removeProvider 方法，替换为以下代码
     async removeProvider(index) {
       // 获取被删除的供应商信息

@@ -437,6 +437,26 @@
               </div>
             </div>
 
+            <!-- ===== S442：记忆观测（全局正控，与聊天🧠弹窗同源） ===== -->
+            <div class="tool-item">
+              <div class="tool-header">
+                <span>
+                  <el-icon>
+                    <i class="fa-solid fa-brain"></i>
+                  </el-icon>
+                  {{ t('memoryDebugLabel') }}
+                </span>
+              </div>
+              <div class="tool-content">
+                <el-form-item :label="t('memoryDebugNotice')" class="form-item-align" label-position="left">
+                  <el-switch
+                    v-model="memorySettings.debug"
+                    @change="autoSaveSettings">
+                  </el-switch>
+                </el-form-item>
+              </div>
+            </div>
+
             <!-- ===== S183 智能体健壮性（再锚 / 塌方调用返工） ===== -->
             <div class="tool-item">
               <div class="tool-header">

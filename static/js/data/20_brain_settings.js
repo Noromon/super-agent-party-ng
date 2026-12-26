@@ -277,6 +277,8 @@ Object.assign(vue_data, {
 
     showAddDialog: false,
 
+    providerCardQuery: '',  // S442：模型服务页卡片搜索词
+
     modelProviders: [],
 
     fileLinks: [],

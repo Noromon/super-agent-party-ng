@@ -21,11 +21,22 @@
       <el-dialog destroy-on-close append-to-body
         v-model="showModelDialog"
         :title="t('mainModel')"
-        width="80%">
+        width="80%"
+        @open="modelDialogQuery = ''">
         <div class="knowledge-dialog-content">
+          <!-- S442：服务多时按 服务名/模型/厂商 过滤 -->
+          <el-input
+            v-model="modelDialogQuery"
+            :placeholder="t('searchModelFilter')"
+            clearable
+            size="small"
+            style="margin-bottom: 10px;"
+          >
+            <template #prefix><i class="fa-solid fa-magnifying-glass"></i></template>
+          </el-input>
           <!-- 服务器列表 -->
           <div
-            v-for="provider in modelProviders"
+            v-for="provider in filteredModelDialogProviders()"
             :key="provider.id"
             class="knowledge-item"
             :class="{ active: settings.selectedProvider === provider.id }"
@@ -40,6 +51,9 @@
               class="mini-vendor-logo"
             />
             <span>{{ provider.modelId }}</span>
+          </div>
+          <div v-if="modelProviders.length > 0 && filteredModelDialogProviders().length === 0" class="empty-tip">
+              {{ t('searchModelNoMatch') }}
           </div>
           <div v-if="Object.keys(modelProviders).length === 0" class="empty-tip">
               {{ t('firstTimeUse') }}
