@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """S196 IM 提问续流修复回归（卡手事故）。
 
 根因：xmpp _resume_llm 复用审批替换器 replace_sentinel_content（只认

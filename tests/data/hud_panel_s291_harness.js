@@ -159,13 +159,13 @@ const last = (calls, ig) => { for (let i = calls.length - 1; i >= 0; i--) if (ca
   listEl.getBoundingClientRect = () => ({ left: 588, top: 145, right: 748, bottom: 395 });
   await sleep(400); // 让滚轮轮询多拍通过
   ok(!listEl.scrollTop, 'S294: 开面冲刷——陈旧滚轮增量不闪跳列表');
-  env.cursor = { x: 1700, y: 700 }; await sleep(700); // 光标稳定进入 lastPollP（负载余量）
+  env.cursor = { x: 1300, y: 780 }; await sleep(700); // 光标稳定进入 lastPollP（负载余量）
   wheelDelta = -240;
   ok(await until(() => (listEl.scrollTop || 0) >= 180, 2500),
     'S294: 光标在列表上滚轮下滚 → scrollTop+180（OS 真值滚轮）');
   // 物理拖动：列表内按住上移 200 物理px → +160 CSS px；随后释放不得误关面板
   downFlag = true; await sleep(450);                       // 按下沿落账=起拖
-  env.cursor = { x: 1700, y: 500 }; await sleep(750);      // 位移跨拍采样
+  env.cursor = { x: 1300, y: 460 }; await sleep(750);      // 位移跨拍采样
   downFlag = false;
   ok(await until(() => (listEl.scrollTop || 0) >= 340, 2500), 'S294: 物理拖动平移列表（+160）');
   await sleep(400);
