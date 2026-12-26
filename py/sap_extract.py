@@ -13,6 +13,8 @@ import json
 import logging
 import re
 
+from py.mem_debug import memdbg, preview
+
 FACT_PROMPT = """你是记忆提取器。阅读【用户消息】与【助手回复】，只提取值得跨会话长期记住的用户相关信息。
 规则：
 1. 最多 3 条，每条不超过 40 字；没有值得记的就只输出一行 NONE。
@@ -140,14 +142,25 @@ def default_llm_fn(settings: dict):
 
 
 def run_round(sm, user_text: str, reply_text: str, llm_fn=None,
-              max_facts: int = 3, per_fact: int = 5, max_existing: int = 15) -> dict:
-    """一轮完整提取→决策→落库。返回 {"facts","applied","skipped","error"?}。"""
+              max_facts: int = 3, per_fact: int = 5, max_existing: int = 15,
+              settings: dict | None = None) -> dict:
+    """一轮完整提取→决策→落库。返回 {"facts","applied","skipped","error"?}。
+
+    S441：settings 仅用于 memorySettings.debug 观测（[MemDbg] extract_* ），
+    关闭时零开销；不传不影响行为。"""
     log = logging.getLogger("app")
     if llm_fn is None:
         raise ValueError("run_round 需要 llm_fn（默认请用 default_llm_fn(settings)）")
+    memdbg(settings, "extract_start", user=preview(user_text), reply=preview(reply_text))
     prompt = FACT_PROMPT.replace("{user}", str(user_text or "")[:2000]).replace(
         "{reply}", str(reply_text or "")[:4000])
-    facts = parse_facts(llm_fn(prompt))[:max_facts]
+    try:
+        facts = parse_facts(llm_fn(prompt))[:max_facts]
+    except Exception as e:
+        memdbg(settings, "extract_error", stage="facts", err=str(e)[:200])
+        raise
+    memdbg(settings, "extract_facts", n=len(facts),
+           detail="; ".join(preview(f, 40) for f in facts) or "NONE")
     if not facts:
         return {"facts": 0, "applied": 0, "skipped": []}
     seen, lines = set(), []
@@ -161,10 +174,19 @@ def run_round(sm, user_text: str, reply_text: str, llm_fn=None,
                 break
         if len(lines) >= max_existing:
             break
+    memdbg(settings, "extract_candidates", existing=len(lines))
     decide = (DECIDE_PROMPT.replace("{existing}", "\n".join(lines) or "（空库）")
               .replace("{facts}", "\n".join(facts)))
-    ops = parse_ops(llm_fn(decide))
+    try:
+        ops = parse_ops(llm_fn(decide))
+    except Exception as e:
+        memdbg(settings, "extract_error", stage="decide", err=str(e)[:200])
+        raise
+    memdbg(settings, "extract_ops", n=len(ops), detail="; ".join(
+        f"{o['op']}|{preview(o.get('text', o.get('id', '')), 30)}" for o in ops) or "NONE")
     res = sm.apply_ops(ops, source="extract")
+    memdbg(settings, "extract_done", facts=len(facts), ops=len(ops),
+           applied=res["applied"], skipped=len(res["skipped"]))
     log.info(f"[SapExtract] facts={len(facts)} ops={len(ops)} "
              f"applied={res['applied']} skipped={len(res['skipped'])}")
     return {"facts": len(facts), "applied": res["applied"], "skipped": res["skipped"]}

@@ -515,7 +515,8 @@ class SapMemFacade:
                     user = str(m.get("content") or "")
                 elif m.get("role") == "assistant":
                     reply = str(m.get("content") or "")
-            r = run_round(self.sm, user, reply, llm_fn=default_llm_fn(self.settings))
+            r = run_round(self.sm, user, reply, llm_fn=default_llm_fn(self.settings),
+                          settings=self.settings)
             return {"results": [], **r}
         text = messages if isinstance(messages, str) else str(
             (messages or [{}])[0].get("content") or "")

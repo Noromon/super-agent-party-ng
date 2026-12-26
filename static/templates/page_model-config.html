@@ -1374,6 +1374,7 @@
                       <el-form-item :label="t('model')" class="form-item-align">
                         <el-select :persistent="false"
                           v-model="text2imgSettings.pollinations_model"
+                          filterable
                           @change="autoSaveSettings"
                           class="full-width-input"
                         >
@@ -2850,6 +2851,7 @@
                       <el-form-item :label="t('edgettsVoice')" class="form-item-align">
                         <el-select :persistent="false"
                           v-model="ttsSettings.edgettsVoice"
+                          filterable
                           class="full-width-input"
                           @change="updateVoices"
                         >

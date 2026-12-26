@@ -1532,6 +1532,7 @@
               <el-form-item :label="t('selectMemory')">
                 <el-select :persistent="false" 
                   v-model="memorySettings.selectedMemory" 
+                  filterable
                   :placeholder="t('selectMemoryPlaceholder')"
                   class="full-width-input"
                   @change="changeMemory"

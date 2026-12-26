@@ -323,6 +323,7 @@
                   <div class="font-size-row">
                     <el-select :persistent="false"
                       v-model="fontPxModel"
+                      filterable
                       class="font-size-select">
                       <el-option
                         v-for="px in fontSizeOptions"
@@ -357,6 +358,7 @@
                   <div class="font-size-row">
                     <el-select :persistent="false"
                       v-model="codeFontPxModel"
+                      filterable
                       class="font-size-select">
                       <el-option
                         v-for="px in codeFontSizeOptions"

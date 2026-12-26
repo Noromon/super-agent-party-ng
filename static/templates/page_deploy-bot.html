@@ -152,6 +152,7 @@
                                 <el-form-item :label="t('selectMemory')">
                                   <el-select :persistent="false" 
                                     v-model="memorySettings.selectedMemory" 
+                                    filterable
                                     :placeholder="t('selectMemoryPlaceholder')"
                                     class="full-width-input"
                                     @change ="changeMemory"
@@ -345,6 +346,7 @@
                               <el-form-item :label="t('selectMemory')">
                                 <el-select :persistent="false"
                                   v-model="memorySettings.selectedMemory"
+                                  filterable
                                   :placeholder="t('selectMemoryPlaceholder')"
                                   class="full-width-input"
                                   @change="changeMemory"
@@ -559,6 +561,7 @@
                               <el-form-item :label="t('selectMemory')">
                                 <el-select :persistent="false"
                                   v-model="memorySettings.selectedMemory"
+                                  filterable
                                   :placeholder="t('selectMemoryPlaceholder')"
                                   class="full-width-input"
                                   @change="changeMemory"
@@ -764,7 +767,7 @@
                               </el-form-item>
                               
                               <el-form-item :label="t('selectMemory')">
-                                <el-select :persistent="false" v-model="memorySettings.selectedMemory" class="full-width-input" @change="changeMemory">
+                                <el-select :persistent="false" v-model="memorySettings.selectedMemory" class="full-width-input" @change="changeMemory" filterable>
                                   <el-option v-for="mem in memories" :key="mem.id" :label="mem.name" :value="mem.id" />
                                 </el-select>
                               </el-form-item>
@@ -904,6 +907,7 @@
                               <el-form-item :label="t('selectMemory')">
                                 <el-select :persistent="false"
                                   v-model="memorySettings.selectedMemory"
+                                  filterable
                                   :placeholder="t('selectMemoryPlaceholder')"
                                   class="full-width-input"
                                   @change="changeMemory"
@@ -1109,6 +1113,7 @@
                               <el-form-item :label="t('selectMemory')">
                                 <el-select :persistent="false"
                                   v-model="memorySettings.selectedMemory"
+                                  filterable
                                   :placeholder="t('selectMemoryPlaceholder')"
                                   class="full-width-input"
                                   @change="changeMemory"
@@ -1551,7 +1556,7 @@
                             <div class="tool-content">
                               <!-- 主智能体 -->
                               <el-form-item :label="t('mainAgent')" required>
-                                <el-select :persistent="false" v-model="discordBotConfig.llm_model" @change="autoSaveSettings">
+                                <el-select :persistent="false" v-model="discordBotConfig.llm_model" @change="autoSaveSettings" filterable>
                                   <el-option :label="t('defaultAgent')" value="super-model" />
                                   <el-option
                                     v-for="(agent, id) in agents"
@@ -1569,6 +1574,7 @@
                               <el-form-item :label="t('selectMemory')">
                                 <el-select :persistent="false"
                                   v-model="memorySettings.selectedMemory"
+                                  filterable
                                   :placeholder="t('selectMemoryPlaceholder')"
                                   class="full-width-input"
                                   @change="changeMemory"
@@ -1742,7 +1748,7 @@
                             <div class="tool-content">
                               <!-- 主智能体 -->
                               <el-form-item :label="t('mainAgent')" required>
-                                <el-select :persistent="false" v-model="slackBotConfig.llm_model" @change="autoSaveSettings">
+                                <el-select :persistent="false" v-model="slackBotConfig.llm_model" @change="autoSaveSettings" filterable>
                                   <el-option :label="t('defaultAgent')" value="super-model" />
                                   <el-option
                                     v-for="(agent, id) in agents"
@@ -1760,6 +1766,7 @@
                               <el-form-item :label="t('selectMemory')">
                                 <el-select :persistent="false"
                                   v-model="memorySettings.selectedMemory"
+                                  filterable
                                   :placeholder="t('selectMemoryPlaceholder')"
                                   class="full-width-input"
                                   @change="changeMemory"
@@ -2122,6 +2129,7 @@
                             <el-form-item :label="t('selectMemory')">
                               <el-select :persistent="false" 
                                 v-model="memorySettings.selectedMemory" 
+                                filterable
                                 :placeholder="t('selectMemoryPlaceholder')"
                                 class="full-width-input"
                                 @change ="changeMemory"
@@ -2187,6 +2195,7 @@
                           <el-form-item :label="t('selectMemory')" class="form-item-align">
                             <el-select :persistent="false" 
                               v-model="memorySettings.selectedMemory" 
+                              filterable
                               :placeholder="t('selectMemoryPlaceholder')"
                               class="full-width-input"
                               @change="changeMemory"
@@ -2331,6 +2340,7 @@
                             <el-form-item :label="t('selectMemory')">
                               <el-select :persistent="false" 
                                 v-model="memorySettings.selectedMemory" 
+                                filterable
                                 :placeholder="t('selectMemoryPlaceholder')"
                                 class="full-width-input"
                                 @change ="changeMemory"
@@ -3386,6 +3396,7 @@
 
                                   <el-select :persistent="false" v-else
                                             v-model="segmentVoiceEditBuffer[idx]"
+                                            filterable
                                             size="small"
                                             style="margin-right:8px;width:80px">
                                     <el-option key="default" label="default" value="default"></el-option>
@@ -3556,6 +3567,7 @@
                               <el-form-item v-if="liveConfig.enableDanmakuTTS" :label="t('danmakuVoice') || 'Danmaku Voice (念弹幕音色)'" class="form-item-align" label-position="left">
                                 <el-select :persistent="false" 
                                   v-model="liveConfig.danmakuVoice" 
+                                  filterable
                                   class="full-width-input"
                                   @change="autoSaveSettings"
                                 >
