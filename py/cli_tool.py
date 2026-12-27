@@ -1687,6 +1687,15 @@ async def read_file_tool_local(path: str) -> str:
             if b'\0' in f_bin.read(1024):
                 return f"[Error] Cannot read binary file: {path}"
 
+        # S444：截断透明——先数总行数，尾注声明「非 EOF」，杜绝把截断点当文件末尾
+        total_lines = None
+        try:
+            if target.stat().st_size <= 4 * 1024 * 1024:
+                with open(target, 'rb') as fb:
+                    total_lines = fb.read().count(b"\n") + 1
+        except OSError:
+            pass
+
         output = []
         current_total_len = 0
         truncated = False
@@ -1705,8 +1714,9 @@ async def read_file_tool_local(path: str) -> str:
 
         res = "\n".join(output)
         if truncated:
-            res += f"\n\n... [Warning] Content truncated (Safety Limit). Last line read: {line_idx}."
-            res += f"\n💡 [Hint] The file is large or has very long lines. {_trunc_hint()} to explore specific sections."
+            of = f" of {total_lines} total" if total_lines else ""
+            res += (f"\n\n... [Warning] TRUNCATED at line {line_idx}{of} — this is NOT end of file; "
+                    f"content continues beyond. {_trunc_hint()} with start_line={line_idx + 1} to continue.")
             
         return res
     except Exception as e: 
@@ -1750,6 +1760,14 @@ async def read_file_range_tool_local(path: str, start_line: int = 1, end_line: O
 
         output = []
         current_total_len = 0
+        # S444：截断透明（同 read：≤4MB 先数总行数，溢出尾注声明非 EOF）
+        total_lines = None
+        try:
+            if target.stat().st_size <= 4 * 1024 * 1024:
+                with open(target, 'rb') as fb:
+                    total_lines = fb.read().count(b"\n") + 1
+        except OSError:
+            pass
         
         async with aiofiles.open(target, 'r', encoding='utf-8', errors='replace') as f:
             line_idx = 1
@@ -1760,7 +1778,9 @@ async def read_file_range_tool_local(path: str, start_line: int = 1, end_line: O
                     current_total_len += len(formatted)
                     
                     if current_total_len > MAX_TOTAL_CHARS:
-                        output.append(f"--- [Warning] Output stopped: Reached limit of {MAX_TOTAL_CHARS} chars ---")
+                        of = f" of {total_lines} total" if total_lines else ""
+                        output.append(f"--- [Warning] Output stopped at L{line_idx}{of} — "
+                                      f"NOT end of file. Continue with start_line={line_idx + 1} ---")
                         break
                 
                 if end_line is not None and line_idx >= end_line:
@@ -1890,6 +1910,9 @@ _SEARCH_SKIP_EXTS = {'.pyc', '.pyo', '.so', '.dll', '.exe', '.bin', '.zip', '.ta
                      '.mp4', '.avi', '.mov', '.class', '.jar', '.db', '.sqlite'}
 _SEARCH_MAX_FILE_BYTES = 5 * 1024 * 1024
 _SEARCH_MAX_LINE_CHARS = 200
+# S444：工作区内容点目录白名单（两引擎同口径）。.opencode 常同时命中 .gitignore 与
+# 点目录双过滤，造成「搜 0 / files_scanned=1」假阴性——显式工作区内容必须可达。
+_SEARCH_DOT_ALLOW = {".agent", ".opencode"}
 _NO_MATCH_HINT = ("No matches for this pattern. This does NOT mean the code is absent: "
                   "try a shorter substring, a different identifier, or the glob tool by "
                   "filename before concluding it is missing. Directories like node_modules/"
@@ -1949,12 +1972,17 @@ def _rg_rows_from_lines(lines, want):
 
 
 def _rg_skip_globs():
-    """S322：skip dirs/exts 负向 glob（collect 与 files_count 共用，口径恒一致）。"""
+    """S322：skip dirs/exts 负向 glob（collect 与 files_count 共用，口径恒一致）。
+    S444：配 --hidden --no-ignore 使用时——泛型隐藏目录排除在负向段，工作区内容
+    点目录（_SEARCH_DOT_ALLOW）白名单放最末位（rg 后规则覆盖前规则）。"""
     globs = []
     for _d in sorted(_SEARCH_SKIP_DIRS):
         globs += ["--glob", "!**/" + _d + "/**"]
     for _e in sorted(_SEARCH_SKIP_EXTS):  # S313：与 py 引擎对齐，免开资产文件（AV 逐文件开闸成本）
         globs += ["--glob", "!*" + _e]
+    globs += ["--glob", "!**/.*/**"]
+    for _a in sorted(_SEARCH_DOT_ALLOW):
+        globs += ["--glob", "**/" + _a + "/**"]
     return globs
 
 
@@ -1968,6 +1996,7 @@ def _rg_search_collect(rg, cwd, target_str, pattern, include, ignore_case, want,
     target 不存在——调用方须报真错，禁止降级伪装成 No-match。"""
     import threading
     cmd = [rg, "--line-number", "--no-heading", "--color", "never", "-I",
+           "--hidden", "--no-ignore",
            "--max-columns", "240", "--max-columns-preview",
            "--max-filesize", str(_SEARCH_MAX_FILE_BYTES)]
     cmd += _rg_skip_globs()
@@ -2065,7 +2094,8 @@ def _rg_files_count(rg, cwd, target_str, timeout=20, cap=5000):
         rel = os.path.relpath(target_str, cwd)
     except Exception:
         pass
-    cmd = [rg, "--files"] + _rg_skip_globs() + ["--", rel if rel != "." else "."]
+    cmd = [rg, "--files", "--hidden", "--no-ignore"] + _rg_skip_globs() + \
+          ["--", rel if rel != "." else "."]
     t0 = time.monotonic()
     n = 0
     proc = None
@@ -2101,10 +2131,15 @@ def _py_search_collect(cwd, target_str, regex, include, want):
     from concurrent.futures import ThreadPoolExecutor
 
     files = []
+    if os.path.isfile(target_str):  # S444：显式单文件目标（os.walk 对文件不产出）
+        _rel = os.path.relpath(target_str, cwd).replace("\\", "/")
+        if _search_include_match(_rel, include):
+            files = [(target_str, _rel)]
     for root, dirs, names in os.walk(target_str, topdown=True):
-        # 剪枝：.agent 为工作区内容目录，放行
+        # 剪枝：工作区内容点目录白名单放行（S444：.opencode 与 .agent 同权）
         dirs[:] = [d for d in dirs
-                   if d not in _SEARCH_SKIP_DIRS and (not d.startswith('.') or d == '.agent')]
+                   if d not in _SEARCH_SKIP_DIRS
+                   and (not d.startswith('.') or d in _SEARCH_DOT_ALLOW)]
         for n in names:
             if any(n.lower().endswith(e) for e in _SEARCH_SKIP_EXTS):
                 continue
@@ -2259,6 +2294,14 @@ def _normalize_glob_pattern(pattern: str, cwd: str) -> str:
             p = pp.resolve().relative_to(Path(cwd).resolve()).as_posix()
     except Exception:
         pass
+    # S444：尾 '**' 与尾 '/' 都落到文件语义——Python 3.13 起 pathlib 的 '/**' 只匹配
+    # 目录条目，工具按 is_file 过滤后恒 0（docs/** 假阴性根因），故补齐 '/*'。
+    if p == "**":
+        p = "**/*"
+    elif p.endswith("/**"):
+        p = p + "/*"
+    elif p.endswith("/"):
+        p = p + "*"
     parts = []
     for seg in p.split("/"):
         if seg.startswith("**") and seg != "**":
@@ -2274,10 +2317,11 @@ async def glob_files_tool_local(pattern: str, exclude: str = "") -> str:
         base = Path(cwd).resolve()
 
         excludes = [e.strip() for e in exclude.split(",") if e.strip()]
-        DEFAULT_EXCLUDES = {'.git', 'node_modules', '__pycache__', 'venv', 'dist', 'build'}
+        DEFAULT_EXCLUDES = _SEARCH_SKIP_DIRS  # S444：与 search 引擎单一口径
 
         # 使用 pathlib 的 glob，天然支持 ** 递归，并且与系统分隔符无关
-        matched_paths = list(base.glob(_normalize_glob_pattern(pattern, cwd)))
+        norm = _normalize_glob_pattern(pattern, cwd)
+        matched_paths = list(base.glob(norm))
 
         results = []
         for p in matched_paths:
@@ -2297,9 +2341,11 @@ async def glob_files_tool_local(pattern: str, exclude: str = "") -> str:
             if any(fnmatch.fnmatch(rel_str, ex) for ex in excludes):
                 continue
 
-            # 排除默认隐藏/构建目录（仅检查目录层级，不误伤以点开头的文件名；.agent 为工作区内容目录，放行）
+            # 排除默认隐藏/构建目录（仅检查目录层级，不误伤以点开头的文件名；
+            # S444：工作区内容点目录白名单 .agent/.opencode 放行，与 search 同口径）
             parts = rel.parts
-            if any(part in DEFAULT_EXCLUDES or (part.startswith('.') and part != '.agent') for part in parts[:-1]):
+            if any(part in DEFAULT_EXCLUDES or (part.startswith('.') and part not in _SEARCH_DOT_ALLOW)
+                   for part in parts[:-1]):
                 continue
 
             results.append(rel_str)
@@ -2307,7 +2353,9 @@ async def glob_files_tool_local(pattern: str, exclude: str = "") -> str:
         output = sorted(results)
         limit = 200
         if not output:
-            return "No files matched this pattern. This is not an error: try a broader pattern (e.g. '**/*.py'); note that dot-directories are excluded by default."
+            return (f"No files matched pattern (as-run: {norm!r}). This is not an error: try a broader "
+                    "pattern (e.g. '**/*.py'); build/VCS dirs are excluded by default, workspace "
+                    "content dirs .agent/.opencode are included.")
         if len(output) > limit:
             return "\n".join(output[:limit]) + f"\n... ({len(output)-limit} more files)"
         return "\n".join(output)
