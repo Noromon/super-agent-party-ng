@@ -439,6 +439,9 @@ main();`,
     activeDiaryTab: 'config',
     diaryEntries: [],
     diarySearchQuery: '',
+    // S447：日记列表客户端分页（filteredDiaryEntries 上再切页）
+    diaryPage: 0,
+    diaryPageLimit: 50,
     diaryActionMeta: {
       think:     { icon: 'fa-solid fa-lightbulb',        type: 'info' },
       webSearch: { icon: 'fa-solid fa-globe',            type: 'success' },

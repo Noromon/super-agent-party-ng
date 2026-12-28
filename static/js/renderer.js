@@ -2176,6 +2176,13 @@ const app = Vue.createApp({
       }
       return list;
     },
+    // S447：分页切片（页码越界自动钳制，搜索过滤变化无需手动重置也不空白）
+    pagedDiaryEntries() {
+      const list = this.filteredDiaryEntries || [];
+      const pages = Math.max(1, Math.ceil(list.length / this.diaryPageLimit));
+      const p = Math.min(Math.max(0, this.diaryPage), pages - 1);
+      return list.slice(p * this.diaryPageLimit, (p + 1) * this.diaryPageLimit);
+    },
     // A5 日记触发间隔范围（供 el-slider range 双向绑定）
     diaryIntervalRange: {
       get() {

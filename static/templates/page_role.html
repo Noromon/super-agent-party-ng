@@ -3183,7 +3183,8 @@
 
                         <div class="diary-toolbar">
                           <div class="diary-search-box">
-                            <el-input v-model="diarySearchQuery" :placeholder="t('diarySearch') || '搜索日记...'" clearable>
+                            <el-input v-model="diarySearchQuery" :placeholder="t('diarySearch') || '搜索日记...'" clearable
+                                      @input="diaryPage = 0" @clear="diaryPage = 0">
                               <template #prefix>
                                 <el-icon><i class="fa-solid fa-magnifying-glass"></i></el-icon>
                               </template>
@@ -3244,7 +3245,7 @@
 
                         <!-- 时间流 / 时间线 -->
                         <div v-else class="diary-timeline">
-                          <div class="diary-tl-item" v-for="entry in filteredDiaryEntries" :key="entry.id"
+                          <div class="diary-tl-item" v-for="entry in pagedDiaryEntries" :key="entry.id"
                                @click="openDiaryDetail(entry)">
                             <div class="diary-tl-axis">
                               <span class="diary-tl-dot" :data-type="diaryMeta(entry.type).type">
@@ -3276,6 +3277,29 @@
                               </div>
                             </div>
                           </div>
+                        </div>
+
+                        <!-- S447：五键导航+页码回车直达（客户端分页；行可换行防窄窗挤出） -->
+                        <div v-if="filteredDiaryEntries.length"
+                             style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center;">
+                          <el-button :disabled="diaryPage<=0" :title="t('firstPage')" @click="diaryGoFirst()">
+                            <i class="fa-solid fa-angles-left"></i>
+                          </el-button>
+                          <el-button :disabled="diaryPage<=0" :title="t('prevPage')" @click="diaryGoPage(diaryPage-1)">
+                            <i class="fa-solid fa-chevron-left"></i>
+                          </el-button>
+                          <div style="display:flex;align-items:center;gap:4px;">
+                            <el-input style="width:64px;" :value="diaryPage+1"
+                                      @keyup.enter="diaryJumpPage"></el-input>
+                            <span style="font-size:13px;">/ {{ diaryPageCount() }}</span>
+                          </div>
+                          <span style="font-size:13px;">{{ diaryPageInfo() }}</span>
+                          <el-button :disabled="diaryPage>=diaryPageCount()-1" :title="t('nextPage')" @click="diaryGoPage(diaryPage+1)">
+                            <i class="fa-solid fa-chevron-right"></i>
+                          </el-button>
+                          <el-button :disabled="diaryPage>=diaryPageCount()-1" :title="t('lastPage')" @click="diaryGoLast()">
+                            <i class="fa-solid fa-angles-right"></i>
+                          </el-button>
                         </div>
                       </div>
                     </div>

@@ -68,6 +68,7 @@ Object.assign(vue_methods, {
       if (!bookId || bookId === this.diaryCurrentBook) return;
       this.diaryCurrentBook = bookId;
       this.diaryEntries = [];
+      this.diaryPage = 0;  // S447
       this.fetchDiaryData();
     },
 
@@ -218,6 +219,41 @@ Object.assign(vue_methods, {
       this.diaryDetailEntry = null;
     },
 
+    // S447：日记列表五键导航+页码回车直达（客户端分页，语义对齐 94_vector_logs）
+    diaryPageCount() {
+      return Math.max(1, Math.ceil((this.filteredDiaryEntries || []).length / this.diaryPageLimit));
+    },
+
+    diaryGoPage(p) {
+      this.diaryPage = Math.min(Math.max(0, p), this.diaryPageCount() - 1);
+    },
+
+    diaryGoFirst() {
+      this.diaryGoPage(0);
+    },
+
+    diaryGoLast() {
+      this.diaryGoPage(this.diaryPageCount() - 1);
+    },
+
+    diaryJumpPage(ev) {
+      const v = parseInt(String((ev && ev.target && ev.target.value) || '').trim(), 10);
+      const target = Number.isFinite(v)
+        ? Math.min(Math.max(1, v), this.diaryPageCount()) - 1
+        : this.diaryPage;
+      if (ev && ev.target) ev.target.value = String(target + 1);
+      this.diaryGoPage(target);
+    },
+
+    diaryPageInfo() {
+      const total = (this.filteredDiaryEntries || []).length;
+      if (!total) return '0';
+      const from = this.diaryPage * this.diaryPageLimit + 1;
+      const to = Math.min(total, (this.diaryPage + 1) * this.diaryPageLimit);
+      return (this.t('memoryPageInfo') || '{from}-{to} / {total}')
+        .replace('{from}', from).replace('{to}', to).replace('{total}', total);
+    },
+
     deleteDiaryEntryById(id) {
       this.$confirm(this.t('confirmDelete') || '确认删除这篇日记吗？', this.t('warning') || '警告', {
         confirmButtonText: this.t('confirm') || '确定',
@@ -232,6 +268,9 @@ Object.assign(vue_methods, {
           });
           if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
           this.diaryEntries = this.diaryEntries.filter(e => e.id !== id);
+          // S447：删空当前页则回退一页
+          const pages = Math.max(1, Math.ceil(this.filteredDiaryEntries.length / this.diaryPageLimit));
+          if (this.diaryPage > pages - 1) this.diaryPage = pages - 1;
           if (this.diaryDetailEntry && this.diaryDetailEntry.id === id) this.closeDiaryDetail();
           this.fetchDiaryBooks();
           if (this.$message) this.$message.success(this.t('deleted') || '已删除');
