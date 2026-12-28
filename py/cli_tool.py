@@ -1901,7 +1901,7 @@ async def delete_file_tool_local(path: str) -> str:
 
 # ---- S184 helpers ----
 _SEARCH_SKIP_DIRS = {'.git', 'node_modules', '__pycache__', 'venv', '.venv', '.env',
-                     'dist', 'build', 'out', 'target', 'coverage', '.tox',
+                     'dist', 'build', 'out', 'target', 'coverage', '.tox', '.cache',
                      '.mypy_cache', '.pytest_cache', '.ruff_cache', '.next',
                      '.svelte-kit', '.turbo', '.idea', '.vscode'}
 _SEARCH_SKIP_EXTS = {'.pyc', '.pyo', '.so', '.dll', '.exe', '.bin', '.zip', '.tar',
@@ -1910,9 +1910,8 @@ _SEARCH_SKIP_EXTS = {'.pyc', '.pyo', '.so', '.dll', '.exe', '.bin', '.zip', '.ta
                      '.mp4', '.avi', '.mov', '.class', '.jar', '.db', '.sqlite'}
 _SEARCH_MAX_FILE_BYTES = 5 * 1024 * 1024
 _SEARCH_MAX_LINE_CHARS = 200
-# S444：工作区内容点目录白名单（两引擎同口径）。.opencode 常同时命中 .gitignore 与
-# 点目录双过滤，造成「搜 0 / files_scanned=1」假阴性——显式工作区内容必须可达。
-_SEARCH_DOT_ALLOW = {".agent", ".opencode"}
+# S445 定案语义：除 _SEARCH_SKIP_DIRS 外全部可搜（含一切点目录），两引擎同口径；
+# rg 侧不得出现任何正向 glob（正向=白名单模式，会把普通目录清零）。
 _NO_MATCH_HINT = ("No matches for this pattern. This does NOT mean the code is absent: "
                   "try a shorter substring, a different identifier, or the glob tool by "
                   "filename before concluding it is missing. Directories like node_modules/"
@@ -1973,16 +1972,14 @@ def _rg_rows_from_lines(lines, want):
 
 def _rg_skip_globs():
     """S322：skip dirs/exts 负向 glob（collect 与 files_count 共用，口径恒一致）。
-    S444：配 --hidden --no-ignore 使用时——泛型隐藏目录排除在负向段，工作区内容
-    点目录（_SEARCH_DOT_ALLOW）白名单放最末位（rg 后规则覆盖前规则）。"""
+    S445：**恒全负向**——rg 一旦存在任何正向 --glob 即进入白名单模式（只搜匹配正向
+    模式的文件），S444 的点目录白名单正因此把普通目录整片清零（files_scanned=0）。
+    隐藏目录过滤交给 --hidden --no-ignore + skip 目录负向清单，两引擎同口径。"""
     globs = []
     for _d in sorted(_SEARCH_SKIP_DIRS):
         globs += ["--glob", "!**/" + _d + "/**"]
     for _e in sorted(_SEARCH_SKIP_EXTS):  # S313：与 py 引擎对齐，免开资产文件（AV 逐文件开闸成本）
         globs += ["--glob", "!*" + _e]
-    globs += ["--glob", "!**/.*/**"]
-    for _a in sorted(_SEARCH_DOT_ALLOW):
-        globs += ["--glob", "**/" + _a + "/**"]
     return globs
 
 
@@ -1995,7 +1992,10 @@ def _rg_search_collect(rg, cwd, target_str, pattern, include, ignore_case, want,
     失败/rg 错误退出（调用方降级 py 扫描）；'notfound'（S322）rc 异常且
     target 不存在——调用方须报真错，禁止降级伪装成 No-match。"""
     import threading
-    cmd = [rg, "--line-number", "--no-heading", "--color", "never", "-I",
+    # S445：删旧 -I——它在 rg 里是 --no-filename（非"跳二进制"），输出行丢失路径前缀
+    # 后被行解析器整片丢弃 → rg 引擎自 S311 起从未返回过任何命中。二进制跳过是 rg
+    # 默认行为，无需旗标。
+    cmd = [rg, "--line-number", "--no-heading", "--color", "never",
            "--hidden", "--no-ignore",
            "--max-columns", "240", "--max-columns-preview",
            "--max-filesize", str(_SEARCH_MAX_FILE_BYTES)]
@@ -2136,10 +2136,8 @@ def _py_search_collect(cwd, target_str, regex, include, want):
         if _search_include_match(_rel, include):
             files = [(target_str, _rel)]
     for root, dirs, names in os.walk(target_str, topdown=True):
-        # 剪枝：工作区内容点目录白名单放行（S444：.opencode 与 .agent 同权）
-        dirs[:] = [d for d in dirs
-                   if d not in _SEARCH_SKIP_DIRS
-                   and (not d.startswith('.') or d in _SEARCH_DOT_ALLOW)]
+        # S445 剪枝：仅跳 skip 目录，点目录放行（与 rg --hidden --no-ignore 同口径）
+        dirs[:] = [d for d in dirs if d not in _SEARCH_SKIP_DIRS]
         for n in names:
             if any(n.lower().endswith(e) for e in _SEARCH_SKIP_EXTS):
                 continue
@@ -2341,11 +2339,10 @@ async def glob_files_tool_local(pattern: str, exclude: str = "") -> str:
             if any(fnmatch.fnmatch(rel_str, ex) for ex in excludes):
                 continue
 
-            # 排除默认隐藏/构建目录（仅检查目录层级，不误伤以点开头的文件名；
-            # S444：工作区内容点目录白名单 .agent/.opencode 放行，与 search 同口径）
+            # 排除默认构建/VCS 目录（仅检查目录层级，不误伤以点开头的文件名；
+            # S445：点目录不再特判，与 search 引擎同口径）
             parts = rel.parts
-            if any(part in DEFAULT_EXCLUDES or (part.startswith('.') and part not in _SEARCH_DOT_ALLOW)
-                   for part in parts[:-1]):
+            if any(part in DEFAULT_EXCLUDES for part in parts[:-1]):
                 continue
 
             results.append(rel_str)
@@ -2354,8 +2351,8 @@ async def glob_files_tool_local(pattern: str, exclude: str = "") -> str:
         limit = 200
         if not output:
             return (f"No files matched pattern (as-run: {norm!r}). This is not an error: try a broader "
-                    "pattern (e.g. '**/*.py'); build/VCS dirs are excluded by default, workspace "
-                    "content dirs .agent/.opencode are included.")
+                    "pattern (e.g. '**/*.py'); only build/VCS/cache dirs are excluded by default; "
+                    "dot-directories (incl. .agent/.opencode) are included.")
         if len(output) > limit:
             return "\n".join(output[:limit]) + f"\n... ({len(output)-limit} more files)"
         return "\n".join(output)

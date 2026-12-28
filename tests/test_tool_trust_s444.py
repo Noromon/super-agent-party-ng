@@ -34,6 +34,8 @@ def _mk_tree(root: Path):
     (root / "sub" / "y.md").write_text("也有 端口 一词\n", encoding="utf-8")
     (root / ".private").mkdir()
     (root / ".private" / "z.md").write_text("隐藏组 端口\n", encoding="utf-8")
+    (root / ".cache").mkdir()
+    (root / ".cache" / "w.md").write_text("缓存组 端口\n", encoding="utf-8")
     (root / "docs").mkdir()
     (root / "docs" / "a.md").write_text("doc a\n", encoding="utf-8")
 
@@ -52,7 +54,7 @@ class TestSearchDotDirTrust:
         r = asyncio.run(cli_tool._search_one("端口", "."))
         assert ".opencode/plans/x.md" in r, f"py 引擎仍漏 .opencode: {r[:200]}"
         assert "sub/y.md" in r
-        assert ".private" not in r
+        assert ".private" in r and ".cache" not in r  # S445：点目录放行，skip 目录照旧
 
     def test_py_engine_single_file_target(self, monkeypatch, tmp_path):
         _mk_tree(tmp_path)
@@ -69,7 +71,18 @@ class TestSearchDotDirTrust:
         _patch_cwd(monkeypatch, tmp_path)
         r = asyncio.run(cli_tool._search_one("端口", "."))
         assert ".opencode/plans/x.md" in r, f"rg 引擎仍漏 .opencode: {r[:200]}"
-        assert ".private" not in r
+        assert ".private" in r and ".cache" not in r  # S445：与 py 引擎同口径
+
+    def test_rg_engine_no_whitelist_poison(self, monkeypatch, tmp_path):
+        # S445 根因钉：曾有正向 glob → rg 白名单模式把普通目录整片清零
+        rg = find_ripgrep()
+        if not rg:
+            pytest.skip("no ripgrep")
+        _mk_tree(tmp_path)
+        _patch_cwd(monkeypatch, tmp_path)
+        r = asyncio.run(cli_tool._search_one("端口", "."))
+        assert "sub/y.md" in r, f"白名单模式复发（普通目录被清零）: {r[:200]}"
+        assert "files_scanned=0" not in r
 
 
 class TestRgArgv:
@@ -100,18 +113,20 @@ class TestRgArgv:
         fn(*args)
         return seen["cmd"]
 
-    def test_search_cmd_hidden_noignore_and_whitelist_after_deny(self, monkeypatch):
+    def test_search_cmd_negatives_only_no_whitelist(self, monkeypatch):
         cmd = self._capture(monkeypatch, cli_tool._rg_search_collect,
                             "rg", ".", "T", "pat", "", False, 10)
         assert "--hidden" in cmd and "--no-ignore" in cmd
-        deny = cmd.index("!**/.*/**")
-        assert cmd.index("**/.opencode/**") > deny
-        assert cmd.index("**/.agent/**") > deny
+        assert "-I" not in cmd, "-I=--no-filename 会丢路径前缀，行解析器整片丢弃"
+        gvals = [cmd[i + 1] for i, a in enumerate(cmd) if a == "--glob"]
+        assert gvals, "skip globs 丢失"
+        assert all(g.startswith("!") for g in gvals), f"出现正向 glob（白名单模式毒根）: {gvals}"
 
     def test_files_count_cmd_same_parity(self, monkeypatch):
         cmd = self._capture(monkeypatch, cli_tool._rg_files_count, "rg", ".", "T")
         assert "--hidden" in cmd and "--no-ignore" in cmd
-        assert "**/.opencode/**" in cmd and "!**/.*/**" in cmd
+        gvals = [cmd[i + 1] for i, a in enumerate(cmd) if a == "--glob"]
+        assert all(g.startswith("!") for g in gvals)
 
 
 class TestGlobTrust:
@@ -136,7 +151,7 @@ class TestGlobTrust:
         _patch_cwd(monkeypatch, tmp_path)
         r = asyncio.run(cli_tool.glob_files_tool_local("**/*.md"))
         assert ".opencode/plans/x.md" in r
-        assert ".private" not in r
+        assert ".private" in r and ".cache" not in r  # S445：仅 skip 目录被排除
 
     def test_no_match_echoes_as_run_pattern(self, monkeypatch, tmp_path):
         _mk_tree(tmp_path)
