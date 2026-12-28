@@ -376,6 +376,13 @@ class MyClient(botpy.Client):
                     await self._send_text_message(message, await shortcut_commands.build_im_todo_text("zh", "qq", c_id))
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     await self._send_text_message(message, await shortcut_commands.handle_bg_command(message.content.strip(), "qq", c_id, "zh"))
+                elif _act == "compact":  # S445：手动上下文压缩（纯内存表）
+                    _rep, _new = await shortcut_commands.handle_compact_command(
+                        self.memoryList.get(c_id, []), "zh",
+                        shortcut_commands.parse_compact_focus(message.content), "qq", c_id)
+                    if _new is not None:
+                        self.memoryList[c_id] = _new
+                    await self._send_text_message(message, _rep)
                 return
         if self.quickRestart:
             if "/重启" in message.content:
@@ -684,6 +691,13 @@ class MyClient(botpy.Client):
                     await self._send_group_text(message, await shortcut_commands.build_im_todo_text("zh", "qq", g_id), state)
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     await self._send_group_text(message, await shortcut_commands.handle_bg_command(message.content.strip(), "qq", g_id, "zh"))
+                elif _act == "compact":  # S445：手动上下文压缩（纯内存表）
+                    _rep, _new = await shortcut_commands.handle_compact_command(
+                        self.memoryList.get(g_id, []), "zh",
+                        shortcut_commands.parse_compact_focus(message.content), "qq", g_id)
+                    if _new is not None:
+                        self.memoryList[g_id] = _new
+                    await self._send_group_text(message, _rep, state)
                 return
         if self.quickRestart:
             if "/重启" in message.content:

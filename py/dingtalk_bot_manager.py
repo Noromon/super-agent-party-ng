@@ -166,6 +166,46 @@ class DingtalkClientLogic:
             logging.getLogger("app").info(f"图片处理异常: {e}")
         return None
 
+    async def _try_shortcut_commands(self, user_text, cid, handler, incoming_message) -> bool:
+        """S445：控制类快捷指令分发（自 on_message 抽出，discord 同先例，避 C901）。
+        命中任一指令返回 True（与旧「_act 即 return」语义等价）。"""
+        from py import shortcut_commands
+        _act = shortcut_commands.parse_im_action(user_text)
+        if not _act:
+            return False
+        if _act == "stop":
+            _rep, _trace = await stream_stop.handle_im_stop("dingtalk", cid)
+            handler.reply_text(_rep, incoming_message)
+            if _trace:
+                self.memoryList.setdefault(cid, []).extend(_trace)
+        elif _act == "reset":
+            self.memoryList[cid] = []
+            handler.reply_text(shortcut_commands.RESET_MSG_ZH, incoming_message)
+        elif _act == "help":
+            handler.reply_text(shortcut_commands.build_help_text("zh"), incoming_message)
+        elif _act == "skills":
+            handler.reply_text(await shortcut_commands.build_skills_text("zh"), incoming_message)
+        elif _act == "model":
+            handler.reply_text(await shortcut_commands.handle_model_command(user_text, "zh"), incoming_message)
+        elif _act == "personality":
+            handler.reply_text(await shortcut_commands.handle_personality_command(user_text, "zh"), incoming_message)
+        elif _act == "retry":
+            handler.reply_text(shortcut_commands.retry_hint("zh"), incoming_message)
+        elif _act == "mode":
+            handler.reply_text(await shortcut_commands.build_mode_info_text("zh"), incoming_message)
+        elif _act == "todo":  # S338：待办进度查询
+            handler.reply_text(await shortcut_commands.build_im_todo_text("zh", "dingtalk", cid), incoming_message)
+        elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
+            handler.reply_text(await shortcut_commands.handle_bg_command(user_text, "dingtalk", cid, "zh"), incoming_message)
+        elif _act == "compact":  # S445：手动上下文压缩（纯内存表）
+            _rep, _new = await shortcut_commands.handle_compact_command(
+                self.memoryList.get(cid, []), "zh",
+                shortcut_commands.parse_compact_focus(user_text), "dingtalk", cid)
+            if _new is not None:
+                self.memoryList[cid] = _new
+            handler.reply_text(_rep, incoming_message)
+        return True
+
     @llm_gate.gated
     async def on_message(self, raw_data: dict, incoming_message: ChatbotMessage, handler: DingtalkInternalHandler):
         cid = incoming_message.conversation_id
@@ -292,32 +332,8 @@ class DingtalkClientLogic:
             return
 
         if await shortcut_commands.im_shortcuts_enabled():
-            _act = shortcut_commands.parse_im_action(user_text)
-            if _act:
-                if _act == "stop":
-                    _rep, _trace = await stream_stop.handle_im_stop("dingtalk", cid)
-                    handler.reply_text(_rep, incoming_message)
-                    if _trace:
-                        self.memoryList.setdefault(cid, []).extend(_trace)
-                elif _act == "reset":
-                    self.memoryList[cid] = []
-                    handler.reply_text(shortcut_commands.RESET_MSG_ZH, incoming_message)
-                elif _act == "help":
-                    handler.reply_text(shortcut_commands.build_help_text("zh"), incoming_message)
-                elif _act == "skills":
-                    handler.reply_text(await shortcut_commands.build_skills_text("zh"), incoming_message)
-                elif _act == "model":
-                    handler.reply_text(await shortcut_commands.handle_model_command(user_text, "zh"), incoming_message)
-                elif _act == "personality":
-                    handler.reply_text(await shortcut_commands.handle_personality_command(user_text, "zh"), incoming_message)
-                elif _act == "retry":
-                    handler.reply_text(shortcut_commands.retry_hint("zh"), incoming_message)
-                elif _act == "mode":
-                    handler.reply_text(await shortcut_commands.build_mode_info_text("zh"), incoming_message)
-                elif _act == "todo":  # S338：待办进度查询
-                    handler.reply_text(await shortcut_commands.build_im_todo_text("zh", "dingtalk", cid), incoming_message)
-                elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
-                    handler.reply_text(await shortcut_commands.handle_bg_command(user_text, "dingtalk", cid, "zh"), incoming_message)
+            # S445：控制类指令分发抽私有方法（discord 同先例），on_message 复杂度不升
+            if await self._try_shortcut_commands(user_text, cid, handler, incoming_message):
                 return
         if self.config.quickRestart and user_text and ("/重启" in user_text or "/restart" in user_text):
             self.memoryList[cid] = []

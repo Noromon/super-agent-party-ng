@@ -877,6 +877,16 @@ class XmppClient:
                     _mem = self.memoryList.get(frm) or []
                     await self._send_text(frm, await shortcut_commands.build_im_ctx_text(
                         _mem, im_chain.flatten_memory(_mem), "zh", "xmpp", frm))
+                elif _act == "compact":  # S445：手动上下文压缩（懒加载契约同 /ctx；成功才落库）
+                    if frm not in self.memoryList:
+                        self.memoryList[frm] = await self._restore_conv(frm)
+                    _rep, _new = await shortcut_commands.handle_compact_command(
+                        self.memoryList.get(frm) or [], "zh",
+                        shortcut_commands.parse_compact_focus(text), "xmpp", frm)
+                    if _new is not None:
+                        self.memoryList[frm] = _new
+                        await self._persist_conv(frm)
+                    await self._send_text(frm, _rep)
                 return
         # S194/S196：提问卡待答——本条文本消息即答案（逐题解析，解不全则追问不销账）。
         # 置于 wakeWord 门禁之前：挂起期间的作答消息天然面向提问者，无需唤醒词。

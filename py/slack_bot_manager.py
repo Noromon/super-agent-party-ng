@@ -175,6 +175,13 @@ class SlackBotManager(BaseBotManager):
                     await web_client.chat_postMessage(channel=cid, text=await shortcut_commands.build_im_todo_text("en", "slack", cid))
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     await web_client.chat_postMessage(channel=cid, text=await shortcut_commands.handle_bg_command(text, "slack", cid, "en"))
+                elif _act == "compact":  # S445：手动上下文压缩（纯内存表）
+                    _rep, _new = await shortcut_commands.handle_compact_command(
+                        self.memory.get(cid, []), "en",
+                        shortcut_commands.parse_compact_focus(text), "slack", cid)
+                    if _new is not None:
+                        self.memory[cid] = _new
+                    await web_client.chat_postMessage(channel=cid, text=_rep)
                 return
         if self.config.wakeWord and self.config.wakeWord not in text: return
 

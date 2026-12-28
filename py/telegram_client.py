@@ -161,6 +161,13 @@ class TelegramClient:
                     await self._send_text(chat_id, await shortcut_commands.build_im_todo_text("zh", "telegram", chat_id))
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     await self._send_text(chat_id, await shortcut_commands.handle_bg_command(text, "telegram", chat_id, "zh"))
+                elif _act == "compact":  # S445：手动上下文压缩（纯内存表，重启即新）
+                    _rep, _new = await shortcut_commands.handle_compact_command(
+                        self.memoryList.get(chat_id, []), "zh",
+                        shortcut_commands.parse_compact_focus(text), "telegram", chat_id)
+                    if _new is not None:
+                        self.memoryList[chat_id] = _new
+                    await self._send_text(chat_id, _rep)
                 return
 
         if self.wakeWord:

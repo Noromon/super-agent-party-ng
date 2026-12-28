@@ -160,6 +160,17 @@ COMMAND_SPECS = [
         "desc_en": "Show live context usage: replay token estimate, budget share, summary and in-flight stream status.",
     },
     {
+        # S445：IM 手动上下文压缩（对齐 Web /compact 与 POST /api/compact）
+        "id": "compact",
+        "syntax": "/compact [focus]",
+        "aliases": ["/compact", "/压缩"],
+        "scope": "im",
+        "kind": "control",
+        "label_zh": "压缩上下文", "label_en": "Compact context",
+        "desc_zh": "立即压缩本会话上下文为摘要（无视自动压缩开关；可附 focus 指定保留要点）。",
+        "desc_en": "Compact this session into a summary now (ignores auto-compact switch; optional focus hint).",
+    },
+    {
         # S337：取消后台移交=终止登记进程+销票
         "id": "bg_stop",
         "syntax": "/bgstop",
@@ -327,6 +338,7 @@ _TODO_ALIASES = {"/todo", "/待办"}  # S338
 _WAKE_ALIASES = {"/wake", "/唤醒"}  # S337
 _BGSTOP_ALIASES = {"/bgstop", "/后台停止"}  # S337
 _CTX_ALIASES = {"/ctx", "/上下文"}  # S347
+_COMPACT_ALIASES = {"/compact", "/压缩"}  # S445
 # S383：XMPP 无痕会话指令（xmpp 侧专用解析器，不占 parse_im_action 共享面）
 _EPHEMERAL_ALIASES = {"/无痕", "/incognito", "/eph"}
 _EPHEMERAL_OFF = {"off", "关", "关闭", "退出"}
@@ -449,6 +461,8 @@ def parse_im_action(text):
         return "bgstop"
     if first in _CTX_ALIASES:
         return "ctx"
+    if first in _COMPACT_ALIASES:
+        return "compact"
     return None
 
 
@@ -690,6 +704,71 @@ async def build_im_ctx_text(entries_raw, flat, lang="zh", platform="", peer="") 
     except Exception:
         pass
     return render_ctx_text(entries_raw, flat, cs, running, lang, platform, peer)
+
+
+def parse_compact_focus(text) -> str:
+    """S445：/compact [focus] 提取 focus 参数（保留原大小写；lower 只用于命令词匹配）。"""
+    parts = str(text or "").strip().split(None, 1)
+    return parts[1].strip() if len(parts) > 1 else ""
+
+
+COMPACT_BUSY_ZH = "本会话有生成在途：先 /stop 终止当前输出，再执行 /compact。"
+COMPACT_BUSY_EN = "A generation stream is in flight; run /stop first, then /compact."
+COMPACT_NONE_ZH = "会话较短或无可摘要内容，未做改动。"
+COMPACT_NONE_EN = "Nothing worth compacting yet; no changes."
+COMPACT_FAIL_ZH = "压缩失败：{}"
+COMPACT_FAIL_EN = "Compaction failed: {}"
+COMPACT_DONE_ZH = "🗜️ 已压缩上下文：{} 条早前消息被摘要替换。"
+COMPACT_DONE_EN = "🗜️ Context compacted: {} older entries replaced by a summary."
+
+
+async def handle_compact_command(entries, lang="zh", focus="", platform="", peer=""):
+    """S445：IM /compact 手动 L2 压缩（对齐 POST /api/compact：直接调 compact_messages，
+    天然无视 enabled/autoAgentCompact 自动开关；接 reasoner 与否不影响正确性）。
+    入参 entries=本会话 memoryList 条目表。返回 (回复文本, 新表或 None)：None=表未变，
+    成功=新表（含摘要头）由调用方替换 self.memoryList[...] 并落库（XMPP _persist_conv，
+    其余平台本为纯内存）。防冲突：在途生成流直接拒压（防轮末自动写回覆盖手动结果）。"""
+    try:
+        from py import interject
+        if platform and (interject.ctx_state(platform, peer) or {}).get("stream_id"):
+            return (COMPACT_BUSY_EN if lang == "en" else COMPACT_BUSY_ZH), None
+    except Exception:
+        pass
+    settings = await _load_settings_safe()
+    try:
+        from openai import AsyncOpenAI
+        from py.internal_api import internal_token
+        from py.get_setting import get_port
+        from py.context_manager import get_context_settings, compact_messages
+        from py.im_chain import flatten_memory, compact_memory
+        cm = get_context_settings(settings)
+        flat = flatten_memory(entries or [])
+        client = AsyncOpenAI(api_key=internal_token(),
+                             base_url=f"http://127.0.0.1:{get_port()}/v1")
+        res = await compact_messages(client, settings.get("model"), flat,
+                                     focus=(focus or None),
+                                     keep_recent_dialog=cm["keep_recent_dialog"])
+        if not res or not (res.get("summary") or "").strip():
+            return (COMPACT_NONE_EN if lang == "en" else COMPACT_NONE_ZH), None
+        target = max(2048, int(cm["context_window"] * cm["compact_ratio"] * 0.3))
+        new_entries, dropped = compact_memory(entries or [], res["summary"], target)
+        if dropped <= 0:
+            return (COMPACT_NONE_EN if lang == "en" else COMPACT_NONE_ZH), None
+        try:  # L3 任务检查点（同 /api/compact；无痕豁免在 _write_context_state 内部）
+            from types import SimpleNamespace
+            from py.stream_prep import _write_context_state
+            from py.ephemeral import is_conv_ephemeral
+            conv_id = f"im:{platform}:{peer}"
+            _write_context_state(settings, SimpleNamespace(
+                conversation_id=conv_id, is_quarantined=False,
+                ephemeral=bool(is_conv_ephemeral(conv_id)) if platform else False), res)
+        except Exception:
+            pass
+        tpl = COMPACT_DONE_EN if lang == "en" else COMPACT_DONE_ZH
+        return tpl.format(dropped), new_entries
+    except Exception as e:
+        tpl = COMPACT_FAIL_EN if lang == "en" else COMPACT_FAIL_ZH
+        return tpl.format(str(e)[:120]), None
 
 
 async def build_im_todo_text(lang="zh", platform="", peer="") -> str:

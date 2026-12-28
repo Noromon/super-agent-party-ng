@@ -328,6 +328,46 @@ class FeishuClient:
             if not self._shutdown_requested:
                 logging.getLogger("app").info(f"处理消息时发生异常: {e}")
 
+    async def _try_shortcut_commands(self, text, chat_id, msg) -> bool:
+        """S445：控制类快捷指令分发（自 handle_message 抽出，discord 同先例，
+        巨函数棘轮不再增长）。命中任一指令返回 True（与旧「_act 即 return」等价）。"""
+        from py import shortcut_commands
+        _act = shortcut_commands.parse_im_action(text)
+        if not _act:
+            return False
+        if _act == "stop":
+            _rep, _trace = await stream_stop.handle_im_stop("feishu", chat_id)
+            await self._send_text(msg, _rep)
+            if _trace:
+                self.memoryList.setdefault(chat_id, []).extend(_trace)
+        elif _act == "reset":
+            self.memoryList[chat_id] = []
+            await self._send_text(msg, shortcut_commands.RESET_MSG_ZH)
+        elif _act == "help":
+            await self._send_text(msg, shortcut_commands.build_help_text("zh"))
+        elif _act == "skills":
+            await self._send_text(msg, await shortcut_commands.build_skills_text("zh"))
+        elif _act == "model":
+            await self._send_text(msg, await shortcut_commands.handle_model_command(text, "zh"))
+        elif _act == "personality":
+            await self._send_text(msg, await shortcut_commands.handle_personality_command(text, "zh"))
+        elif _act == "retry":
+            await self._send_text(msg, shortcut_commands.retry_hint("zh"))
+        elif _act == "mode":
+            await self._send_text(msg, await shortcut_commands.build_mode_info_text("zh"))
+        elif _act == "todo":  # S338：待办进度查询
+            await self._send_text(msg, await shortcut_commands.build_im_todo_text("zh", "feishu", chat_id))
+        elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
+            await self._send_text(msg, await shortcut_commands.handle_bg_command(text, "feishu", chat_id, "zh"))
+        elif _act == "compact":  # S445：手动上下文压缩（纯内存表）
+            _rep, _new = await shortcut_commands.handle_compact_command(
+                self.memoryList.get(chat_id, []), "zh",
+                shortcut_commands.parse_compact_focus(text), "feishu", chat_id)
+            if _new is not None:
+                self.memoryList[chat_id] = _new
+            await self._send_text(msg, _rep)
+        return True
+
     @llm_gate.gated
     async def handle_message(self, data) -> None:
         """处理飞书消息的主函数"""
@@ -409,32 +449,8 @@ class FeishuClient:
 
                 # A11 IM 快捷指令（上游 3e58049f fork 适配：无本地任务表，stop 仅回执）
                 if text and await shortcut_commands.im_shortcuts_enabled():
-                    _act = shortcut_commands.parse_im_action(text)
-                    if _act:
-                        if _act == "stop":
-                            _rep, _trace = await stream_stop.handle_im_stop("feishu", chat_id)
-                            await self._send_text(msg, _rep)
-                            if _trace:
-                                self.memoryList.setdefault(chat_id, []).extend(_trace)
-                        elif _act == "reset":
-                            self.memoryList[chat_id] = []
-                            await self._send_text(msg, shortcut_commands.RESET_MSG_ZH)
-                        elif _act == "help":
-                            await self._send_text(msg, shortcut_commands.build_help_text("zh"))
-                        elif _act == "skills":
-                            await self._send_text(msg, await shortcut_commands.build_skills_text("zh"))
-                        elif _act == "model":
-                            await self._send_text(msg, await shortcut_commands.handle_model_command(text, "zh"))
-                        elif _act == "personality":
-                            await self._send_text(msg, await shortcut_commands.handle_personality_command(text, "zh"))
-                        elif _act == "retry":
-                            await self._send_text(msg, shortcut_commands.retry_hint("zh"))
-                        elif _act == "mode":
-                            await self._send_text(msg, await shortcut_commands.build_mode_info_text("zh"))
-                        elif _act == "todo":  # S338：待办进度查询
-                            await self._send_text(msg, await shortcut_commands.build_im_todo_text("zh", "feishu", chat_id))
-                        elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
-                            await self._send_text(msg, await shortcut_commands.handle_bg_command(text, "feishu", chat_id, "zh"))
+                    # S445：控制类指令分发抽私有方法（discord 同先例），巨函数棘轮不再增长
+                    if await self._try_shortcut_commands(text, chat_id, msg):
                         return
 
                 # 处理重启命令

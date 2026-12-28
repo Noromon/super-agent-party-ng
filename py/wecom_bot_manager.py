@@ -197,6 +197,13 @@ class WeComClient:
                         await self.ws_client.reply_stream(frame, generate_req_id('stream'), await shortcut_commands.build_im_todo_text("zh", "wecom", chat_id), True)
                     elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                         await self.ws_client.reply_stream(frame, generate_req_id('stream'), await shortcut_commands.handle_bg_command(user_text, "wecom", chat_id, "zh"), True)
+                    elif _act == "compact":  # S445：手动上下文压缩（纯内存表）
+                        _rep, _new = await shortcut_commands.handle_compact_command(
+                            self.memoryList.get(chat_id, []), "zh",
+                            shortcut_commands.parse_compact_focus(user_text), "wecom", chat_id)
+                        if _new is not None:
+                            self.memoryList[chat_id] = _new
+                        await self.ws_client.reply_stream(frame, generate_req_id('stream'), _rep, True)
                     return
             if self.quickRestart and ("/重启" in user_text or "/restart" in user_text):
                 self.memoryList[chat_id] = []

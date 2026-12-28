@@ -358,6 +358,13 @@ class WeChatClient:
                     await self._send_text(msg, await shortcut_commands.build_im_todo_text("zh", "wechat", chat_id))
                 elif _act in ("wake", "bgstop"):  # S337：后台移交手动继续/取消
                     await self._send_text(msg, await shortcut_commands.handle_bg_command(user_text, "wechat", chat_id, "zh"))
+                elif _act == "compact":  # S445：手动上下文压缩（纯内存表）
+                    _rep, _new = await shortcut_commands.handle_compact_command(
+                        self.memoryList.get(chat_id, []), "zh",
+                        shortcut_commands.parse_compact_focus(user_text), "wechat", chat_id)
+                    if _new is not None:
+                        self.memoryList[chat_id] = _new
+                    await self._send_text(msg, _rep)
                 return
         if self.quickRestart and ("/重启" in user_text or "/restart" in user_text):
             self.memoryList[chat_id] = []
