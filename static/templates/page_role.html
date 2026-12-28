@@ -2875,7 +2875,7 @@
               </el-dialog>
         <!-- A5 日记系统界面（上游 subMenu=diary 页移植，S65） -->
               <!-- 日记系统界面 -->
-              <div v-show="subMenu === 'diary'" class="page mcp-container">
+              <div v-show="subMenu === 'diary'" class="page mcp-container diary-scrollable">
 
                 <!-- 顶部全局 Banner -->
                 <div class="market-link-banner behavior-banner">
@@ -3251,6 +3251,29 @@
                                  style="display: none;" @change="onDiaryImportFile($event)">
                         </div>
 
+                        <!-- S448：五键导航置顶（原在时间流底部，要滚到底才见；行可换行防窄窗挤出） -->
+                        <div v-if="filteredDiaryEntries.length"
+                             style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0 14px;justify-content:center;">
+                          <el-button :disabled="diaryPage<=0" :title="t('firstPage')" @click="diaryGoFirst()">
+                            <i class="fa-solid fa-angles-left"></i>
+                          </el-button>
+                          <el-button :disabled="diaryPage<=0" :title="t('prevPage')" @click="diaryGoPage(diaryPage-1)">
+                            <i class="fa-solid fa-chevron-left"></i>
+                          </el-button>
+                          <div style="display:flex;align-items:center;gap:4px;">
+                            <el-input style="width:64px;" :value="diaryPage+1"
+                                      @keyup.enter="diaryJumpPage"></el-input>
+                            <span style="font-size:13px;">/ {{ diaryPageCount() }}</span>
+                          </div>
+                          <span style="font-size:13px;">{{ diaryPageInfo() }}</span>
+                          <el-button :disabled="diaryPage>=diaryPageCount()-1" :title="t('nextPage')" @click="diaryGoPage(diaryPage+1)">
+                            <i class="fa-solid fa-chevron-right"></i>
+                          </el-button>
+                          <el-button :disabled="diaryPage>=diaryPageCount()-1" :title="t('lastPage')" @click="diaryGoLast()">
+                            <i class="fa-solid fa-angles-right"></i>
+                          </el-button>
+                        </div>
+
                         <!-- S266：归档查看弹窗（只读） -->
                         <el-dialog v-model="diaryArchiveVisible" width="640px"
                                    :title="t('diaryArchiveTitle') || '日记归档（溢出自动保留，只读）'">
@@ -3315,28 +3338,6 @@
                           </div>
                         </div>
 
-                        <!-- S447：五键导航+页码回车直达（客户端分页；行可换行防窄窗挤出） -->
-                        <div v-if="filteredDiaryEntries.length"
-                             style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center;">
-                          <el-button :disabled="diaryPage<=0" :title="t('firstPage')" @click="diaryGoFirst()">
-                            <i class="fa-solid fa-angles-left"></i>
-                          </el-button>
-                          <el-button :disabled="diaryPage<=0" :title="t('prevPage')" @click="diaryGoPage(diaryPage-1)">
-                            <i class="fa-solid fa-chevron-left"></i>
-                          </el-button>
-                          <div style="display:flex;align-items:center;gap:4px;">
-                            <el-input style="width:64px;" :value="diaryPage+1"
-                                      @keyup.enter="diaryJumpPage"></el-input>
-                            <span style="font-size:13px;">/ {{ diaryPageCount() }}</span>
-                          </div>
-                          <span style="font-size:13px;">{{ diaryPageInfo() }}</span>
-                          <el-button :disabled="diaryPage>=diaryPageCount()-1" :title="t('nextPage')" @click="diaryGoPage(diaryPage+1)">
-                            <i class="fa-solid fa-chevron-right"></i>
-                          </el-button>
-                          <el-button :disabled="diaryPage>=diaryPageCount()-1" :title="t('lastPage')" @click="diaryGoLast()">
-                            <i class="fa-solid fa-angles-right"></i>
-                          </el-button>
-                        </div>
                       </div>
                     </div>
                   </el-tab-pane>

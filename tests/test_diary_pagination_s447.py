@@ -41,5 +41,15 @@ def test_template_wiring():
     assert "diaryGoFirst()" in h and "diaryGoLast()" in h
     assert "diaryJumpPage" in h and ':value="diaryPage+1"' in h
     assert "diaryPageCount()" in h
-    # 搜索行仍在导航块之前（S446 教训：导航不得与搜索挤同行）
+    # S448：导航置顶——搜索 < 导航 < 时间流（不再滚到底才见）
     assert h.index("diarySearchQuery") < h.index("diaryGoFirst()")
+    assert h.index("diaryGoFirst()") < h.index("v-for=\"entry in pagedDiaryEntries\"")
+    # S448：日记页显示侧面滚动条
+    assert 'class="page mcp-container diary-scrollable"' in h
+
+
+def test_s448_side_scrollbar_css():
+    css = _read("static/css/styles.css")
+    assert ".page.diary-scrollable::-webkit-scrollbar" in css
+    assert "display: block" in css[css.index(".page.diary-scrollable"):]
+    assert "scrollbar-width: thin" in css

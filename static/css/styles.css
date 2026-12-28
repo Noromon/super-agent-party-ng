@@ -12356,6 +12356,24 @@ pre.sp-content.sp-code {
   display: none;               /* Chrome/Safari 隐藏滚动条 */
 }
 
+/* S448：日记页专属——显示侧面滚动条供拖拽快速滚动（覆盖 .page 全局隐藏） */
+.page.diary-scrollable {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(144, 147, 153, .6) transparent;
+  -ms-overflow-style: auto;
+}
+.page.diary-scrollable::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+}
+.page.diary-scrollable::-webkit-scrollbar-thumb {
+  background: rgba(144, 147, 153, .55);
+  border-radius: 4px;
+}
+.page.diary-scrollable::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .chat-area,
 .side-panel {
   /* 将原本写死的 flex-shrink: 0 改为 1，允许 Flexbox 自动消化超出的那 28px */
