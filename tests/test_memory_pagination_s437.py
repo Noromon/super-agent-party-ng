@@ -103,6 +103,11 @@ class TestFrontendPins:
         # 删除空页回退
         assert "vectorGoPage(this.vectorPage - 1)" in js
 
+    def test_s446_pager_methods(self):
+        js = self._read("static/js/methods/94_vector_logs.js")
+        for k in ("vectorJumpPage", "vectorPageCount", "vectorGoFirst", "vectorGoLast"):
+            assert k in js, k
+
     def test_data_fields_declared(self):
         data = self._read("static/js/data/60_cards_options.js")
         for k in ("vectorPage: 0", "vectorPageLimit: 50", "vectorTotal: 0", "vectorQuery: ''"):
@@ -113,8 +118,22 @@ class TestFrontendPins:
         assert "memorySearchPlaceholder" in html
         assert "vectorGoPage(vectorPage-1)" in html and "vectorGoPage(vectorPage+1)" in html
 
+    def test_s446_five_key_layout(self):
+        html = self._read("static/templates/page_role.html")
+        # 五键+跳转+可达性：搜索独占行在前，导航行 flex-wrap 在后
+        assert "vectorGoFirst()" in html and "vectorGoLast()" in html
+        assert "fa-angles-left" in html and "fa-angles-right" in html
+        assert "vectorJumpPage" in html and ':value="vectorPage+1"' in html
+        assert "vectorPageCount()" in html
+        assert "flex-wrap:wrap" in html
+        assert html.index("vectorDoSearch") < html.index("vectorGoFirst")
+        # 旧同行固定宽布局不得回归（搜索框不得再带定宽与按钮同行）
+        assert 'style="width:240px"' not in html
+
     def test_i18n_keys_parity(self):
         for loc in ("zh-CN", "en-US"):
             s = self._read("static/js/locales", f"{loc}.js")
             assert "'memorySearchPlaceholder'" in s, loc
             assert "'memoryPageInfo'" in s, loc
+            for k in ("'firstPage'", "'lastPage'", "'prevPage'", "'nextPage'"):
+                assert k in s, (loc, k)

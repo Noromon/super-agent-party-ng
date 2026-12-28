@@ -40,6 +40,28 @@ Object.assign(vue_methods, {
       this.loadVectorTable(this.vectorDialogMemoryId)
     },
 
+    // S446: 五键导航与任意页跳转（页码输入框回车；非法忽略并回显当前页）
+    vectorPageCount() {
+      return Math.max(1, Math.ceil((this.vectorTotal || 0) / this.vectorPageLimit))
+    },
+
+    vectorGoFirst() {
+      this.vectorGoPage(0)
+    },
+
+    vectorGoLast() {
+      this.vectorGoPage(this.vectorPageCount() - 1)
+    },
+
+    vectorJumpPage(ev) {
+      const v = parseInt(String((ev && ev.target && ev.target.value) || '').trim(), 10)
+      const target = Number.isFinite(v)
+        ? Math.min(Math.max(1, v), this.vectorPageCount()) - 1
+        : this.vectorPage
+      if (ev && ev.target) ev.target.value = String(target + 1)
+      if (target !== this.vectorPage) this.vectorGoPage(target)
+    },
+
     vectorDoSearch() {
       this.vectorPage = 0
       this.loadVectorTable(this.vectorDialogMemoryId)

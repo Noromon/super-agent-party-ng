@@ -258,18 +258,31 @@
                             </template>
                           </el-table-column>
                         </el-table>
-                        <!-- S437: 搜索+分页条（服务端 limit/offset/q，页大小 50） -->
-                        <div style="display:flex;align-items:center;gap:8px;margin-top:10px;">
+                        <!-- S437/S446: 搜索独占一行；其下方五键导航+页码回车跳转。
+                             S446 前两者同行不换行，窄窗口搜索框占满整行、按钮被挤出不可达 -->
+                        <div style="margin-top:10px;">
                           <el-input v-model="vectorQuery" :placeholder="t('memorySearchPlaceholder')"
-                            clearable style="width:240px"
+                            clearable
                             @keyup.enter="vectorDoSearch" @clear="vectorDoSearch"></el-input>
-                          <el-button :disabled="vectorPage<=0" @click="vectorGoPage(vectorPage-1)">
+                        </div>
+                        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;">
+                          <el-button :disabled="vectorPage<=0" :title="t('firstPage')" @click="vectorGoFirst()">
+                            <i class="fa-solid fa-angles-left"></i>
+                          </el-button>
+                          <el-button :disabled="vectorPage<=0" :title="t('prevPage')" @click="vectorGoPage(vectorPage-1)">
                             <i class="fa-solid fa-chevron-left"></i>
                           </el-button>
-                          <span style="min-width:140px;text-align:center;font-size:13px;">{{ vectorPageInfo() }}</span>
-                          <el-button :disabled="(vectorPage+1)*vectorPageLimit>=vectorTotal"
-                            @click="vectorGoPage(vectorPage+1)">
+                          <div style="display:flex;align-items:center;gap:4px;">
+                            <el-input style="width:64px;" :value="vectorPage+1"
+                              @keyup.enter="vectorJumpPage"></el-input>
+                            <span style="font-size:13px;">/ {{ vectorPageCount() }}</span>
+                          </div>
+                          <span style="font-size:13px;">{{ vectorPageInfo() }}</span>
+                          <el-button :disabled="vectorPage>=vectorPageCount()-1" :title="t('nextPage')" @click="vectorGoPage(vectorPage+1)">
                             <i class="fa-solid fa-chevron-right"></i>
+                          </el-button>
+                          <el-button :disabled="vectorPage>=vectorPageCount()-1" :title="t('lastPage')" @click="vectorGoLast()">
+                            <i class="fa-solid fa-angles-right"></i>
                           </el-button>
                         </div>
                       </div>

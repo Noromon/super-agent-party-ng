@@ -906,6 +906,8 @@ window.lang_zhCN = {
         'pause': '暂停',
         'play': '播放',
         'nextPage': '下一页',
+        'firstPage': '首页',
+        'lastPage': '尾页',
         'VRMAactionDeleted': 'VRMA 动作已删除',
         'initializing': '初始化中',
         'backward': '向后',
