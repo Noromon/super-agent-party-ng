@@ -259,7 +259,9 @@
       "compactRatio": 0.8,
       "keepRecentTools": 4,
       "keepRecentDialog": 12,
-      "autoAgentCompact": true
+      "autoAgentCompact": true,
+      "pruneTargetRatio": 0.6,
+      "l1StreakCompact": 0
     },
     "networkAccessSettings": {
       "allowLocalEquivalentUrls": false,

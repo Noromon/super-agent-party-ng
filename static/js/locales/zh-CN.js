@@ -219,6 +219,8 @@ window.lang_zhCN = {
     'ctxToolOutputBudget': '工具输出预算 (tokens，0=按条数修剪)',
     'ctxKeepRecentTools': '最近保留工具结果 (条)',
     'ctxAutoAgentCompact': 'Agent/编程任务自动摘要压缩',
+    'ctxPruneTargetRatio': '裁剪目标水位（占窗口比例；L1 触发后一次裁到此水位以下，减少反复修剪击穿 KV 缓存）',
+    'ctxL1StreakCompact': '连续触发 L1 转强制压缩（请求数 n，0=关；n 次触发或裁不到目标即立即摘要）',
         'netAllowLocalUrls': '网络访问控制：允许图像工具获取本机等价URL（回环/主机名/本机网卡IP）',
         'netAllowLanUrls': '网络访问控制：允许工具获取局域网URL（含本机等价地址，作用于图像与文件获取）',
         'compact_running': '正在压缩上下文…',

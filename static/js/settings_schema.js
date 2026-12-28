@@ -119,7 +119,8 @@
     max_rounds: 0,
     contextManagement: function () {
       // S333：keepRecentTools 4→8、新增 toolOutputBudget（L1 预算，120k 适配大窗口）
-      return { enabled: true, contextWindow: 32000, compactRatio: 0.8, keepRecentTools: 8, keepRecentDialog: 12, toolOutputBudget: 120000, autoAgentCompact: true };
+      // S445：pruneTargetRatio（L1 裁剪目标水位）与 l1StreakCompact（连续触发转强制压缩）
+      return { enabled: true, contextWindow: 32000, compactRatio: 0.8, keepRecentTools: 8, keepRecentDialog: 12, toolOutputBudget: 120000, autoAgentCompact: true, pruneTargetRatio: 0.6, l1StreakCompact: 0 };
     },
     networkAccessSettings: function () {
       return { allowLocalEquivalentUrls: false, allowLanUrls: false };

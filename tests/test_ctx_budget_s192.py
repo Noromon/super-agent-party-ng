@@ -149,7 +149,8 @@ class TestSourcePins:
  + (_ROOT / "py" / "complete_engine.py").read_text(encoding="utf-8"))  # S304：响应装配/批复执行域迁出，合并面守恒（体逐字未动）  # S302a：流式域迁 stream_prep/stream_engine，文本钉合并扫描（体逐字未动）
         # S352：轮内复查=完整管线 boundary 调用（流式+非流式各一处）
         assert s.count("boundary=True") >= 2
-        seg = s[s.find("async def _run_context_pipeline"):][:1600]
+        # S445：管线 docstring 增长，窗口 1600→2400（钉语义不变：预算参数在管线前半段）
+        seg = s[s.find("async def _run_context_pipeline"):][:2400]
         assert 'cm["tool_output_budget"]' in seg
         html = (_ROOT / "static/templates/page_model-config.html").read_text(encoding="utf-8")
         assert "ctxWindowAuto" in html

@@ -110,7 +110,7 @@ FILE_LINE_BUDGETS = {
     # S354: +_round_fr 捕获×2/usage 分桶回灌（1764→1769）
     "py/stream_engine.py": 1821,   # S390: 桌面截图入注入管道（1797→1799）；S419b: 图像魔数注记按声明集门控 CDP 具名（1799→1803）；S422c: 审批预检外移 _approval_precheck_live 解析活动标签实时 URL（1803→1818，巨函数 _stream_tool_round 行中性不动）；S436: _MemDbg 检索/写观测插桩（1818→1821）
     # S353: +merge/防连压守卫；S354: +length 熔断原语/notes/guardrail 分桶传参（1523→1549）
-    "py/stream_prep.py": 1583,  # S385: 召回剥噪+移尾（1554→1557）；S398: _stream_web_search_pre 恒追加 browser_lookup（1557→1570）；S436: _MemDbg 检索观测插桩（1570→1583）
+    "py/stream_prep.py": 1616,  # S385: 召回剥噪+移尾（1554→1557）；S398: _stream_web_search_pre 恒追加 browser_lookup（1557→1570）；S436: _MemDbg 检索观测插桩（1570→1583）；S445: L1 目标水位深剪+streak 强制 L2 升级（1583→1616）
     "py/complete_engine.py": 1113,  # S398: 单点绑定 helper + web 搜索恒追加 browser_lookup（1010→1030）；S399: 非流式 drain helper（1030→1040）；S403: 循环内空响应/泄漏加固 helper（1040→1070）；S405: cowork 两引擎对齐 helper _ns_cowork_align（1070→1095）；S436: _MemDbg 检索/写观测插桩（1095→1113）
     "py/prompt_builders.py": 1132,  # S393: S319 规矩加⑤抽象优先限定（1122→1124）；S419c: get_system_context 执行具名参数门控（1124→1132）
     # S352: +轮内管线/事件帧；S354: +length 熔断消费×2（650→658）

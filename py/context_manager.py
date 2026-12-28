@@ -8,6 +8,7 @@ import copy
 import json
 import os
 import threading
+import time
 from py import llm_gate
 
 SUMMARY_HEADER = "【对话摘要·已压缩】"
@@ -504,4 +505,39 @@ def get_context_settings(settings):
         "auto_agent_compact": bool(cm.get("autoAgentCompact", True)),
         # S333：默认 40000→120000（用户明确要求 0=关闭预算制时 or 0 语义保留）
         "tool_output_budget": int(cm.get("toolOutputBudget", 120000) or 0),
+        # S445：L1 触发后的裁剪目标水位比例（0=关；UI 约束 <compactRatio）。
+        # 一次裁到位留出余量，避免贴线会话每轮微涨反复 stubbing 击穿 KV 前缀缓存。
+        "prune_target_ratio": float(cm.get("pruneTargetRatio", 0.6) or 0),
+        # S445：连续 n 次推理请求触发 L1 → 强制 L2（0=关）。
+        "l1_streak_compact": int(cm.get("l1StreakCompact", 0) or 0),
     }
+
+
+# ---------------------------------------------------------------- S445 L1 streak 账本
+# 运行期内存（进程重启清零），TTL 防僵尸条目；L2 成功清零。/ctx 与测试 reset 钩子共用。
+_L1_STREAK: dict = {}  # conv key -> (count, monotonic ts)
+_L1_STREAK_TTL = 6 * 3600.0
+
+
+def note_l1_trigger(conv_key, triggered):
+    """per-conv「连续触发 L1」计数：触发 +1，未触发清零；返回更新后计数。"""
+    now = time.monotonic()
+    for k in [k for k, (_, ts) in _L1_STREAK.items() if now - ts > _L1_STREAK_TTL]:
+        _L1_STREAK.pop(k, None)
+    if not conv_key:
+        return 0
+    if not triggered:
+        _L1_STREAK.pop(conv_key, None)
+        return 0
+    prev, _ = _L1_STREAK.get(conv_key, (0, now))
+    cur = prev + 1
+    _L1_STREAK[conv_key] = (cur, now)
+    return cur
+
+
+def clear_l1_streak(conv_key):
+    _L1_STREAK.pop(conv_key, None)
+
+
+def reset_l1_streaks():
+    _L1_STREAK.clear()

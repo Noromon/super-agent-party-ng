@@ -700,16 +700,22 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
     输出死循环）。
     S353（对齐 opencode due() 防连压）：round_state=轮级 dict（流式 _st /
     非流式 _ns_ctx），记录上次 L2 的 (消息数, est)；增量不足时本轮跳过 L2，
-    防"压不回预算→每圈重摘"空转。手动 /compact 不传=不受限。"""
+    防"压不回预算→每圈重摘"空转。手动 /compact 不传=不受限。
+    S445：L1 触发后深剪到目标水位（pruneTargetRatio，保护 KV 前缀缓存）；
+    连续 l1StreakCompact 次请求触发 L1 或剪不到目标 → 强制 L2（reason="streak"）。"""
     try:
         from py.context_manager import (get_context_settings, estimate_tokens_calibrated, prune_tool_results,
-                                        compact_messages, detect_task_mode)
+                                        compact_messages, detect_task_mode, note_l1_trigger, clear_l1_streak)
         cm = get_context_settings(settings)
         if not cm["enabled"]:
             return None
         budget = int(cm["context_window"] * cm["compact_ratio"])
         est = estimate_tokens_calibrated(request.messages, tools, model=model)  # S335/S354：分模型校准估
+        conv_key = str(getattr(request, "conversation_id", "") or "")
         if est <= budget:
+            # S445：干净请求=连续触发 L1 链条断裂（仅轮入口计，boundary 复查不重复计）
+            if conv_key and not boundary:
+                note_l1_trigger(conv_key, False)
             if boundary and est >= int(budget * 0.85):
                 logging.getLogger("app").info(
                     f"[Context] 轮内复查: est {est} 逼近预算 {budget}（未触发）")
@@ -717,10 +723,32 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
         request.messages, pruned_n = prune_tool_results(request.messages, cm["keep_recent_tools"], cm["tool_output_budget"])
         est2 = estimate_tokens_calibrated(request.messages, tools, model=model)
         logging.getLogger("app").info(f"[Context] L1 修剪旧工具结果 {pruned_n} 条: est {est} -> {est2} (budget {budget})")
-        if est2 <= budget:
+        streak = note_l1_trigger(conv_key, pruned_n > 0) if (conv_key and not boundary) else 0
+        # S445：触发后一次裁到目标水位（留余量防贴线轮反复 stubbing 击穿 KV 前缀缓存）；
+        # 逐轮收紧工具预算重剪，直到达标或触底（保底条数+非工具内容主导=裁不到目标）。
+        target = min(budget, int(cm["context_window"] * cm["prune_target_ratio"])) if cm["prune_target_ratio"] > 0 else 0
+        _l1_short = False
+        if target and est2 > target:
+            tb = cm["tool_output_budget"]
+            for _ in range(5):
+                tb = max(0, tb - max(1, est2 - target))
+                request.messages, pn2 = prune_tool_results(request.messages, cm["keep_recent_tools"], tb)
+                est3 = estimate_tokens_calibrated(request.messages, tools, model=model)
+                if pn2 == 0 or est3 >= est2:
+                    est2 = est3
+                    break
+                est2 = est3
+            _l1_short = est2 > target
+            logging.getLogger("app").info(
+                f"[Context] L1 深剪: est2={est2} target={target} 裁到目标={not _l1_short}")
+        # S445：L1 失控升级——连续 n 次请求触发 L1 或剪不到目标水位 → 无视任务模式与
+        # autoAgentCompact 开关立即 L2（l1StreakCompact=0 关；仍受 S353 防连压保护）。
+        _n = cm["l1_streak_compact"]
+        force = _n > 0 and (streak >= _n or _l1_short)
+        if est2 <= budget and not force:
             return None
         mode = detect_task_mode(request.messages)
-        if not (mode == "agent" and cm["auto_agent_compact"]):
+        if not (force or (mode == "agent" and cm["auto_agent_compact"])):
             logging.getLogger("app").info(f"[Context] 超预算但模式={mode}，仅修剪不摘要")
             return None
         if round_state is not None:
@@ -730,9 +758,12 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
                     f"[Context] 防连压: 上次 L2 后新增 {len(request.messages) - _p[0]} 条"
                     f"（est {est} < {int(_p[1] * 1.3)}），本轮跳过摘要")
                 return None
+        if force:
+            logging.getLogger("app").info(
+                f"[Context] L1 失控升级强制 L2（streak={streak}/{_n}，裁到目标={not _l1_short}）")
         r_cli = reasoner_client if settings.get("reasoner", {}).get("enabled") else None
         r_model = settings["reasoner"]["model"] if r_cli else None
-        res = await compact_messages(client, model, request.messages, task_mode="agent",
+        res = await compact_messages(client, model, request.messages, task_mode=mode,
                                      keep_recent_dialog=cm["keep_recent_dialog"],
                                      extra_params=extra_params,
                                      reasoner_client=r_cli, reasoner_model=r_model)
@@ -740,11 +771,13 @@ async def _run_context_pipeline(request, settings, client, model, extra_params, 
             return None
         request.messages = res["messages"]
         _write_context_state(settings, request, res)
+        if conv_key:
+            clear_l1_streak(conv_key)  # S445：L2 成功=失控链清零
         if round_state is not None:
             round_state["_last_l2"] = (len(request.messages),
                                        estimate_tokens_calibrated(request.messages, tools, model=model))
-        logging.getLogger("app").info(f"[Context] L2 自动摘要完成，压缩 {res['compacted_count']} 条消息")
-        return {"type": "context_compact", "reason": "auto", "summary": res["summary"],
+        logging.getLogger("app").info(f"[Context] L2 {'强制' if force else '自动'}摘要完成，压缩 {res['compacted_count']} 条消息")
+        return {"type": "context_compact", "reason": "streak" if force else "auto", "summary": res["summary"],
                 "task_mode": res["task_mode"], "compacted_count": res["compacted_count"]}
     except Exception as e:
         logging.getLogger("app").info(f"[Context] 上下文管线异常（跳过）: {e}")

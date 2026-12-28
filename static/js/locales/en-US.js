@@ -219,6 +219,8 @@ window.lang_enUS = {
     'ctxToolOutputBudget': 'Tool output budget (tokens, 0 = count-based pruning)',
     'ctxKeepRecentTools': 'Recent tool results kept (count)',
     'ctxAutoAgentCompact': 'Auto-compact agent/coding tasks',
+    'ctxPruneTargetRatio': 'Prune target level (ratio of window; after L1 triggers, prune below it in one pass to spare KV cache)',
+    'ctxL1StreakCompact': 'Force-compact after repeated L1 (request count n, 0=off; n triggers or target unreachable compacts at once)',
         'netAllowLocalUrls': 'Network access: allow image tools to fetch local-equivalent URLs (loopback/hostname/NIC IPs)',
         'netAllowLanUrls': 'Network access: allow tools to fetch LAN URLs (incl. local-equivalent; image & file fetching)',
         'compact_running': 'Compacting context…',
