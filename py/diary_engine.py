@@ -10,7 +10,8 @@ import httpx
 
 from py.get_setting import get_port, load_settings, save_settings
 from py.internal_api import internal_auth_headers  # S394d: 自调用带真凭据
-from py.diary_system import append_diary_entry, get_recent_diary_entries, DEFAULT_BOOK_ID, cn_clock_time
+from py.diary_system import (append_diary_entry, get_recent_diary_entries, DEFAULT_BOOK_ID,
+                             cn_clock_time, clip_for_quote)
 from py.diary_chat_integration import summarize_and_save_buffers
 from py.token_guard import neutralize as _neutralize
 from py.agent_activity import is_agent_busy, last_activity_ts  # S232：非流式长任务繁忙信号（流式用 has_live_streams）；S345 last_activity_ts 空闲延迟
@@ -124,8 +125,12 @@ def _looks_like_time_head(line: str) -> bool:
     return bool(_TIME_HEAD_RE.search(line))
 
 
-async def build_recall_seed(book_id: str = DEFAULT_BOOK_ID, prev_ratio: float = 0.5):
-    """S83：生成本次日记的思绪种子（约半数概率引用上一篇开头作引子）。"""
+async def build_recall_seed(book_id: str = DEFAULT_BOOK_ID, prev_ratio: float = 0.5,
+                            seed_clip: int = 40):
+    """S83：生成本次日记的思绪种子（约半数概率引用上一篇开头作引子）。
+
+    S447：引子摘录走句末对齐截断并显式声明「该篇已完整写完」——旧写法
+    静默截半句，模型会把上一篇当成没写完的断稿接着续。"""
     if random.random() < prev_ratio:
         try:
             recent = await get_recent_diary_entries(book_id, n=1)
@@ -136,7 +141,9 @@ async def build_recall_seed(book_id: str = DEFAULT_BOOK_ID, prev_ratio: float = 
                     raw = "\n".join(_lines[1:]).strip()  # S208
                 head = _strip_injection_traces(raw.replace("\n", " "))
                 if len(head) >= 8:  # S165：剥痕后残壳过短则退回词池种子，不引用残句
-                    return (f"上一篇日记你写到「{head[:40]}」，可以顺着往下想，也可以彻底想点别的"
+                    quote, clipped = clip_for_quote(head, seed_clip)
+                    note = "（该篇已完整写完，引文只是开头摘录）" if clipped else ""
+                    return (f"上一篇日记你写到「{quote}」{note}，可以顺着往下想，也可以彻底想点别的"
                             "（引子里若出现时刻，那是旧篇当时的记录，不是现在；此刻只以系统注入的当前时间为准）")
         except Exception as e:
             logging.debug(f"[DiaryEngine] 读取上一篇日记失败，退回词池种子: {e}")
@@ -237,7 +244,8 @@ async def _collect_today_evidence(book_id: str, now=None, max_entries: int = 6):
         has_user_chat = any(e.get("type") == "chatSummary" for e in todays)
         for e in [e for e in todays if e.get("type") != "think"][-max_entries:]:
             t = str(e.get("time") or e.get("created_at") or "")[11:16]
-            head = _strip_injection_traces(_entry_head(e.get("content") or ""))[:30]
+            # S447：句末对齐摘录（截断必带省略号），配合概况头的「均已写完」声明
+            head = clip_for_quote(_strip_injection_traces(_entry_head(e.get("content") or "")), 30)[0]
             kind = _TODAY_TYPE_CN.get(e.get("type"), e.get("type") or "记录")
             interact.append(f"- {t} {kind}：{head}")
     except Exception as e:
@@ -258,7 +266,8 @@ async def _collect_today_evidence(book_id: str, now=None, max_entries: int = 6):
             hard = ("\n（注：上文出现「对话记录」即表明用户今天确实与你说过话，任何输出"
                     "（尤其主动消息）严禁采用「今天还没联系/一整天没听见你说话/没人理你」"
                     "之类缺席预设；「你单方面发出的主动消息」只是你发过言，不代表用户在。）")
-        return ("【今日概况】以下是今天已经发生的记录，据此认知时间线，"
+        return ("【今日概况】以下是今天已经发生的记录，据此认知时间线"
+                "（每篇日记都是当时已写完并保存的摘录，省略号仅代表摘录）：\n"
                 "切勿写出「用户今天还没找过我」之类与记录矛盾的话：\n"
                 + _neutralize("\n".join(interact), store="diary-today") + tail + hard), has_user_chat
     if think_n:
@@ -751,6 +760,57 @@ class DiaryEngine:
         finally:
             self._busy = False
 
+    async def _build_past_recall_block(self, book_id: str, now=None) -> str:
+        """S447：既往回忆注入——从旧条目随机抽样做句末对齐摘录，另随机 n 篇
+        全文展开（超长保险截断并声明原文完整保存）。上一篇与当日条目不抽。
+        段头显式声明：省略号仅代表摘录，不代表当时没写完。"""
+        try:
+            clip_n = max(0, int(self.config.get("recallClipCount", 3)))
+            full_n = max(0, int(self.config.get("recallFullCount", 1)))
+        except (TypeError, ValueError):
+            clip_n, full_n = 3, 1
+        if clip_n == 0 and full_n == 0:
+            return ""
+        try:
+            pool = await get_recent_diary_entries(book_id, n=200)
+        except Exception as e:
+            logging.debug(f"[DiaryEngine] 既往回忆读取失败: {e}")
+            return ""
+        if not pool:
+            return ""
+        now = now or datetime.datetime.now()
+        today = now.strftime("%Y-%m-%d")
+        prev_id = pool[-1].get("id")
+        cands = [e for e in pool
+                 if not str(e.get("time") or e.get("created_at") or "").startswith(today)
+                 and e.get("id") != prev_id]
+        if not cands:
+            return ""
+        lines = ["【既往回忆】以下都是你过去写下的日记（每篇都已完整写完并保存；"
+                 "省略号仅代表此处摘录，不代表当时没写完）："]
+        if clip_n:
+            clip_chars = int(self.config.get("recallClipChars", 120) or 120)
+            for e in random.sample(cands, min(clip_n, len(cands))):
+                t = str(e.get("time") or e.get("created_at") or "")[11:16]
+                body = clip_for_quote(_strip_injection_traces(str(e.get("content") or "")),
+                                      clip_chars)[0]
+                kind = _TODAY_TYPE_CN.get(e.get("type"), e.get("type") or "记录")
+                if body:
+                    lines.append(f"- {t} {kind}：{body}")
+        if full_n:
+            try:
+                full_max = max(100, int(self.config.get("recallFullMaxChars", 2000) or 2000))
+            except (TypeError, ValueError):
+                full_max = 2000
+            for e in random.sample(cands, min(full_n, len(cands))):
+                d = str(e.get("time") or e.get("created_at") or "")[:10]
+                body = str(e.get("content") or "").strip()
+                if len(body) > full_max:
+                    body = clip_for_quote(body, full_max)[0] + "（保险截断，原文完整已保存）"
+                if body:
+                    lines.append(f"- 全文回读（{d}）：{body}")
+        return "\n".join(lines) if len(lines) > 1 else ""
+
     async def _build_messages(self, action: str):
         persona = self.config.get("prompt", "") or ""
         now = datetime.datetime.now()
@@ -773,7 +833,18 @@ class DiaryEngine:
         book_id, _cid, _cname = await self._resolve_active_book()
         today_block = await build_today_context(book_id, now)
         system_prompt = system_prompt + "\n\n" + today_block
-        seed = await build_recall_seed(book_id)
+        # S447：既往回忆块（随机摘录+随机全文）——让模型看见并确认旧日记都存在且均已写完
+        try:
+            _recall_block = await self._build_past_recall_block(book_id, now)
+            if _recall_block:
+                system_prompt = system_prompt + "\n\n" + _neutralize(_recall_block, store="diary-recall")
+        except Exception as e:
+            logging.debug(f"[DiaryEngine] 既往回忆注入失败: {e}")
+        try:
+            _seed_clip = max(10, int(self.config.get("recallSeedClip", 40) or 40))
+        except (TypeError, ValueError):
+            _seed_clip = 40
+        seed = await build_recall_seed(book_id, seed_clip=_seed_clip)
         user_prompt = f"{user_prompt}\n\n（本次思绪不妨从以下内容开始：{seed}。）"
         if action == "imMessage":
             # S231：防重复骚扰——事故里角色刚问过「吃饭了没」又发「有没有好好吃饭」。
@@ -783,10 +854,12 @@ class DiaryEngine:
                 prevs = [e for e in _recent if e.get("type") == "imMessage"
                          and str(e.get("time") or e.get("created_at") or "")[:16] >= _cut]
                 if prevs:
-                    prev_txt = _strip_injection_traces(
-                        (prevs[-1].get("content") or "").strip().replace("\n", " "))[:120]
+                    # S447：引用上一条主动消息走句末对齐截断+完结声明，防「话没说完」误读
+                    prev_txt = clip_for_quote(
+                        _strip_injection_traces((prevs[-1].get("content") or "").strip()), 120)[0]
                     if prev_txt:
                         user_prompt += ("\n（提醒：你 24 小时内上一条主动消息是「" + prev_txt + "」。"
+                                        "该条已完整发出，引文仅为摘录。"
                                         "这次别重复相近的问候或重复提问，换一个全新的由头。）")
             except Exception as e:
                 logging.debug(f"[DiaryEngine] 主动消息防重复提示失败: {e}")

@@ -434,6 +434,12 @@ main();`,
       // S266：存储与备份——maxEntries 0=无上限；autoArchive 溢出旧条目自动归档不丢弃
       diaryMaxEntries: 500,
       diaryArchiveEnabled: true,
+      // S447：既往回忆注入强度（引擎缺键时用同名默认）
+      recallSeedClip: 40,
+      recallClipCount: 3,
+      recallClipChars: 120,
+      recallFullCount: 1,
+      recallFullMaxChars: 2000,
     },
     // 日记系统 UI 状态
     activeDiaryTab: 'config',

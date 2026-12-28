@@ -26,7 +26,8 @@ if TYPE_CHECKING:  # S304：注解引用 server 侧模型，仅静态检查期�
 from py import (engine_gate as _engine_gate, interject as _interject, llm_gate,
                 tool_allowlist as _tool_allowlist, tool_cap as _tool_cap)
 from py.diary_chat_integration import append_to_chat_buffer, update_buffer_identity
-from py.diary_system import DEFAULT_BOOK_ID as DIARY_DEFAULT_BOOK, get_recent_diary_entries
+from py.diary_system import (DEFAULT_BOOK_ID as DIARY_DEFAULT_BOOK, get_recent_diary_entries,
+                             clip_for_quote)
 from py.routers.island import notify_island_reply_done
 from py.llm_recovery import retry_suffix
 from py.model_params import effective_main_params, effective_role_params
@@ -492,11 +493,15 @@ async def generate_stream_response(client, reasoner_client, request: ChatRequest
                 if recent:
                     diary_lines = []
                     for e in recent:
-                        diary_title = e.get("title", "") or e.get("content", "")[:24]
-                        diary_lines.append(f"- [{e.get('time', '')[:16]}] ({e.get('type', '')}) {diary_title}: {e.get('content', '')[:200]}")
+                        # S447：句末对齐摘录（截断必带省略号），配合下方「均已写完」声明
+                        diary_title = e.get("title", "") or clip_for_quote(e.get("content", ""), 24)[0]
+                        diary_lines.append(
+                            f"- [{e.get('time', '')[:16]}] ({e.get('type', '')}) {diary_title}: "
+                            f"{clip_for_quote(e.get('content', ''), 200)[0]}")
                     diary_text = _neutralize("\n".join(diary_lines), store="diary-recall")
                     content_append(request.messages, 'system',
-                        "\n\n[角色日记 - 近期回忆]\n以下是该角色最近的日记记录，可供你参考其心境和经历：\n" + diary_text + "\n")
+                        "\n\n[角色日记 - 近期回忆]\n以下是该角色最近的日记记录，可供你参考其心境和经历"
+                        "（每篇均已完整写完并保存，省略号仅代表摘录）：\n" + diary_text + "\n")
                     logging.getLogger("app").info(f"📔 [日记集成] 已注入 {len(recent)} 条日记到对话上下文")
             except Exception as e:
                 logging.getLogger("app").info(f"[日记集成] 提取日记失败: {e}")

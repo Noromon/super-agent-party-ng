@@ -751,6 +751,11 @@
       "quietStart": 23,
       "quietEnd": 8,
       "pauseOnBusy": true,
+      "recallSeedClip": 40,
+      "recallClipCount": 3,
+      "recallClipChars": 120,
+      "recallFullCount": 1,
+      "recallFullMaxChars": 2000,
       "actions": {
         "think": {
           "enabled": true,

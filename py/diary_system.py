@@ -54,6 +54,31 @@ def merge_entries(base_entries, extra_entries):
     return out
 
 
+# S447：引用句末对齐截断——注入旧日记摘录时静默截半，模型会把该篇当成
+# 未写完的断稿续写。本函数尽量在句末标点处收尾；凡实际截断必补省略号，
+# 由调用方自行声明「该篇已完整写完」。返回 (文本, 是否截断)。
+_SENT_END_PUNCT = ("。", "！", "？", "…", "；", "”", "\n")
+
+
+def clip_for_quote(text, limit):
+    s = str(text or "").strip().replace("\n", " ")
+    try:
+        limit = max(8, int(limit))
+    except (TypeError, ValueError):
+        limit = 40
+    if len(s) <= limit:
+        return s, False
+    window = s[:limit + 1]
+    cut = -1
+    for p in _SENT_END_PUNCT:
+        i = window.rfind(p)
+        if i + len(p) > cut:
+            cut = i + len(p)
+    if cut < limit // 3:  # 句末离得太远→按上限硬截（宁长勿残缺）
+        cut = limit
+    return s[:cut].rstrip() + "……", True
+
+
 def _safe_book_id(book_id) -> str:
     """把角色 id 规整成安全的文件名片段"""
     bid = str(book_id or '').strip()
